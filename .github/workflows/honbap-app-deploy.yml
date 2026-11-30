@@ -1,0 +1,67 @@
+# 혼밥 밥친구 앱(honbap-bapchingu-v2) 자동 배포
+# 혼밥_수정본 브랜치의 혼밥/손효민/1_앱_20261130/ 이 바뀌면 Vercel에 바로 배포한다.
+# 처음 설정(손효민·저장소 관리자): 혼밥/손효민/1_앱_20261130/honbap-vercel/배포안내.md 의 "자동 배포" 절
+name: 혼밥 앱 자동 배포
+
+on:
+  push:
+    branches: ["혼밥_수정본"]
+    paths: ["혼밥/손효민/1_앱_20261130/**"]
+  workflow_dispatch: {}          # Actions 화면에서 직접 눌러 배포할 수도 있다
+
+concurrency:
+  group: honbap-app-deploy
+  cancel-in-progress: false      # 배포가 겹치면 순서대로
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+    defaults:
+      run:
+        working-directory: 혼밥/손효민/1_앱_20261130/honbap-vercel
+    steps:
+      - name: 비밀값 확인
+        id: ready
+        run: |
+          missing=""
+          for name in VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID SUPABASE_URL SUPABASE_SERVICE_KEY; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::warning::GitHub 비밀값이 아직 없어서 배포하지 않아요:$missing (배포안내.md의 자동 배포 절 참고)"
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+        working-directory: .
+
+      - uses: actions/checkout@v4
+        if: steps.ready.outputs.ok == 'true'
+
+      - uses: actions/setup-python@v5
+        if: steps.ready.outputs.ok == 'true'
+        with:
+          python-version: "3.12"
+
+      - name: 가게 DB 받기 (Supabase 비공개 저장함)
+        if: steps.ready.outputs.ok == 'true'
+        run: python db_cloud.py download
+
+      - name: 화면 복사 (honbap-live → public)
+        if: steps.ready.outputs.ok == 'true'
+        run: |
+          mkdir -p public
+          python prepare_deploy.py
+
+      - name: Vercel 배포 (운영)
+        if: steps.ready.outputs.ok == 'true'
+        run: npx --yes vercel@latest deploy --prod --yes --token "$VERCEL_TOKEN"
