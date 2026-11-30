@@ -86,6 +86,7 @@
 a.sh-btn{text-decoration:none;color:inherit}.sh-btn.wait{opacity:.45;cursor:default}.sh-btn.kakao i{background:#fee500}.sh-btn.insta i{background:linear-gradient(135deg,#feda75,#d62976,#4f5bd5)}
 .sh-note{font-size:12px;color:var(--sub);text-align:center;padding:4px 20px 18px;line-height:1.6}.sh-note a{color:var(--brand);font-weight:700}.sh-note a.sh-open{display:inline-block;margin-top:10px;padding:10px 18px;border-radius:14px;background:var(--brand);color:#fff;text-decoration:none}.sh-text{width:100%;margin-top:8px;font:inherit;font-size:12px}
 #feedScope{display:flex}#feedScope:empty{display:none}#feedScope button{flex:1}
+#feedTabs{gap:4px}#feedTabs .fb{padding-left:7px;padding-right:7px;font-size:11.5px;white-space:nowrap}
 nav button .i{font-size:19px}nav button .i img{display:block;width:28px;height:24px;object-fit:contain}
   nav button.on{color:var(--brand);font-weight:700}
 
@@ -1203,7 +1204,7 @@ async function initShared(){
 
 /* ---- 피드 그리기 ---- */
 let feedTab='new', feedScope='all';
-const FT={new:'🕒 최신순',hot:'🔥 인기순',area:'📍 내 동네',mine:'✍️ 내 일기'};
+const FT={new:'🕒 최신순',hot:'🔥 인기순',area:'📍 내 동네',nb:'👥 이웃',mine:'✍️ 내 일기'};
 const canWrite=()=>!SH.on||(SH.ready&&SH.write);
 function refreshDiary(){
   if(curView!=='diary')return;
@@ -1240,18 +1241,18 @@ function renderDiary(){
   $('.writebox').hidden=!canWrite();
   $('#feedTabs').innerHTML=Object.entries(FT).map(([k,v])=>`<button class="fb ${k===feedTab?'on':''}" data-tab="${k}">${v}</button>`).join('');
   if(SH.on&&!SH.ready){$('#feed').innerHTML='<div class="empty">불러오는 중…</div>';return}
-  // 목록은 볼 수 있는 글을 한곳에 모으고, 버튼을 켜면 내가 이웃으로 추가한 사람의 글만 보여 준다
-  const only=feedScope==='friends';
-  $('#feedScope').innerHTML=feedTab==='mine'?'':`<button type="button" class="${only?'on':''}" data-scope="${only?'all':'friends'}" aria-pressed="${only}">👥 ${only?'이웃 글만 보는 중 · 누르면 전체 보기':'이웃 글만 보기'} <small>이웃 ${S.friends.length}명</small></button>`;
+  // '이웃' 칸에는 내가 이웃으로 추가한 사람의 글만, 나머지 칸에는 볼 수 있는 글을 모두
+  $('#feedScope').innerHTML=feedTab==='nb'?`<button type="button" data-scope="list">👥 내 이웃 ${S.friends.length}명 목록 보기 ›</button>`:'';
   let list=allPosts().filter(canSee);
-  if(feedTab!=='mine')list=list.filter(p=>p.vis!=='me'&&(!only||(!p.mine&&isNb(p))));
+  if(feedTab!=='mine')list=list.filter(p=>p.vis!=='me');
+  if(feedTab==='nb')list=list.filter(p=>!p.mine&&isNb(p));
   if(feedTab==='area')list=list.filter(p=>inHood(byId(p.rid)));
   if(feedTab==='mine')list=list.filter(p=>p.mine);
   list.sort(feedTab==='hot'?(a,b)=>hotScore(b)-hotScore(a)||b.ts-a.ts:(a,b)=>b.ts-a.ts);
   $('#feed').innerHTML=list.length?list.map(postHTML).join(''):
     `<div class="empty">${feedTab==='mine'?'아직 내가 쓴 일기가 없어요.<br>첫 혼밥을 기록하고 공유해 보세요 ✍️':
       feedTab==='area'?hoodEmpty():
-      only?'이웃이 쓴 일기가 아직 없어요.<br>일기 위의 <b>+ 이웃</b>을 눌러 이웃을 추가해 보세요.':
+      feedTab==='nb'?'이웃이 쓴 일기가 아직 없어요.<br>다른 칸의 일기 위에서 <b>+ 이웃</b>을 눌러 이웃을 추가해 보세요.':
       '아직 공유된 혼밥일기가 없어요.<br>첫 일기를 남겨 다른 혼밥러에게 알려주세요 ✍️'}</div>`;
   openCmts.forEach(k=>{const e=document.getElementById('cm-'+domId(k));e&&e.classList.add('on')});
 }
@@ -1283,7 +1284,7 @@ function postHTML(p){
     </div></div>`;
 }
 const openCmts=new Set();
-$('#feedScope').addEventListener('click',e=>{const b=e.target.closest('[data-scope]');if(b){feedScope=b.dataset.scope;renderDiary()}});
+$('#feedScope').addEventListener('click',e=>{if(e.target.closest('[data-scope]'))neighborList()});
 $('#feedTabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b){feedTab=b.dataset.tab;renderDiary();if(feedTab==='area')locateHood()}});
 $('#feed').addEventListener('click',e=>{
   const b=e.target.closest('[data-act]'),post=e.target.closest('.post');if(!b||!post)return;
@@ -1420,8 +1421,8 @@ function openWrite(rid,editKey){
       <div class="phbtns"><label class="opt">📷 지금 찍기<input type="file" accept="image/*" capture="environment" id="wCam" hidden></label><label class="opt">🖼 앨범에서 고르기<input type="file" accept="image/*" multiple id="wFile" hidden></label></div>
       <small style="color:var(--sub)" id="wImgNote"></small></div>`
       :`<div class="vhint">이 화면에서는 사진을 올릴 권한이 없어서 일기를 쓸 수 없어요. 공유한 분께 편집 권한을 요청해 주세요.</div>`}
-    <div><label>공개 범위</label><div class="seg"><button type="button" data-vis="all" class="${W.vis==='all'?'on':''}">🌏 모두 공유</button><button type="button" data-vis="friends" class="${W.vis==='friends'?'on':''}">👥 이웃 공유</button></div>
-      <small style="color:var(--sub);display:block;margin-top:6px">이웃 공유는 내가 이웃으로 추가한 사람에게만 보여요. 별점은 어느 쪽이든 가게 평점에 반영돼요.</small></div>
+    ${W.vis==='friends'?'<div class="vhint" id="wNbOnly">이 글은 예전에 이웃 공유로 써서 내가 이웃으로 추가한 사람에게만 보여요. <button type="button" class="help" id="wMakeAll">모두에게 공개로 바꾸기</button></div>':''}
+      
     <div class="wnote">📌 <b>유의사항</b><br>· 사진을 <b>1장 이상</b> 첨부해야 일기를 올릴 수 있어요.<br>· 일기를 쓰면 그 가게 방문으로 기록되고 밥톨이가 달려나가요. 같은 가게도 쓸 때마다 기록돼요.</div>
     <button class="cta" id="wSave" ${photoOK?'':'disabled'}>${old?'수정 완료':'일기 올리기'}</button>
   </div>`);
@@ -1446,7 +1447,7 @@ function openWrite(rid,editKey){
   $('#wHits').onclick=e=>{const b=e.target.closest('[data-rid]');if(!b)return;W.rid=+b.dataset.rid;$('#wPlace').value=byId(W.rid).name;$('#wHits').innerHTML=''};
   const drawLen=()=>{const n=W.text.trim().length;$('#wLen').textContent=n<MIN_TEXT?`${n}자 · ${MIN_TEXT}자 이상 써야 올릴 수 있어요`:`${n}자`};
   $('#wText').oninput=e=>{W.text=e.target.value;drawLen()};drawLen();
-  document.querySelectorAll('[data-vis]').forEach(b=>b.onclick=()=>{W.vis=b.dataset.vis;document.querySelectorAll('[data-vis]').forEach(x=>x.classList.toggle('on',x===b))});
+  if($('#wMakeAll'))$('#wMakeAll').onclick=()=>{W.vis='all';$('#wNbOnly').textContent='저장하면 모두에게 보여요.'};
   if(photoOK){
     // 사진 여러 장: 썸네일을 그리고, ✕로 한 장씩 뺀다. 첫 장이 대표 사진(피드·에이전트용 img)
     const drawPh=()=>{
