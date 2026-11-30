@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>혼밥의 발견 · 관리자 센터</title>
+<link rel="preconnect" href="https://cdn.jsdelivr.net">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+:root{
+  --clay:#D95338; --clay-press:#C2452D; --clay-soft:#FBE9E3;
+  --honey:#E8985E; --honey-ink:#B8672D; --honey-wash:#FBEFE3;
+  --sage:#7E9A82; --sage-ink:#3F5C44; --sage-wash:#EDF2EE; --sage-line:#C5D6C8;
+  --ink:#2D2421; --husk:#7A6B65; --canvas:#FAF7F2; --linen:#F5EFE6; --card:#fff; --hair:#EFE8DE;
+  --line:rgba(45,36,33,.08); --sh:0 4px 16px rgba(45,36,33,.05); --sh2:0 12px 32px rgba(45,36,33,.08),0 2px 6px rgba(45,36,33,.04);
+}
+*{box-sizing:border-box;margin:0}
+body{font-family:"Pretendard Variable",Pretendard,-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;background:var(--canvas);color:var(--ink);font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased;word-break:keep-all}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+.app{display:grid;grid-template-columns:248px 1fr;min-height:100vh}
+aside{background:#fff;border-right:1px solid var(--line);padding:22px 16px;display:flex;flex-direction:column;gap:6px;position:sticky;top:0;height:100vh}
+.brand{display:flex;gap:10px;align-items:center;padding:0 8px 18px}
+.brand i{width:38px;height:38px;border-radius:12px;background:var(--clay);color:#fff;display:grid;place-items:center;font-style:normal;font-size:18px}
+.brand b{display:block;font-size:16px;letter-spacing:-.02em}.brand small{font-size:11px;font-weight:700;color:var(--clay);letter-spacing:.06em}
+.health{display:flex;justify-content:space-between;font-size:12px;color:var(--husk);background:var(--linen);border-radius:999px;padding:7px 12px;margin-bottom:10px}
+.health b{color:var(--sage-ink)}
+.menu button{width:100%;text-align:left;display:flex;align-items:center;gap:10px;padding:11px 12px;border-radius:12px;font-weight:600;color:var(--husk)}
+.menu button:hover{background:var(--linen);color:var(--ink)}
+.menu button.on{background:var(--clay);color:#fff;box-shadow:0 4px 12px rgba(217,83,56,.25)}
+.menu .badge{margin-left:auto;font-size:11px;padding:1px 8px;border-radius:999px;background:var(--clay-soft);color:var(--clay-press)}
+.menu button.on .badge{background:rgba(255,255,255,.25);color:#fff}
+.side-foot{margin-top:auto;font-size:12px;color:var(--husk);background:var(--linen);border-radius:14px;padding:12px}
+.side-foot div{display:flex;justify-content:space-between}
+main{padding:24px 32px 48px;min-width:0}
+.topbar{display:flex;align-items:center;gap:14px;margin-bottom:22px}
+.search{flex:1;max-width:420px;display:flex;align-items:center;gap:8px;background:#fff;border-radius:999px;padding:10px 16px;box-shadow:var(--sh)}
+.search input{border:0;outline:0;font:inherit;flex:1;background:none}
+.who{margin-left:auto;display:flex;align-items:center;gap:10px;font-size:13px}
+.who i{width:34px;height:34px;border-radius:50%;background:var(--clay);color:#fff;display:grid;place-items:center;font-style:normal}
+.crumb{font-size:12px;color:var(--husk)}.crumb b{color:var(--clay)}
+.head{display:flex;align-items:center;gap:14px;margin:6px 0 20px;flex-wrap:wrap}
+.head h1{font-size:28px;letter-spacing:-.02em;font-weight:800}
+.live{font-size:12px;font-weight:600;background:var(--sage-wash);color:var(--sage-ink);border:1px solid var(--sage-line);border-radius:999px;padding:4px 10px}
+.head .act{margin-left:auto;display:flex;gap:8px}
+.btn{padding:10px 16px;border-radius:999px;font-weight:700;font-size:13px;background:#fff;box-shadow:var(--sh)}
+.btn.p{background:var(--clay);color:#fff;box-shadow:0 4px 12px rgba(217,83,56,.25)}
+.btn:active{transform:scale(.98)}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:20px}
+.kpi{background:#fff;border-radius:20px;box-shadow:var(--sh);padding:18px 20px}
+.kpi .t{display:flex;justify-content:space-between;color:var(--husk);font-weight:600;font-size:13px}
+.kpi .t i{font-style:normal;width:32px;height:32px;border-radius:10px;display:grid;place-items:center;background:var(--linen)}
+.kpi .v{font-size:34px;font-weight:800;letter-spacing:-.03em;margin:6px 0 4px}
+.kpi .v small{font-size:13px;color:var(--husk);font-weight:600;margin-left:4px}
+.kpi .s{font-size:12px;color:var(--husk)}
+.prog{height:7px;border-radius:999px;background:var(--linen);overflow:hidden;margin:8px 0 6px}.prog span{display:block;height:100%;border-radius:999px;background:var(--clay)}
+.warn{color:var(--clay-press);font-weight:700}
+.grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:20px}
+.col{display:flex;flex-direction:column;gap:20px;min-width:0}
+.panel{background:#fff;border-radius:22px;box-shadow:var(--sh);padding:20px 22px}
+.ph{display:flex;align-items:flex-start;gap:12px;margin-bottom:14px}
+.ph i{font-style:normal;width:36px;height:36px;border-radius:12px;background:var(--clay-soft);display:grid;place-items:center;flex-shrink:0}
+.ph h2{font-size:17px;font-weight:800;letter-spacing:-.01em}.ph p{font-size:12.5px;color:var(--husk)}
+.ph .r{margin-left:auto;font-size:12px;color:var(--husk);background:var(--linen);border-radius:999px;padding:4px 10px;white-space:nowrap}
+table{width:100%;border-collapse:collapse}
+th{font-size:12px;color:var(--husk);font-weight:600;text-align:left;padding:8px 10px;background:var(--linen)}
+th:first-child{border-radius:10px 0 0 10px}th:last-child{border-radius:0 10px 10px 0}
+td{padding:12px 10px;border-bottom:1px solid var(--hair);vertical-align:middle}
+td small{display:block;color:var(--husk);font-size:12px}
+.pill{display:inline-block;font-size:11.5px;font-weight:600;padding:2px 9px;border-radius:999px;background:var(--linen);color:var(--husk)}
+.pill.g{background:var(--sage-wash);color:var(--sage-ink)}.pill.h{background:var(--honey-wash);color:var(--honey-ink)}.pill.c{background:var(--clay-soft);color:var(--clay-press)}
+.acts{display:flex;gap:6px;justify-content:flex-end}
+.acts button{padding:7px 12px;border-radius:999px;font-size:12px;font-weight:700;background:var(--linen)}
+.acts button.ok{background:var(--sage-ink);color:#fff}
+tr.done td{opacity:.45}
+.bars{display:flex;flex-direction:column;gap:9px}
+.bar{display:grid;grid-template-columns:110px 1fr 46px;gap:10px;align-items:center;font-size:12.5px}
+.bar .tr{height:10px;border-radius:999px;background:var(--linen);overflow:hidden}.bar .tr span{display:block;height:100%;border-radius:999px}
+.bar b{text-align:right}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.donut{display:flex;align-items:center;gap:18px}
+.donut svg{flex-shrink:0}
+.donut ul{list-style:none;padding:0;display:flex;flex-direction:column;gap:6px;font-size:13px;flex:1}
+.donut li{display:flex;align-items:center;gap:8px}.donut li i{width:10px;height:10px;border-radius:50%}.donut li b{margin-left:auto}
+.todo{display:flex;flex-direction:column;gap:10px}
+.todo div{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-radius:16px;background:var(--canvas)}
+.todo div i{font-style:normal;font-size:18px}
+.todo b{display:block;font-size:13.5px}.todo small{color:var(--husk);font-size:12px}
+.quick{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.quick button{text-align:left;padding:14px;border-radius:16px;background:var(--canvas);transition:background .15s}
+.quick button:hover{background:var(--honey-wash)}
+.quick b{display:block;font-size:13.5px;margin-top:6px}.quick small{color:var(--husk);font-size:12px}
+.note{font-size:12px;color:var(--husk);margin-top:12px;padding-top:10px;border-top:1px dashed var(--hair)}
+.toast{position:fixed;right:24px;bottom:24px;background:var(--ink);color:#fff;padding:12px 18px;border-radius:14px;box-shadow:var(--sh2);font-size:13px;opacity:0;transform:translateY(8px);transition:.2s;pointer-events:none}
+.toast.on{opacity:1;transform:none}
+footer{margin-top:28px;font-size:12px;color:var(--husk);display:flex;justify-content:space-between}
+@media (max-width:1100px){.kpis{grid-template-columns:repeat(2,1fr)}.grid{grid-template-columns:1fr}}
+@media (max-width:760px){.app{grid-template-columns:1fr}aside{position:static;height:auto;flex-direction:row;overflow-x:auto;padding:12px}aside .health,aside .side-foot,.brand small{display:none}.brand{padding:0 8px 0 0}.menu{display:flex;gap:4px}.menu button{white-space:nowrap}main{padding:18px}.split{grid-template-columns:1fr}.kpis{grid-template-columns:1fr 1fr}.kpi .v{font-size:26px}.head .act{margin-left:0}}
+</style>
+</head>
+<body>
+<div class="app">
+<aside>
+  <div class="brand"><i>🍚</i><div><b>혼밥의 발견</b><small>ADMIN CENTER</small></div></div>
+  <div class="health">데이터 기준일 <b id="asof"></b></div>
+  <div class="health" id="apiBox" title="POST /api/recommend 응답 점검">추천 서버 <b id="apiState">확인 중…</b></div>
+  <nav class="menu">
+    <button class="on">📊 대시보드</button>
+    <button>🏪 가게·1인석 관리</button>
+    <button>🧾 근거 검수 <span class="badge" id="badgeQ"></span></button>
+    <button>🔄 매주 갱신</button>
+    <button>🤖 에이전트 점검</button>
+    <button>⚙️ 설정</button>
+  </nav>
+  <div class="side-foot"><div><span>대상</span><b>동성로 성내1~3동</b></div><div><span>DB</span><b>혼밥_동성로.db</b></div></div>
+</aside>
+
+<main>
+  <div class="topbar">
+    <label class="search">🔍<input id="find" placeholder="가게 이름으로 찾기 (예: 멘지)"></label>
+    <div class="who"><i>👤</i><div><b>혼밥 관리자</b><div class="crumb">데이터 담당</div></div></div>
+  </div>
+  <div class="crumb">혼밥의 발견 › 운영 › <b>통합 대시보드</b></div>
+  <div class="head"><h1>통합 운영 대시보드</h1><span class="live">● 파일 DB 기준 집계</span>
+    <div class="act"><button class="btn" id="csv">⬇ 점검표 CSV</button><button class="btn p" id="addShop">＋ 가게 등록 요청 받기</button></div></div>
+
+  <div class="kpis" id="kpis"></div>
+
+  <div class="grid">
+    <div class="col">
+      <div class="panel">
+        <div class="ph"><i>🧾</i><div><h2>근거 검수 대기열</h2><p>‘1인분 메뉴’ 근거 중 아직 사람이 보지 않은 것. 혼밥 후기가 많은 가게부터.</p></div><span class="r" id="qCount"></span></div>
+        <table><thead><tr><th>가게 · 메뉴</th><th>판단</th><th>출처</th><th style="text-align:right">처리</th></tr></thead><tbody id="queue"></tbody></table>
+        <p class="note">이 화면의 승인·보류는 시안이에요. 실제로는 근거 표의 <b>상태</b>를 ‘사람확인’으로, <b>확인자</b>를 채우는 동작으로 연결하면 돼요.</p>
+      </div>
+      <div class="split">
+        <div class="panel"><div class="ph"><i>🍽️</i><div><h2>업종 묶음</h2><p>앱 칩 6가지 기준</p></div></div><div class="donut" id="grp"></div></div>
+        <div class="panel"><div class="ph"><i>💰</i><div><h2>1인 메뉴 가격대</h2><p>가격 에이전트와 같은 1인 가격 (단품 메뉴 중앙값, 낱개 값 제외)</p></div></div><div class="bars" id="price"></div></div>
+      </div>
+      <div class="panel">
+        <div class="ph"><i>🙋</i><div><h2>‘혼밥하기 좋아요’ 후기 수 분포</h2><p>혼밥 점수 8점의 바탕. 5명 이상만 DB에 들어와요.</p></div></div>
+        <div class="bars" id="cnt"></div>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="panel">
+        <div class="ph"><i>🪑</i><div><h2>1인석 확인 진행</h2><p>혼밥 점수의 나머지 2점</p></div><span class="r">목표 391곳</span></div>
+        <div class="kpi" style="box-shadow:none;padding:0"><div class="v" id="seatV"></div><div class="prog"><span id="seatP"></span></div><div class="s">다음 주 계획: 10곳 시범 확인(<code>db/다음주_좌석/시험_10곳.csv</code>)</div></div>
+      </div>
+      <div class="panel">
+        <div class="ph"><i>🔄</i><div><h2>매주 갱신 상태</h2><p>인허가 자료로 새 가게·폐업 찾기</p></div></div>
+        <div class="todo" id="weekly"></div>
+      </div>
+      <div class="panel">
+        <div class="ph"><i>📍</i><div><h2>동별 가게 수</h2><p>행정동(성내1~3동) 기준</p></div></div>
+        <div class="bars" id="dong"></div>
+      </div>
+      <div class="panel">
+        <div class="ph"><i>⚡</i><div><h2>관리자 바로 하기</h2><p>자주 하는 일</p></div></div>
+        <div class="quick">
+          <button data-t="가격을 모르는 가게 목록을 아래 표에 띄웠어요">💸<b>가격 빈 가게 보기</b><small id="noPriceN"></small></button>
+          <button data-t="매주 갱신은 db/갱신/매주_갱신.py 로 돌려요 (서비스 키 필요)">🔄<b>매주 갱신 돌리기</b><small>인허가 비교 → 판정</small></button>
+          <button data-t="공지 띠배너는 시안이에요. 앱 쪽 연결이 필요해요">📢<b>앱 공지 띠배너</b><small>시안</small></button>
+          <button id="apiCheck" data-t="추천 서버를 다시 점검했어요">🔌<b>서버 연결 점검</b><small id="apiSmall">/api/recommend</small></button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <footer><span>혼밥의 발견 관리자 센터 · 시안 (실제 DB에 쓰지 않음)</span><span id="foot"></span></footer>
+</main>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="/discover/stores.js"></script>
+<script src="/discover/admin_data.js"></script>
+<script>
+const A=window.DISCOVER_ADMIN;
+const STORES=window.DISCOVER_STORES||[];
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const pct=(a,b)=>b?Math.round(a/b*1000)/10:0;
+const toast=t=>{const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),2600)};
+const ev=A.evStatus,evTot=(ev['검토전']||0)+(ev['사람확인']||0),human=ev['사람확인']||0;
+$('#asof').textContent=A.settings['만든날'];
+$('#badgeQ').textContent=(ev['검토전']||0);
+$('#kpis').innerHTML=[
+  ['🏪','혼밥 가게',A.total,'곳',`1인분 메뉴 + 혼밥 후기 5명 이상 · 주요 메뉴 ${A.menus.toLocaleString()}개`],
+  ['🧾','근거 사람 확인',human,`/ ${evTot}건`,`<div class="prog"><span style="width:${pct(human,evTot)}%"></span></div><span class="warn">${pct(human,evTot)}%</span> 확인 · 나머지는 자동 추정`],
+  ['🪑','1인석 확인',A.seat,`/ ${A.total}곳`,`<div class="prog"><span style="width:${pct(A.seat,A.total)}%"></span></div><span class="warn">아직 0곳</span> · 혼밥 점수 2점 비어 있음`],
+  ['💸','가격 빈 가게',A.noPrice.length,'곳','낱개 값(꼬치·초밥 접시)만 있어 1인 가격을 못 정함'],
+].map(([i,t,v,u,s])=>`<div class="kpi"><div class="t">${t}<i>${i}</i></div><div class="v">${v.toLocaleString()}<small>${u}</small></div><div class="s">${s}</div></div>`).join('');
+$('#qCount').textContent=`대기 ${(ev['검토전']||0).toLocaleString()}건 중 8건`;
+$('#queue').innerHTML=A.queue.map(q=>`<tr data-g="${q.gid}"><td><b>${esc(q.name)}</b><small>${esc(q.menu)} · ${q.price?q.price.toLocaleString()+'원':'가격 없음'}</small></td>
+  <td><span class="pill ${/1인 크기/.test(q.judge)?'h':''}">${esc(q.judge)}</span></td><td><span class="pill">${esc(q.src)}</span><small>${esc(q.seen)}</small></td>
+  <td><div class="acts"><button data-a="보류">보류</button><button class="ok" data-a="확인">✓ 확인</button></div></td></tr>`).join('');
+$('#queue').querySelectorAll('button').forEach(b=>b.onclick=()=>{const tr=b.closest('tr');tr.classList.add('done');toast(`${tr.querySelector('b').textContent} 근거를 ‘${b.dataset.a}’로 표시했어요 (시안)`)});
+const COL={'한식':'#D95338','일식':'#E8985E','양식':'#7E9A82','분식':'#B8672D','중식':'#3F5C44','기타':'#C9BBB3'};
+(()=>{const G=Object.entries(A.byGrp).sort((a,b)=>b[1]-a[1]),tot=G.reduce((a,[,v])=>a+v,0);let acc=0;const R=42,C=2*Math.PI*R;
+  const arcs=G.map(([k,v])=>{const len=v/tot*C,s=`<circle r="${R}" cx="60" cy="60" fill="none" stroke="${COL[k]}" stroke-width="18" stroke-dasharray="${len} ${C-len}" stroke-dashoffset="${-acc}" transform="rotate(-90 60 60)"/>`;acc+=len;return s}).join('');
+  $('#grp').innerHTML=`<svg width="120" height="120" viewBox="0 0 120 120">${arcs}<text x="60" y="56" text-anchor="middle" font-size="11" fill="#7A6B65">최다</text><text x="60" y="74" text-anchor="middle" font-size="16" font-weight="800" fill="#2D2421">${G[0][0]}</text></svg><ul>${G.map(([k,v])=>`<li><i style="background:${COL[k]}"></i>${k}<b>${v}</b></li>`).join('')}</ul>`})();
+const bars=(el,rows,color)=>{const mx=Math.max(...rows.map(r=>r[1]));$(el).innerHTML=rows.map(([k,v])=>`<div class="bar"><span>${k}</span><div class="tr"><span style="width:${v/mx*100}%;background:${color}"></span></div><b>${v}</b></div>`).join('')};
+bars('#price',[['8천원 이하',A.priceBuckets[0]],['1.2만원 이하',A.priceBuckets[1]],['1.2만원 넘음',A.priceBuckets[2]],['가격 빔',A.noPrice.length]],'var(--honey)');
+bars('#cnt',[['5~19명',A.cntBuckets[0]],['20~49명',A.cntBuckets[1]],['50~99명',A.cntBuckets[2]],['100~299명',A.cntBuckets[3]],['300명 이상',A.cntBuckets[4]]],'var(--clay)');
+bars('#dong',Object.entries(A.byDong).sort(),'var(--sage)');
+$('#seatV').innerHTML=`${A.seat}<small>/ ${A.total}곳</small>`;$('#seatP').style.width=pct(A.seat,A.total)+'%';
+const chk=A.checked.map(([d,n])=>`${d} ${n}곳`).join(' · ');
+$('#weekly').innerHTML=[
+  ['📅','마지막 확인일',chk],
+  ['🆕','지난 갱신 결과',A.settings['매주갱신']],
+  ['⏳','기다리는 일','새 가게 후보는 <code>db/작업용/대기목록.csv</code>, 폐업 후보는 <code>db/갱신/</code> 날짜 폴더에 쌓여요'],
+].map(([i,b,s])=>`<div><i>${i}</i><span><b>${b}</b><small>${s}</small></span></div>`).join('');
+$('#noPriceN').textContent=`${A.noPrice.length}곳`;
+document.querySelectorAll('.quick button').forEach(b=>b.onclick=()=>{if(b.id==='apiCheck'){checkApi();return}toast(b.dataset.t);if(/가격 빈/.test(b.textContent))showList(A.noPrice.map(n=>STORES.find(s=>s.name===n)).filter(Boolean),'가격을 모르는 가게')});
+function showList(L,title){
+  $('#queue').innerHTML=L.map(s=>`<tr><td><b>${esc(s.name)}</b><small>${esc(s.cat)} · ${esc(s.dong)}</small></td><td><span class="pill">${esc(s.menu||'')}</span></td><td><span class="pill g">🙋 ${s.cnt}</span></td><td><div class="acts"><button>메뉴 다시 보기</button></div></td></tr>`).join('')||'<tr><td colspan="4">찾은 가게가 없어요</td></tr>';
+  $('#qCount').textContent=`${title} ${L.length}곳`;
+}
+$('#find').oninput=e=>{const q=e.target.value.trim();if(q)showList(STORES.filter(s=>s.name.includes(q)).slice(0,10),`“${q}” 검색`)};
+$('#csv').onclick=()=>{const rows=[['식당ID','상호','업종','행정동','혼밥후기수','1인가격_중간값','가격빔']].concat(STORES.map(s=>[s.id,s.name,s.cat,s.dong,s.cnt,s.price||'',s.price?'':'예']));
+  const blob=new Blob(['﻿'+rows.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n')],{type:'text/csv'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='혼밥_점검표.csv';a.click();toast('점검표 CSV를 만들었어요')};
+$('#addShop').onclick=()=>toast('가게 등록 요청 폼은 시안이에요. 받은 요청은 대기목록.csv로 모으면 돼요');
+$('#foot').textContent=`설정: ${A.settings['넣는조건']}`;
+/* 추천 서버 점검: 사용자 화면의 밥친구와 같은 POST /api/recommend 를 동성로 가운데 기준으로 한 번 불러 본다 */
+async function checkApi(){
+  $('#apiState').textContent='확인 중…';const t0=performance.now();
+  try{const r=await fetch('/api/recommend',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({area_only:true,budget:null,budget_any:true,category:null,posts:[]})});
+    const ms=Math.round(performance.now()-t0);if(!r.ok)throw new Error('HTTP '+r.status);const j=await r.json(),v=j.verify||{};
+    const ok=j.ok&&(j.final||[]).length;
+    $('#apiState').innerHTML=ok?`<span style="color:var(--sage-ink)">● 정상</span> ${ms}ms`:'<span class="warn">● 답 없음</span>';
+    $('#apiSmall').textContent=ok?`추천 ${j.final.length}곳 · 검증 ${v.passed}/${v.total} · 자료 ${j.data_source||'-'}`:String(j.text||'').slice(0,40);
+    toast(ok?`추천 서버 정상 (${ms}ms, 검증 ${v.passed}/${v.total})`:'추천 서버가 추천하지 못했어요');
+  }catch(e){$('#apiState').innerHTML='<span class="warn">● 연결 안 됨</span>';$('#apiSmall').textContent=e.message;toast('추천 서버에 연결하지 못했어요: '+e.message)}
+}
+checkApi();
+</script>
+</body>
+</html>

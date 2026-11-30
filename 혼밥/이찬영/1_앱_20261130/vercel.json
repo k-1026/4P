@@ -1,0 +1,23 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "outputDirectory": "public",
+  "rewrites": [
+    {
+      "source": "/config.js",
+      "destination": "/api/config"
+    }
+  ],
+  "functions": {
+    "api/recommend.py": {
+      "maxDuration": 30,
+      "excludeFiles": "{public,db,.codex-team}/**"
+    },
+    "api/config.py": {
+      "excludeFiles": "{public,data,agents,db,.codex-team}/**"
+    }
+  },
+  "regions": [
+    "icn1"
+  ]
+}

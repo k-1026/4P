@@ -1,0 +1,6 @@
+.env
+.env.*
+__pycache__
+/.codex-team
+/db
+/.git
