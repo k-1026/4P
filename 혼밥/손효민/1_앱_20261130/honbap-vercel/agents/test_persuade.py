@@ -87,5 +87,45 @@ class GapLimit(unittest.TestCase):
         self.assertIsNone(run()["choice"])   # 총점 차이가 1점보다 크면 묻지 않는다
 
 
+class Tie(unittest.TestCase):
+    def tied(self, choice=None):
+        stores = [{"id": i, "area": 0, "name": f"집{i}", "dist_m": 100 * i} for i in range(1, 6)]
+        same = {"name": "거리", "weight": 20, "module": types.SimpleNamespace(
+            prepare=lambda ctx: {}, opinion=lambda s, c: "",
+            score=lambda s, store, c: {"score": 9 if store["id"] <= 4 else 2, "확실도": "높음", "why": ""})}
+        return coordinator.run({"now": NOW, "choice": choice}, stores, [same], [])
+
+    def test_every_tied_store_is_offered_and_listed(self):
+        result = self.tied()
+        self.assertTrue(result["choice"]["tie"])
+        self.assertEqual([o["label"] for o in result["choice"]["options"]], ["집1", "집2", "집3", "집4"])
+        heads = [f["head"] for f in result["final"]]
+        self.assertEqual(len(heads), 4)
+        self.assertTrue(all(h.startswith("공동 1위") for h in heads))
+        self.assertIn("4곳이 공동 1위예요", result["text"])
+
+    def test_picking_one_moves_it_first_without_changing_scores(self):
+        before, after = self.tied(), self.tied("pick:집3")
+        self.assertEqual(after["chosen"], "pick")
+        self.assertEqual(after["ranking"][0]["store"]["name"], "집3")
+        self.assertEqual(sorted(r["total"] for r in after["ranking"]), sorted(r["total"] for r in before["ranking"]))
+        self.assertTrue(after["final"][0]["head"].startswith("1순위: 집3"))
+        self.assertRegex(after["text"], "오늘은 집3[^.]*정했어요\.")
+        self.assertNotIn("2순위는", after["text"])
+
+    def test_only_stores_equal_to_first_are_listed(self):
+        for result in (self.tied(), self.tied("pick:집2")):
+            names = [f["head"].split(": ", 1)[1].split(" ")[0] for f in result["final"]]
+            self.assertEqual(sorted(names), ["집1", "집2", "집3", "집4"])     # 점수가 낮은 집5는 없다
+        stores = [{"id": i, "area": 0, "name": f"집{i}", "dist_m": 100 * i} for i in range(1, 4)]
+        two = {"name": "거리", "weight": 20, "module": types.SimpleNamespace(
+            prepare=lambda ctx: {}, opinion=lambda s, c: "",
+            score=lambda s, store, c: {"score": 9 if store["id"] <= 2 else 8, "확실도": "높음", "why": ""})}
+        self.assertEqual(len(coordinator.run({"now": NOW}, stores, [two], [])["final"]), 2)
+
+    def test_choice_outside_the_tie_is_ignored(self):
+        self.assertIsNone(self.tied("pick:집5")["chosen"])
+
+
 if __name__ == "__main__":
     unittest.main()

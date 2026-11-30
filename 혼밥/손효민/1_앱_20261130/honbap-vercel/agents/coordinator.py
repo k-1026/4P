@@ -401,9 +401,15 @@ def run(ctx=None, stores=None, agents=None, missing=None, assume_missing=False, 
     #    높은 가게가 있으면 제안한다. 비중이 큰 에이전트부터, 처음 나온 제안 하나만.
     section("⑤ 상의 (반론 1회)")
     top = rows[0]
-    say("조율자", f"지금 1순위는 {top['store']['name']}, {top['total']:g}점이에요. 이견 있나요?")
+    tied = [row for row in rows if row["total"] == top["total"]]   # 1위와 점수가 같은 곳
+    tie = len(tied) > 1
+    if tie:
+        names = ", ".join(row["store"]["name"] for row in tied)
+        say("조율자", f"{len(tied)}곳이 {top['total']:g}점으로 동점이에요: {names}. 직접 골라 주세요.")
+    else:
+        say("조율자", f"지금 1순위는 {top['store']['name']}, {top['total']:g}점이에요. 이견 있나요?")
     debate, proposal, choice, chosen = [], None, None, None
-    near = [row for row in rows if top["total"] - row["total"] <= PROPOSE_GAP]
+    near = [] if tie else [row for row in rows if top["total"] - row["total"] <= PROPOSE_GAP]
     if len(near) > 1:
         for a in sorted(scorers, key=lambda a: -weights[a["name"]]):
             propose = getattr(a["module"], "propose", None)
@@ -454,6 +460,15 @@ def run(ctx=None, stores=None, agents=None, missing=None, assume_missing=False, 
                 say("조율자", f"고르신 대로 오늘은 {choice['store']}에 가요. 점수는 그대로예요.")
             else:
                 say("조율자", f"고르신 대로 점수는 그대로 둘게요. 1순위는 {josa(choice['current'], '이에요', '예요')}.")
+    elif tie:
+        choice = {"tie": True, "question": f"{len(tied)}곳이 동점이에요. 어디로 갈까요?", "total": top["total"],
+                  "options": [{"value": f"pick:{row['store']['name']}", "label": row["store"]["name"],
+                               "detail": f"{row['total']:g}점"} for row in tied]}
+        picked = next((row for row in tied if ctx.get("choice") == f"pick:{row['store']['name']}"), None)
+        if picked:   # 순서만 바꾼다. 점수는 그대로
+            chosen, choice["store"] = "pick", picked["store"]["name"]
+            rows.sort(key=lambda row: (row is not picked, -row["total"]))
+            say("조율자", f"고르신 대로 오늘은 {choice['store']}에 가요. 점수는 그대로예요.")
     else:
         say("조율자", "이견이 없어서 반론 없이 넘어갈게요.")
 
@@ -462,7 +477,8 @@ def run(ctx=None, stores=None, agents=None, missing=None, assume_missing=False, 
     walker = next((a for a in ready if a["name"] == "거리" and hasattr(a["module"], "describe")), None)
     pricer = next((a for a in ready if a["name"] == "가격" and hasattr(a["module"], "describe")), None)
     final = []
-    for place, row in enumerate(rows[:3], 1):
+    shown = len(tied) if tie else 3   # 동점이면 1위와 점수가 같은 곳만
+    for place, row in enumerate(rows[:shown], 1):
         walk = walker["module"].describe(walker["state"], row["store"], ctx) if walker else None
         price = pricer["module"].describe(pricer["state"], row["store"], ctx) if pricer else None
         notes = []
@@ -483,7 +499,8 @@ def run(ctx=None, stores=None, agents=None, missing=None, assume_missing=False, 
             notes.append(f"확실도 낮음: {', '.join(low)} 정보가 부족해요.")
         if chosen == "pick" and place == 1:
             notes.insert(0, "직접 고르신 곳이에요. 점수는 바꾸지 않았어요.")
-        head = f"{place}순위: {label(row['store'], walk, price)} - {row['total']:g}점"
+        rank = "공동 1위" if tie and chosen != "pick" and row["total"] == top["total"] else f"{place}순위"
+        head = f"{rank}: {label(row['store'], walk, price)} - {row['total']:g}점"
         lines.append(head)
         lines += [f"  {note}" for note in notes]
         final.append({"place": place, "head": head, "notes": notes})
@@ -499,7 +516,9 @@ def run(ctx=None, stores=None, agents=None, missing=None, assume_missing=False, 
                for row in rows for name, change in row.get("낮아진확실도", [])]
     if lowered:
         extra.append(f"상의에서 {', '.join(lowered)}으로 낮아져 최종 답에 반영했어요.")
-    if chosen != "pick" and len(rows) > 1 and rows[0]["total"] - rows[1]["total"] < CLOSE_GAP:
+    if tie and chosen != "pick":
+        extra.append(f"{len(tied)}곳의 점수가 같아요. 가까운 순으로 적었어요.")
+    elif chosen != "pick" and len(rows) > 1 and rows[0]["total"] - rows[1]["total"] < CLOSE_GAP:
         extra.append(f"1·2위 점수 차이가 {rows[0]['total'] - rows[1]['total']:.2f}점이라, 조건이 바뀌면 순위가 바뀔 수 있어요.")
     if chosen != "pick" and not ctx["hurry"] and "거리" in weights and len(rows) > 1:
         urgent = weights_for(ready, True, ctx["pct"], ctx["order"])
@@ -512,9 +531,12 @@ def run(ctx=None, stores=None, agents=None, missing=None, assume_missing=False, 
         extra.append(f"아직 없는 에이전트: {', '.join(missing)} (있는 에이전트끼리 비율을 나눠 계산했어요)")
     if failed:
         extra.append(f"이번에 준비하지 못한 에이전트: {', '.join(failed)} (빼고 계산했어요)")
-    say("조율자", (f"오늘은 {josa(rows[0]['store']['name'], '으로', '로')} 정했어요." if chosen == "pick"
-                  else f"오늘은 {josa(rows[0]['store']['name'], '을', '를')} 추천해요.")
-                 + (f" 2순위는 {josa(rows[1]['store']['name'], '이에요', '예요')}." if len(rows) > 1 else ""))
+    if tie and chosen != "pick":
+        say("조율자", f"오늘은 {len(tied)}곳이 공동 1위예요. 마음 가는 곳으로 가세요.")
+    else:
+        say("조율자", (f"오늘은 {josa(rows[0]['store']['name'], '으로', '로')} 정했어요." if chosen == "pick"
+                      else f"오늘은 {josa(rows[0]['store']['name'], '을', '를')} 추천해요.")
+                     + (f" 2순위는 {josa(rows[1]['store']['name'], '이에요', '예요')}." if len(rows) > 1 and not tie else ""))
     if extra:
         lines.append("\n참고")
         lines += [f"· {note}" for note in extra]

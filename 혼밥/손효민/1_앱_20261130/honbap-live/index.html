@@ -87,6 +87,7 @@ a.sh-btn{text-decoration:none;color:inherit}.sh-btn.wait{opacity:.45;cursor:defa
 .sh-note{font-size:12px;color:var(--sub);text-align:center;padding:4px 20px 18px;line-height:1.6}.sh-note a{color:var(--brand);font-weight:700}.sh-note a.sh-open{display:inline-block;margin-top:10px;padding:10px 18px;border-radius:14px;background:var(--brand);color:#fff;text-decoration:none}.sh-text{width:100%;margin-top:8px;font:inherit;font-size:12px}
 #feedScope{display:flex}#feedScope:empty{display:none}#feedScope button{flex:1}
 #feedTabs{gap:4px}#feedTabs .fb{padding-left:7px;padding-right:7px;font-size:11.5px;white-space:nowrap}
+.tie-list{display:flex;flex-direction:column;gap:6px;margin:6px 0 8px}.tie-pick{display:grid;grid-template-columns:1fr auto;gap:2px 8px;text-align:left;border:1px solid var(--brand);background:#fff;border-radius:12px;padding:9px 12px;font:inherit;cursor:pointer}.tie-pick b{font-size:13.5px}.tie-pick em{font-style:normal;font-weight:800;color:var(--brand);font-size:13px}.tie-pick small{grid-column:1/-1;font-size:11px;color:var(--sub)}.tie-pick.on{background:var(--brand)}.tie-pick.on b,.tie-pick.on em,.tie-pick.on small{color:#fff}.tie-pick:disabled:not(.on){opacity:.5}
 nav button .i{font-size:19px}nav button .i img{display:block;width:28px;height:24px;object-fit:contain}
   nav button.on{color:var(--brand);font-weight:700}
 
@@ -2123,6 +2124,7 @@ async function play(res){
 // 마지막 글자에 받침이 있는지 (을/를 고르기)
 const hasBatchim=w=>{const c=w.charCodeAt(w.length-1);return c>=0xAC00&&c<=0xD7A3&&(c-0xAC00)%28>0};
 function askStore(res){
+  if(res.choice.tie){askTie(res);return}
   const mine=runId;
   const pickName=res.choice.store,keepName=res.choice.current;
   const row=n=>(res.ranking||[]).find(r=>r.name===n)||{scores:{}};
@@ -2157,6 +2159,35 @@ function askStore(res){
     catch(e){untype();hideLoading();busy=false;m.querySelectorAll('.pick').forEach(x=>x.disabled=false);crewSay('조율자','서버에 연결하지 못했어요. 다시 눌러 주세요.');return}
     await wait(300);untype();
     if(!done.ok){hideLoading();busy=false;m.querySelectorAll('.pick').forEach(x=>{x.disabled=false;x.classList.remove('on')});crewSay('조율자',esc(done.text||'추천하지 못했어요.')+' 다시 눌러 주세요.');return}
+    if(!done.chosen)crewSay('조율자','그 사이 결과가 달라져서 지금 기준으로 알려 드릴게요.');
+    await wait(Math.max(0,REPICK_LOADING_MS-(Date.now()-loadStart)));
+    hideLoading();final(done);busy=false;
+  });
+}
+// 1위가 동점이면 동점인 곳을 모두 보여 주고 고르게 한다 (점수는 바꾸지 않는다)
+function askTie(res){
+  const mine=runId;
+  const role=a=>(CREW[a]||[1,a])[1].split(' · ')[1]||a;
+  const row=n=>(res.ranking||[]).find(r=>r.name===n)||{scores:{}};
+  const items=res.choice.options.map((o,i)=>{
+    const r=row(o.label),detail=Object.entries(r.scores).map(([a,v])=>`${esc(role(a))} ${v}`).join(' · ');
+    return `<button type="button" class="tie-pick" data-i="${i}"><b>${esc(o.label)}</b><em>${esc(o.detail)}</em><small>${detail}</small></button>`}).join('');
+  const m=crewSay('조율자',`<b class="ask">${esc(res.choice.question)}</b>
+    <div class="sec">모두 ${res.choice.total}점이에요 <small>(고르셔도 점수는 바뀌지 않아요)</small></div>
+    <div class="tie-list">${items}</div>
+    <button type="button" class="crewbtn" id="tieAll">안 고르고 전체 결과 보기</button>`);
+  m.classList.add('wide');
+  const all=()=>m.querySelectorAll('.tie-pick,#tieAll').forEach(x=>x.disabled=true);
+  m.querySelector('#tieAll').onclick=()=>{if(busy||mine!==runId)return;all();me('전체 결과 볼게요');final(res)};
+  m.querySelectorAll('.tie-pick').forEach(b=>b.onclick=async()=>{
+    if(busy||mine!==runId)return;
+    const opt=res.choice.options[+b.dataset.i];
+    busy=true;all();b.classList.add('on');me(opt.label);typing();showLoading();
+    let done;
+    try{done=await askServer({...lastBody,choice:opt.value})}
+    catch(e){untype();hideLoading();busy=false;m.querySelectorAll('.tie-pick,#tieAll').forEach(x=>x.disabled=false);crewSay('조율자','서버에 연결하지 못했어요. 다시 눌러 주세요.');return}
+    await wait(300);untype();
+    if(!done.ok){hideLoading();busy=false;m.querySelectorAll('.tie-pick,#tieAll').forEach(x=>x.disabled=false);crewSay('조율자',esc(done.text||'추천하지 못했어요.')+' 다시 눌러 주세요.');return}
     if(!done.chosen)crewSay('조율자','그 사이 결과가 달라져서 지금 기준으로 알려 드릴게요.');
     await wait(Math.max(0,REPICK_LOADING_MS-(Date.now()-loadStart)));
     hideLoading();final(done);busy=false;
