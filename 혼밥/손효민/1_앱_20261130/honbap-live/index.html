@@ -1342,8 +1342,9 @@ function sharePost(p){
   sheet('↗ 공유하기',`<div class="sharebox">
     <button type="button" class="sh-btn kakao" id="shKakao"><i>💬</i>카카오톡</button>
     <a class="sh-btn insta wait" id="shInsta" href="${igApp}" aria-disabled="true"${android||ios?'':' target="_blank" rel="noopener"'}><i>📸</i><span>사진 준비 중</span></a>
+    ${ios&&!inApp?'<button type="button" class="sh-btn" id="shSave"><i>💾</i><span>사진 저장</span></button>':''}
     <button type="button" class="sh-btn" id="shCopy"><i>📋</i>내용 복사</button></div>
-    <p class="sh-note" id="shNote">${p.vis==='me'?'나만 보기 일기예요. 공유하면 받는 사람이 볼 수 있어요.':'가게 이름·별점·후기를 보내요.'}</p>`);
+    <p class="sh-note" id="shNote">${p.vis==='me'?'나만 보기 일기예요. 공유하면 받는 사람이 볼 수 있어요.':ios?'아이폰 인스타: ① 사진 저장(뜨는 창에서 이미지 저장) → ② 인스타그램':'가게 이름·별점·후기를 보내요.'}</p>`);
   loadKakaoShare().catch(()=>{});
   const insta=$('#shInsta');
   photoFile(p).then(f=>{file=f;insta.classList.remove('wait');insta.removeAttribute('aria-disabled');insta.querySelector('span').textContent='인스타그램'});
@@ -1362,13 +1363,21 @@ function sharePost(p){
   // (웹에서는 인스타 게시 화면에 사진을 넣어 줄 수 없다)
   insta.onclick=e=>{
     if(insta.classList.contains('wait')){e.preventDefault();return}
-    const note=$('#shNote'),save=file&&!inApp;
+    const note=$('#shNote'),save=file&&!inApp&&!ios;
     if(save){const d=document.createElement('a');d.href=URL.createObjectURL(file);d.download=file.name;document.body.appendChild(d);d.click();d.remove();setTimeout(()=>URL.revokeObjectURL(d.href),60000)}
     countShare(p);
     const manual=`<br><textarea class="sh-text" rows="4" readonly>${esc(text)}</textarea><small>복사가 안 되면 위 글을 선택해 복사해 주세요.</small>`;
-    note.innerHTML=(inApp?'앱 속 화면에서는 사진을 저장할 수 없어요. 크롬이나 사파리에서 하면 사진도 저장돼요.<br>':save?'사진을 저장했어요. ':'사진은 불러오지 못했어요. ')
+    note.innerHTML=(inApp?'앱 속 화면에서는 사진을 저장할 수 없어요. 크롬이나 사파리에서 하면 사진도 저장돼요.<br>':ios?'사진은 <b>💾 사진 저장</b>으로 먼저 담아 주세요.<br>':save?'사진을 저장했어요. ':'사진은 불러오지 못했어요. ')
       +`후기를 복사했어요.<br>인스타그램에서 <b>+</b> → ${save?'저장한 사진':'사진'} 선택 → 글 칸에 붙여넣기`;
     try{navigator.clipboard.writeText(text).catch(()=>{note.innerHTML+=manual})}catch(err){note.innerHTML+=manual}
+  };
+  const saveBtn=$('#shSave');   // 아이폰: 휴대폰 창의 '이미지 저장'으로 사진 앱에 담는다
+  if(saveBtn)saveBtn.onclick=async()=>{
+    const note=$('#shNote');
+    if(!file){note.textContent='사진을 아직 준비 중이에요. 잠시 뒤 다시 눌러 주세요.';return}
+    if(!(navigator.canShare&&navigator.canShare({files:[file]}))){note.textContent='사진을 저장할 수 없는 브라우저예요. 사파리에서 열어 주세요.';return}
+    try{await navigator.share({files:[file]});note.innerHTML='저장했다면 이제 <b>📸 인스타그램</b>을 눌러 주세요.'}
+    catch(e){if(e&&e.name!=='AbortError')note.textContent='저장 창을 열지 못했어요. 한 번 더 눌러 주세요.'}
   };
 }
 function askConfirm(title,msg,yes,onYes){
