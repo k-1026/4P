@@ -83,7 +83,7 @@
 .sharebox{display:flex;justify-content:center;gap:14px;padding:6px 16px 4px}
 .sh-btn{display:flex;flex-direction:column;align-items:center;gap:6px;width:86px;border:0;background:none;font:inherit;font-size:12.5px;cursor:pointer}
 .sh-btn i{display:grid;place-items:center;width:56px;height:56px;border-radius:18px;background:#f1ece6;font-style:normal;font-size:26px}
-.sh-btn:disabled{opacity:.45;cursor:default}.sh-btn.kakao i{background:#fee500}.sh-btn.insta i{background:linear-gradient(135deg,#feda75,#d62976,#4f5bd5)}
+a.sh-btn{text-decoration:none;color:inherit}.sh-btn.wait{opacity:.45;cursor:default}.sh-btn.kakao i{background:#fee500}.sh-btn.insta i{background:linear-gradient(135deg,#feda75,#d62976,#4f5bd5)}
 .sh-note{font-size:12px;color:var(--sub);text-align:center;padding:4px 20px 18px;line-height:1.6}.sh-note a{color:var(--brand);font-weight:700}.sh-note a.sh-open{display:inline-block;margin-top:10px;padding:10px 18px;border-radius:14px;background:var(--brand);color:#fff;text-decoration:none}.sh-text{width:100%;margin-top:8px;font:inherit;font-size:12px}
 nav button .i{font-size:19px}nav button .i img{display:block;width:28px;height:24px;object-fit:contain}
   nav button.on{color:var(--brand);font-weight:700}
@@ -1334,15 +1334,19 @@ async function photoFile(p){   // 일기 첫 사진을 파일로 (인스타그�
 function sharePost(p){
   if(!p.mine&&p.vis!=='all'){snack('이웃에게만 공개한 일기는 밖으로 공유할 수 없어요');return}
   const r=byId(p.rid),text=shareText(p);
+  const ua=navigator.userAgent,android=/Android/i.test(ua),ios=/iPhone|iPad|iPod/i.test(ua);
+  const inApp=/KAKAOTALK|NAVER|FBAN|FBAV|Line\//i.test(ua);
+  const igApp=android?'intent://www.instagram.com/#Intent;scheme=https;package=com.instagram.android;S.browser_fallback_url=https%3A%2F%2Fwww.instagram.com%2F;end'
+    :ios?'instagram://app':'https://www.instagram.com/';
   let file=null;   // 누르자마자 공유할 수 있게 미리 받아 둔다 (공유창은 누른 직후에만 열 수 있다)
   sheet('↗ 공유하기',`<div class="sharebox">
     <button type="button" class="sh-btn kakao" id="shKakao"><i>💬</i>카카오톡</button>
-    <button type="button" class="sh-btn insta" id="shInsta" disabled><i>📸</i><span>사진 준비 중</span></button>
+    <a class="sh-btn insta wait" id="shInsta" href="${igApp}" aria-disabled="true"${android||ios?'':' target="_blank" rel="noopener"'}><i>📸</i><span>사진 준비 중</span></a>
     <button type="button" class="sh-btn" id="shCopy"><i>📋</i>내용 복사</button></div>
     <p class="sh-note" id="shNote">${p.vis==='me'?'나만 보기 일기예요. 공유하면 받는 사람이 볼 수 있어요.':'가게 이름·별점·후기를 보내요.'}</p>`);
   loadKakaoShare().catch(()=>{});
   const insta=$('#shInsta');
-  photoFile(p).then(f=>{file=f;insta.disabled=false;insta.querySelector('span').textContent='인스타그램'});
+  photoFile(p).then(f=>{file=f;insta.classList.remove('wait');insta.removeAttribute('aria-disabled');insta.querySelector('span').textContent='인스타그램'});
   $('#shCopy').onclick=()=>{countShare(p);copyText(text,()=>{closeSheet();snack('일기 내용을 복사했어요 📋')})};
   $('#shKakao').onclick=async()=>{
     try{
@@ -1354,26 +1358,17 @@ function sharePost(p){
       countShare(p);closeSheet();
     }catch(e){copyText(text,()=>{$('#shNote').textContent='카카오톡 공유를 열지 못해 내용을 복사했어요. 카카오톡에 붙여넣어 주세요.'})}
   };
-  // 인스타그램: 웹에서는 게시 화면에 사진을 넣어 줄 수 없어서, 사진을 저장하고 후기를 복사한 뒤 인스타 앱을 연다
-  $('#shInsta').onclick=()=>{
-    const note=$('#shNote'),ua=navigator.userAgent;
-    const android=/Android/i.test(ua),ios=/iPhone|iPad|iPod/i.test(ua);
-    if(/KAKAOTALK|NAVER|FBAN|FBAV|Line\//i.test(ua)){
-      countShare(p);
-      note.innerHTML=`앱 속 화면(카카오톡 등)에서는 사진을 저장할 수 없어요. 크롬이나 사파리로 열어 주세요.<br><textarea class="sh-text" rows="4" readonly>${esc(text)}</textarea>`;
-      try{navigator.clipboard.writeText(text).catch(()=>{})}catch(e){}
-      return}
-    const app=android?'intent://www.instagram.com/#Intent;scheme=https;package=com.instagram.android;S.browser_fallback_url=https%3A%2F%2Fwww.instagram.com%2F;end'
-      :ios?'instagram://app':'https://www.instagram.com/';
-    if(file){const d=document.createElement('a');d.href=URL.createObjectURL(file);d.download=file.name;document.body.appendChild(d);d.click();d.remove();setTimeout(()=>URL.revokeObjectURL(d.href),60000)}
+  // 인스타그램: 링크가 곧바로 인스타를 연다. 누르는 순간 사진 저장과 후기 복사를 함께 한다
+  // (웹에서는 인스타 게시 화면에 사진을 넣어 줄 수 없다)
+  insta.onclick=e=>{
+    if(insta.classList.contains('wait')){e.preventDefault();return}
+    const note=$('#shNote'),save=file&&!inApp;
+    if(save){const d=document.createElement('a');d.href=URL.createObjectURL(file);d.download=file.name;document.body.appendChild(d);d.click();d.remove();setTimeout(()=>URL.revokeObjectURL(d.href),60000)}
     countShare(p);
-    const guide=`${file?'사진을 저장하고 ':'사진은 불러오지 못했어요. '}후기를 복사했어요.<br>인스타그램에서 <b>+</b> → 저장한 사진 선택 → 글 칸에 붙여넣기`
-      +(ios?'<br><small>아이폰은 저장을 물으면 \'다운로드\'를 누른 뒤 아래 버튼을 눌러 주세요. 사진이 파일 앱에 있으면 사진 앱으로 저장해 주세요.</small>':'');
-    const show=()=>{note.innerHTML=`${guide}<br><a class="sh-open" id="shOpen" href="${app}"${android||ios?'':' target="_blank" rel="noopener"'}>📸 인스타그램 열기</a>`};
-    show();
-    try{navigator.clipboard.writeText(text).catch(()=>{note.innerHTML+=`<br><textarea class="sh-text" rows="4" readonly>${esc(text)}</textarea><small>복사가 안 되면 위 글을 선택해 복사해 주세요.</small>`})}catch(e){}
-    // 안드로이드는 저장이 바로 되므로 잠깐 뒤에 앱을 연다. 아이폰은 저장 확인창이 먼저라 버튼을 누르게 한다
-    if(android)setTimeout(()=>{const o=document.createElement('a');o.href=app;document.body.appendChild(o);o.click();o.remove()},700);
+    const manual=`<br><textarea class="sh-text" rows="4" readonly>${esc(text)}</textarea><small>복사가 안 되면 위 글을 선택해 복사해 주세요.</small>`;
+    note.innerHTML=(inApp?'앱 속 화면에서는 사진을 저장할 수 없어요. 크롬이나 사파리에서 하면 사진도 저장돼요.<br>':save?'사진을 저장했어요. ':'사진은 불러오지 못했어요. ')
+      +`후기를 복사했어요.<br>인스타그램에서 <b>+</b> → ${save?'저장한 사진':'사진'} 선택 → 글 칸에 붙여넣기`;
+    try{navigator.clipboard.writeText(text).catch(()=>{note.innerHTML+=manual})}catch(err){note.innerHTML+=manual}
   };
 }
 function askConfirm(title,msg,yes,onYes){
