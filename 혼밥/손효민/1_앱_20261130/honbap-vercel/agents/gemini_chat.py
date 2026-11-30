@@ -21,7 +21,7 @@ URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateC
 MAX_QUESTION = 300
 KINDS = [kind for kind, _ in taste_agent.PREF_WORDS]
 CATEGORIES = list(real_stores.CATEGORIES)
-SYSTEM = ("너는 혼밥 식당 추천 앱 '밥친구' 채팅의 도우미야. 사용자의 말에 한국어로 다섯 문장 안에서 쉽게 답해. "
+SYSTEM = ("너는 혼밥 식당 추천 앱 '혼밥친구' 채팅의 도우미야. 사용자의 말에 한국어로 다섯 문장 안에서 쉽게 답해. "
           "앱과 상관없는 질문에도 아는 대로 바로 답하고, 답 끝에 점심 권유를 덧붙이지 마. 모르면 모른다고 말해. 식당 이름·가격·영업시간처럼 확인할 수 없는 정보는 지어내지 마. "
           "가게 추천은 앱의 밥톨이들이 하니까 네가 식당을 고르지 마. "
           "반드시 JSON 객체 하나로만 답해: "

@@ -1,6 +1,6 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>혼밥 밥친구</title>
+<title>혼밥친구</title>
 <style>
   :root{
     --brand:#b8430f; --brand-dark:#8f3208; --brand-soft:#fdeee4;
@@ -83,7 +83,7 @@
 .sharebox{display:flex;justify-content:center;gap:14px;padding:6px 16px 4px}
 .sh-btn{display:flex;flex-direction:column;align-items:center;gap:6px;width:86px;border:0;background:none;font:inherit;font-size:12.5px;cursor:pointer}
 .sh-btn i{display:grid;place-items:center;width:56px;height:56px;border-radius:18px;background:#f1ece6;font-style:normal;font-size:26px}
-.sh-btn.kakao i{background:#fee500}.sh-btn.insta i{background:linear-gradient(135deg,#feda75,#d62976,#4f5bd5)}
+.sh-btn:disabled{opacity:.45;cursor:default}.sh-btn.kakao i{background:#fee500}.sh-btn.insta i{background:linear-gradient(135deg,#feda75,#d62976,#4f5bd5)}
 .sh-note{font-size:12px;color:var(--sub);text-align:center;padding:4px 20px 18px;line-height:1.6}.sh-note a{color:var(--brand);font-weight:700}
 nav button .i{font-size:19px}nav button .i img{display:block;width:28px;height:24px;object-fit:contain}
   nav button.on{color:var(--brand);font-weight:700}
@@ -371,12 +371,12 @@ button.pav.who{border:0;padding:0;cursor:pointer;font-family:inherit}.post-h .wh
 <div class="phone">
   <div class="scroll home" id="scroll">
 
-    <!-- HOME = AI 밥친구 -->
+    <!-- HOME = 혼밥친구 -->
     <div class="view on" id="v-home">
       <header>
         <div class="logo">🤖</div>
         <div class="ttl">
-          <b><span id="appName">AI 밥친구</span> <span class="beta">BETA</span></b>
+          <b><span id="appName">혼밥친구</span> <span class="beta">BETA</span></b>
           <button class="loc" id="locBtn">📍 <span id="locName"></span> ▾</button>
         </div>
         <div class="hdr-right">
@@ -516,7 +516,7 @@ function down(el){
   });
 }
 ['wheel','touchstart'].forEach(e=>sc.addEventListener(e,()=>cancelAnimationFrame(scrollAnim),{passive:true}));  // 직접 넘기면 멈춘다
-function bot(html,cls=''){chat.insertAdjacentHTML('beforeend',`<div class="who"><i>🤖</i>AI 밥친구</div><div class="msg bot ${cls}">${html}</div>`);down();return chat.lastElementChild}
+function bot(html,cls=''){chat.insertAdjacentHTML('beforeend',`<div class="who"><i>🤖</i>혼밥친구</div><div class="msg bot ${cls}">${html}</div>`);down();return chat.lastElementChild}
 function me(t){chat.insertAdjacentHTML('beforeend',`<div class="msg me">${esc(t)}</div>`);down()}
 function think(fn,ms=650){
   chat.insertAdjacentHTML('beforeend',`<div class="msg bot typing" id="typing"><span></span><span></span><span></span></div>`);down();
@@ -884,7 +884,7 @@ $('#sendBtn').onclick=()=>{handle(inp.value);inp.value='';inp.focus()};
 function startChat(){
   chat.innerHTML='';shown=[];lastQuery=null;
   if(!S.taste){
-    bot(`안녕하세요! 저는 <b>AI 밥친구</b>예요 🍚<br>취향을 알려주시면 ${AREAS[S.area].name} 근처에서 혼자 먹기 편한 곳을 골라드릴게요. 딱 3가지만 물어볼게요!`);
+    bot(`안녕하세요! 저는 <b>혼밥친구</b>예요 🍚<br>취향을 알려주시면 ${AREAS[S.area].name} 근처에서 혼자 먹기 편한 곳을 골라드릴게요. 딱 3가지만 물어볼게요!`);
     setupTaste();
   } else {
     bot(`다시 오셨네요! 😊<div class="profile">🍽 저장된 취향: ${profileText()}</div>`);
@@ -1313,36 +1313,45 @@ async function photoFile(p){   // 일기 첫 사진을 파일로 (인스타그�
 function sharePost(p){
   if(!p.mine&&p.vis!=='all'){snack('이웃에게만 공개한 일기는 밖으로 공유할 수 없어요');return}
   const r=byId(p.rid),text=shareText(p);
-  let file=null;photoFile(p).then(f=>file=f);   // 누르자마자 공유할 수 있게 미리 받아 둔다
+  let file=null;   // 누르자마자 공유할 수 있게 미리 받아 둔다 (공유창은 누른 직후에만 열 수 있다)
   sheet('↗ 공유하기',`<div class="sharebox">
     <button type="button" class="sh-btn kakao" id="shKakao"><i>💬</i>카카오톡</button>
-    <button type="button" class="sh-btn insta" id="shInsta"><i>📸</i>인스타그램</button>
+    <button type="button" class="sh-btn insta" id="shInsta" disabled><i>📸</i><span>사진 준비 중</span></button>
     <button type="button" class="sh-btn" id="shCopy"><i>📋</i>내용 복사</button></div>
     <p class="sh-note" id="shNote">${p.vis==='me'?'나만 보기 일기예요. 공유하면 받는 사람이 볼 수 있어요.':'가게 이름·별점·후기를 보내요.'}</p>`);
   loadKakaoShare().catch(()=>{});
+  const insta=$('#shInsta');
+  photoFile(p).then(f=>{file=f;insta.disabled=false;insta.querySelector('span').textContent='인스타그램'});
   $('#shCopy').onclick=()=>{countShare(p);copyText(text,()=>{closeSheet();snack('일기 내용을 복사했어요 📋')})};
   $('#shKakao').onclick=async()=>{
     try{
       await loadKakaoShare();
       const link={mobileWebUrl:location.origin,webUrl:location.origin},img=postImgs(p)[0];
       const abs=img&&(img.startsWith('https://')?img:img.startsWith('/')?location.origin+img:null);
-      Kakao.Share.sendDefault(abs?{objectType:'feed',content:{title:`${r.name} ${'★'.repeat(p.rate)}`,description:p.text.slice(0,100),imageUrl:abs,link},buttons:[{title:'AI 밥친구 열기',link}]}
-        :{objectType:'text',text:text.slice(0,200),link,buttonTitle:'AI 밥친구 열기'});
+      Kakao.Share.sendDefault(abs?{objectType:'feed',content:{title:`${r.name} ${'★'.repeat(p.rate)}`,description:p.text.slice(0,100),imageUrl:abs,link},buttons:[{title:'혼밥친구 열기',link}]}
+        :{objectType:'text',text:text.slice(0,200),link,buttonTitle:'혼밥친구 열기'});
       countShare(p);closeSheet();
     }catch(e){copyText(text,()=>{$('#shNote').textContent='카카오톡 공유를 열지 못해 내용을 복사했어요. 카카오톡에 붙여넣어 주세요.'})}
   };
   $('#shInsta').onclick=async()=>{
-    // 핸드폰: 휴대폰 공유창을 열어 사진을 넘긴다 (여기서 인스타그램을 고름)
-    if(file&&navigator.canShare&&navigator.canShare({files:[file]})){
+    const note=$('#shNote'),ua=navigator.userAgent,phone=/Android|iPhone|iPad|iPod/i.test(ua);
+    // 핸드폰: 휴대폰 공유창에 사진만 넘긴다 (글을 같이 넘기면 인스타가 안 받는 경우가 있어서 후기는 복사해 둔다)
+    if(file&&navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){
       try{navigator.clipboard&&navigator.clipboard.writeText(text).catch(()=>{});
-        await navigator.share({files:[file],text});countShare(p);closeSheet();snack('후기는 복사해 두었어요. 붙여넣을 수 있어요 📋')}
-      catch(e){if(e&&e.name!=='AbortError')$('#shNote').textContent='공유창을 열지 못했어요. 다시 눌러 주세요.'}
+        await navigator.share({files:[file]});countShare(p);
+        note.textContent='공유창에서 인스타그램을 고르면 돼요. 후기는 복사해 두었으니 붙여넣어 주세요.'}
+      catch(e){if(e&&e.name!=='AbortError')note.textContent='공유창을 열지 못했어요. 한 번 더 눌러 주세요.'}
       return;
     }
-    // PC 등: 인스타그램은 웹에서 바로 올릴 수 없어서 사진을 내려받고 후기를 복사해 준다
+    // 공유창을 못 여는 곳: 이유를 알려 주고, 사진 내려받기 + 후기 복사
+    const why=!file?'사진을 불러오지 못했어요.'
+      :/KAKAOTALK|NAVER|Instagram|FBAN|FBAV|Line\//i.test(ua)?'앱 속 화면(카카오톡 등)에서는 인스타로 넘길 수 없어요. 크롬이나 사파리로 열어 주세요.'
+      :phone?'이 브라우저는 사진 공유창을 지원하지 않아요. 크롬이나 사파리로 열어 주세요.'
+      :'PC에서는 인스타로 바로 넘길 수 없어요. 핸드폰에서 눌러 주세요.';
     if(file){const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=file.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),3000)}
     countShare(p);
-    copyText(text,()=>{$('#shNote').innerHTML=`${file?'사진을 내려받고 ':''}후기를 복사했어요. <a href="https://www.instagram.com/" target="_blank" rel="noopener">인스타그램 열기</a>에서 새 게시물에 올려 주세요.`});
+    note.textContent=why;
+    copyText(text,()=>{note.innerHTML=`${why}<br>${file?'사진을 내려받고 ':''}후기를 복사했어요. <a href="https://www.instagram.com/" target="_blank" rel="noopener">인스타그램 열기</a>에서 새 게시물에 올릴 수 있어요.`});
   };
 }
 function askConfirm(title,msg,yes,onYes){
@@ -1487,7 +1496,7 @@ function keepAuth(a){AUTH=a;try{a?sessionStorage.setItem('honbapAuth',JSON.strin
 function gate(html){
   let g=$('#authGate');
   if(!g){g=document.createElement('div');g.id='authGate';$('.phone').appendChild(g)}
-  g.innerHTML=`<div class="gate-in"><h2 class="gate-title">AI <b>밥친구</b></h2><div class="gate-tag">혼밥 점심, 밥톨이들이 같이 골라 줄게요</div>
+  g.innerHTML=`<div class="gate-in"><h2 class="gate-title">혼밥<b>친구</b></h2><div class="gate-tag">혼밥 점심, 밥톨이들이 같이 골라 줄게요</div>
     <div class="gate-crew">${[1,2,3,4,5,6,7,8,9,10].map(l=>`<figure style="animation-delay:${((l-1)*0.1).toFixed(1)}s"><img src="${BOBIMG[l]}" alt="레벨 ${l} 밥톨이"><figcaption>Lv.${l}</figcaption></figure>`).join('')}</div>${html}</div>`;
 }
 function signedIn(r){
