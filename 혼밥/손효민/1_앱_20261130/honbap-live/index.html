@@ -1338,20 +1338,13 @@ async function photoFile(p){   // 일기 첫 사진을 파일로 (인스타그�
 function sharePost(p){
   if(!p.mine&&p.vis!=='all'){snack('이웃에게만 공개한 일기는 밖으로 공유할 수 없어요');return}
   const r=byId(p.rid),text=shareText(p);
-  const ua=navigator.userAgent,android=/Android/i.test(ua),ios=/iPhone|iPad|iPod/i.test(ua);
-  const inApp=/KAKAOTALK|NAVER|FBAN|FBAV|Line\//i.test(ua);
-  const igApp=android?'intent://www.instagram.com/#Intent;scheme=https;package=com.instagram.android;S.browser_fallback_url=https%3A%2F%2Fwww.instagram.com%2F;end'
-    :ios?'instagram://app':'https://www.instagram.com/';
-  let file=null;   // 누르자마자 공유할 수 있게 미리 받아 둔다 (공유창은 누른 직후에만 열 수 있다)
+  let file=null;photoFile(p).then(f=>file=f);   // 누르자마자 공유할 수 있게 미리 받아 둔다 (공유창은 누른 직후에만 열 수 있다)
   sheet('↗ 공유하기',`<div class="sharebox">
     <button type="button" class="sh-btn kakao" id="shKakao"><i>💬</i>카카오톡</button>
-    <a class="sh-btn insta wait" id="shInsta" href="${igApp}" aria-disabled="true"${android||ios?'':' target="_blank" rel="noopener"'}><i>📸</i><span>사진 준비 중</span></a>
-    ${ios&&!inApp?'<button type="button" class="sh-btn" id="shSave"><i>💾</i><span>사진 저장</span></button>':''}
+    <button type="button" class="sh-btn" id="shMore"><i>📤</i>다른 곳에 공유</button>
     <button type="button" class="sh-btn" id="shCopy"><i>📋</i>내용 복사</button></div>
-    <p class="sh-note" id="shNote">${p.vis==='me'?'나만 보기 일기예요. 공유하면 받는 사람이 볼 수 있어요.':ios?'아이폰 인스타: ① 사진 저장(뜨는 창에서 이미지 저장) → ② 인스타그램':'가게 이름·별점·후기를 보내요.'}</p>`);
+    <p class="sh-note" id="shNote">${p.vis==='me'?'나만 보기 일기예요. 공유하면 받는 사람이 볼 수 있어요.':'가게 이름·별점·후기를 보내요.'}</p>`);
   loadKakaoShare().catch(()=>{});
-  const insta=$('#shInsta');
-  photoFile(p).then(f=>{file=f;insta.classList.remove('wait');insta.removeAttribute('aria-disabled');insta.querySelector('span').textContent='인스타그램'});
   $('#shCopy').onclick=()=>{countShare(p);copyText(text,()=>{closeSheet();snack('일기 내용을 복사했어요 📋')})};
   $('#shKakao').onclick=async()=>{
     try{
@@ -1363,25 +1356,15 @@ function sharePost(p){
       countShare(p);closeSheet();
     }catch(e){copyText(text,()=>{$('#shNote').textContent='카카오톡 공유를 열지 못해 내용을 복사했어요. 카카오톡에 붙여넣어 주세요.'})}
   };
-  // 인스타그램: 링크가 곧바로 인스타를 연다. 누르는 순간 사진 저장과 후기 복사를 함께 한다
-  // (웹에서는 인스타 게시 화면에 사진을 넣어 줄 수 없다)
-  insta.onclick=e=>{
-    if(insta.classList.contains('wait')){e.preventDefault();return}
-    const note=$('#shNote'),save=file&&!inApp&&!ios;
-    if(save){const d=document.createElement('a');d.href=URL.createObjectURL(file);d.download=file.name;document.body.appendChild(d);d.click();d.remove();setTimeout(()=>URL.revokeObjectURL(d.href),60000)}
-    countShare(p);
-    const manual=`<br><textarea class="sh-text" rows="4" readonly>${esc(text)}</textarea><small>복사가 안 되면 위 글을 선택해 복사해 주세요.</small>`;
-    note.innerHTML=(inApp?'앱 속 화면에서는 사진을 저장할 수 없어요. 크롬이나 사파리에서 하면 사진도 저장돼요.<br>':ios?'사진은 <b>💾 사진 저장</b>으로 먼저 담아 주세요.<br>':save?'사진을 저장했어요. ':'사진은 불러오지 못했어요. ')
-      +`후기를 복사했어요.<br>인스타그램에서 <b>+</b> → ${save?'저장한 사진':'사진'} 선택 → 글 칸에 붙여넣기`;
-    try{navigator.clipboard.writeText(text).catch(()=>{note.innerHTML+=manual})}catch(err){note.innerHTML+=manual}
-  };
-  const saveBtn=$('#shSave');   // 아이폰: 휴대폰 창의 '이미지 저장'으로 사진 앱에 담는다
-  if(saveBtn)saveBtn.onclick=async()=>{
-    const note=$('#shNote');
-    if(!file){note.textContent='사진을 아직 준비 중이에요. 잠시 뒤 다시 눌러 주세요.';return}
-    if(!(navigator.canShare&&navigator.canShare({files:[file]}))){note.textContent='사진을 저장할 수 없는 브라우저예요. 사파리에서 열어 주세요.';return}
-    try{await navigator.share({files:[file]});note.innerHTML='저장했다면 이제 <b>📸 인스타그램</b>을 눌러 주세요.'}
-    catch(e){if(e&&e.name!=='AbortError')note.textContent='저장 창을 열지 못했어요. 한 번 더 눌러 주세요.'}
+  // 다른 곳: 휴대폰의 공유창을 연다 (문자·메일·밴드·인스타 등 설치된 앱 중에서 고름)
+  $('#shMore').onclick=async()=>{
+    const note=$('#shNote'),data={title:`[혼밥일기] ${r.name}`,text,url:location.origin};
+    if(!navigator.share){   // PC 일부·앱 속 화면: 공유창이 없으면 복사해 준다
+      countShare(p);copyText(`${text}\n${location.origin}`,()=>{note.textContent='이 브라우저는 공유창이 없어서 내용을 복사했어요. 원하는 곳에 붙여넣어 주세요.'});return}
+    // 사진까지 보낼 수 있으면 함께 보낸다
+    const withPhoto=file&&navigator.canShare&&navigator.canShare({...data,files:[file]})?{...data,files:[file]}:data;
+    try{await navigator.share(withPhoto);countShare(p);closeSheet()}
+    catch(e){if(e&&e.name!=='AbortError')note.textContent='공유창을 열지 못했어요. 한 번 더 눌러 주세요.'}
   };
 }
 function askConfirm(title,msg,yes,onYes){
