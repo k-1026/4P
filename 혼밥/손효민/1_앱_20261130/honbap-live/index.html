@@ -84,7 +84,7 @@
 .sh-btn{display:flex;flex-direction:column;align-items:center;gap:6px;width:86px;border:0;background:none;font:inherit;font-size:12.5px;cursor:pointer}
 .sh-btn i{display:grid;place-items:center;width:56px;height:56px;border-radius:18px;background:#f1ece6;font-style:normal;font-size:26px}
 .sh-btn:disabled{opacity:.45;cursor:default}.sh-btn.kakao i{background:#fee500}.sh-btn.insta i{background:linear-gradient(135deg,#feda75,#d62976,#4f5bd5)}
-.sh-note{font-size:12px;color:var(--sub);text-align:center;padding:4px 20px 18px;line-height:1.6}.sh-note a{color:var(--brand);font-weight:700}
+.sh-note{font-size:12px;color:var(--sub);text-align:center;padding:4px 20px 18px;line-height:1.6}.sh-note a{color:var(--brand);font-weight:700}.sh-note a.sh-open{display:inline-block;margin-top:10px;padding:10px 18px;border-radius:14px;background:var(--brand);color:#fff;text-decoration:none}.sh-text{width:100%;margin-top:8px;font:inherit;font-size:12px}
 nav button .i{font-size:19px}nav button .i img{display:block;width:28px;height:24px;object-fit:contain}
   nav button.on{color:var(--brand);font-weight:700}
 
@@ -1161,6 +1161,26 @@ function refreshShared(){
     takeShared(r);SH.ready=true;SH.err='';refreshDiary();renderMy();
   }).catch(e=>{SH.err=e.code;SH.ready=true;refreshDiary()});
 }
+// 닉네임을 정한 적이 없으면 한 번 묻는다 (건너뛰면 자동 이름 그대로, 마이 화면에서 언제든 바꿀 수 있다)
+const AUTO_NICK=/^혼밥러\d{4}$/;
+function askFirstNick(){
+  if(!SH.write||!SH.me||!AUTO_NICK.test(S.nick))return;
+  S.nickAsked=S.nickAsked||{};
+  if(S.nickAsked[SH.me])return;
+  const done=()=>{S.nickAsked[SH.me]=true;save()};
+  sheet('👋 반가워요! 이름을 정해 주세요',`<div class="wform"><div><label for="firstNick">혼밥일기와 프로필에 보일 이름 (2~12자)</label><input type="text" id="firstNick" maxlength="12" placeholder="${esc(S.nick)}" autocomplete="nickname"></div>
+    <button class="cta" id="firstNickSave">이 이름으로 시작하기</button><button class="cta ghost" id="firstNickSkip">나중에 정할게요</button></div>`);
+  const go2=()=>{
+    const t=$('#firstNick').value.trim();
+    if(t.length<2||t.length>12){snack('2~12자로 입력해 주세요');return}
+    S.nick=t;done();closeSheet();renderMy();
+    if(SH.on&&SH.ready&&SH.write)pushMine(myDoc());   // 다른 사람에게도 이 이름으로 보이게 바로 저장
+    if(curView==='diary')renderDiary();snack(`${t}님, 반가워요! 🍙`);
+  };
+  $('#firstNickSave').onclick=go2;
+  $('#firstNick').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)go2()};
+  $('#firstNickSkip').onclick=()=>{done();closeSheet()};
+}
 async function initShared(){
   if(!AUTH)return;
   let first;
@@ -1175,6 +1195,7 @@ async function initShared(){
     fr.onerror=no;fr.readAsDataURL(blob);
   })}:null;
   takeShared(first);SH.ready=true;refreshDiary();renderMy();
+  askFirstNick();
   clearInterval(SH.timer);
   SH.timer=setInterval(()=>{if(curView==='diary'&&!W&&!document.hidden&&!(document.activeElement&&document.activeElement.matches('input,textarea')))refreshShared()},15000);
 }
@@ -1333,25 +1354,26 @@ function sharePost(p){
       countShare(p);closeSheet();
     }catch(e){copyText(text,()=>{$('#shNote').textContent='카카오톡 공유를 열지 못해 내용을 복사했어요. 카카오톡에 붙여넣어 주세요.'})}
   };
-  $('#shInsta').onclick=async()=>{
-    const note=$('#shNote'),ua=navigator.userAgent,phone=/Android|iPhone|iPad|iPod/i.test(ua);
-    // 핸드폰: 휴대폰 공유창에 사진만 넘긴다 (글을 같이 넘기면 인스타가 안 받는 경우가 있어서 후기는 복사해 둔다)
-    if(file&&navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){
-      try{navigator.clipboard&&navigator.clipboard.writeText(text).catch(()=>{});
-        await navigator.share({files:[file]});countShare(p);
-        note.textContent='공유창에서 인스타그램을 고르면 돼요. 후기는 복사해 두었으니 붙여넣어 주세요.'}
-      catch(e){if(e&&e.name!=='AbortError')note.textContent='공유창을 열지 못했어요. 한 번 더 눌러 주세요.'}
-      return;
-    }
-    // 공유창을 못 여는 곳: 이유를 알려 주고, 사진 내려받기 + 후기 복사
-    const why=!file?'사진을 불러오지 못했어요.'
-      :/KAKAOTALK|NAVER|Instagram|FBAN|FBAV|Line\//i.test(ua)?'앱 속 화면(카카오톡 등)에서는 인스타로 넘길 수 없어요. 크롬이나 사파리로 열어 주세요.'
-      :phone?'이 브라우저는 사진 공유창을 지원하지 않아요. 크롬이나 사파리로 열어 주세요.'
-      :'PC에서는 인스타로 바로 넘길 수 없어요. 핸드폰에서 눌러 주세요.';
-    if(file){const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=file.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),3000)}
+  // 인스타그램: 웹에서는 게시 화면에 사진을 넣어 줄 수 없어서, 사진을 저장하고 후기를 복사한 뒤 인스타 앱을 연다
+  $('#shInsta').onclick=()=>{
+    const note=$('#shNote'),ua=navigator.userAgent;
+    const android=/Android/i.test(ua),ios=/iPhone|iPad|iPod/i.test(ua);
+    if(/KAKAOTALK|NAVER|FBAN|FBAV|Line\//i.test(ua)){
+      countShare(p);
+      note.innerHTML=`앱 속 화면(카카오톡 등)에서는 사진을 저장할 수 없어요. 크롬이나 사파리로 열어 주세요.<br><textarea class="sh-text" rows="4" readonly>${esc(text)}</textarea>`;
+      try{navigator.clipboard.writeText(text).catch(()=>{})}catch(e){}
+      return}
+    const app=android?'intent://www.instagram.com/#Intent;scheme=https;package=com.instagram.android;S.browser_fallback_url=https%3A%2F%2Fwww.instagram.com%2F;end'
+      :ios?'instagram://app':'https://www.instagram.com/';
+    if(file){const d=document.createElement('a');d.href=URL.createObjectURL(file);d.download=file.name;document.body.appendChild(d);d.click();d.remove();setTimeout(()=>URL.revokeObjectURL(d.href),60000)}
     countShare(p);
-    note.textContent=why;
-    copyText(text,()=>{note.innerHTML=`${why}<br>${file?'사진을 내려받고 ':''}후기를 복사했어요. <a href="https://www.instagram.com/" target="_blank" rel="noopener">인스타그램 열기</a>에서 새 게시물에 올릴 수 있어요.`});
+    const guide=`${file?'사진을 저장하고 ':'사진은 불러오지 못했어요. '}후기를 복사했어요.<br>인스타그램에서 <b>+</b> → 저장한 사진 선택 → 글 칸에 붙여넣기`
+      +(ios?'<br><small>아이폰은 저장을 물으면 \'다운로드\'를 누른 뒤 아래 버튼을 눌러 주세요. 사진이 파일 앱에 있으면 사진 앱으로 저장해 주세요.</small>':'');
+    const show=()=>{note.innerHTML=`${guide}<br><a class="sh-open" id="shOpen" href="${app}"${android||ios?'':' target="_blank" rel="noopener"'}>📸 인스타그램 열기</a>`};
+    show();
+    try{navigator.clipboard.writeText(text).catch(()=>{note.innerHTML+=`<br><textarea class="sh-text" rows="4" readonly>${esc(text)}</textarea><small>복사가 안 되면 위 글을 선택해 복사해 주세요.</small>`})}catch(e){}
+    // 안드로이드는 저장이 바로 되므로 잠깐 뒤에 앱을 연다. 아이폰은 저장 확인창이 먼저라 버튼을 누르게 한다
+    if(android)setTimeout(()=>{const o=document.createElement('a');o.href=app;document.body.appendChild(o);o.click();o.remove()},700);
   };
 }
 function askConfirm(title,msg,yes,onYes){
