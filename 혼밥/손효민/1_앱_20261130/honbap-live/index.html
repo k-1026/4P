@@ -1711,7 +1711,7 @@ function renderSaved(){
     :'<div class="vhint" style="margin-top:0">아직 찜한 식당이 없어요. AI 추천 카드나 식당 상세에서 ♡를 눌러 저장해 보세요.</div>';
 }
 // 맨 위 왼쪽 그림과 이름은 내 레벨의 밥톨이. 이름 순서는 레벨 1~10 (7~9는 임시 이름)
-const BOBNAME=['말랑이','후루룩이','보글이','알콩이','쫀득이','폭신이','지글이','집게이','팔딱이','반짝이'];
+const BOBNAME=['말랑이','후루룩이','보글이','알콩이','쫀득이','폭신이','지글이','쏙쏙이','팔딱이','반짝이'];
 function showLogo(){
   const el=document.querySelector('.logo');if(!el)return;
   const l=myLevel();el.innerHTML=`<img src="${BOBIMG[Math.min(Math.max(l,1),10)]}" alt="내 레벨 Lv.${l} 밥톨이">`;el.title=`Lv.${l} ${lvName(l)}`;
