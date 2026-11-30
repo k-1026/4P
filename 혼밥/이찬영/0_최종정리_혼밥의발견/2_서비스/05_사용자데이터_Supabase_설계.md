@@ -3,8 +3,8 @@
 - 작성일: 2026-11-30
 - 상태: (제안) 설계만 했다.
   표는 아직 만들지 않았고, 화면 코드도 고치지 않았다.
-- 대상: 혼밥의 발견 (`혼밥/이찬영/1_앱_20261130/public/discover/index.html`), 기존 앱 (`혼밥/이찬영/1_앱_20261130/public/index.html`), 관리자 모드 (`혼밥/이찬영/1_앱_20261130/public/discover/admin.html`)
-- 바탕: `혼밥/이찬영/1_앱_20261130/db/supabase/001_틀.sql`, `혼밥/이찬영/1_앱_20261130/agents/supabase_db.py`, `혼밥/이찬영/1_앱_20261130/agents/discover_data.py`
+- 대상: 혼밥의 발견 (`혼밥/11_앱/혼밥앱/public/discover/index.html` (4P에 없음)), 기존 앱 (`혼밥/11_앱/혼밥앱/public/index.html`), 관리자 모드 (`혼밥/11_앱/혼밥앱/public/discover/admin.html` (4P에 없음))
+- 바탕: `혼밥/09_동성로_혼밥DB/코드/4_supabase/001_틀.sql`, `혼밥/11_앱/혼밥앱/agents/supabase_db.py` (4P에 없음), `혼밥/11_앱/혼밥앱/agents/discover_data.py` (4P에 없음)
 - 먼저 정할 일: 사용자 데이터를 서버에 저장할지 (`../4_현황_남은일.md` 3절 6번).
   저장하지 않기로 하면 이 설계안은 쓰지 않는다.
 
@@ -117,7 +117,7 @@
 - 지금 관리자 모드는 로그인 없이 열린다 (배포 주소는 팀 단톡).
   사용자 집계를 붙이기 전에 관리자 로그인부터 넣는다.
 
-## 8. SQL 초안 (`혼밥/이찬영/1_앱_20261130/db/supabase/004_사용자.sql` (4P에 없음) 후보, 아직 실행하지 않음)
+## 8. SQL 초안 (`혼밥/09_동성로_혼밥DB/코드/4_supabase/004_사용자.sql` (4P에 없음) 후보, 아직 실행하지 않음)
 
 ```sql
 create schema if not exists app;
