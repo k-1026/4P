@@ -235,13 +235,33 @@ class WithdrawRetentionTest(Local):
         self.assertIsNone(d.private_photo(hidden, self.dir))
 
     def test_ghost_post_is_never_shown_to_anyone_but_still_counted(self):
+        """서버 응답에 탈퇴한 사람의 기록이 아예 없어야 한다 (12-01 M1: 화면이 가려도 응답에 있으면 보임)"""
         self.save([self.post("pub", self.upload(), 1)])
         d.withdraw({"token": "a", "confirm": True}, self.dir, self.users)
-        seen = self.load("b")["users"]
-        ghost_uid = next(uid for uid in seen if uid not in (self.b, d.uid_of("boss@example.com")))
-        self.assertEqual(seen[ghost_uid]["nick"], "")
-        self.assertTrue(seen[ghost_uid]["posts"][0].get("ghost"))        # 화면이 canSee에서 걸러낸다
+        ghost_uids = [uid for uid, doc in d._read(self.dir).items() if any(p.get("ghost") for p in doc.get("posts", []))]
+        self.assertEqual(len(ghost_uids), 1)                             # 기록 자체는 저장소에 남아 있다
+        got = self.load("b")
+        self.assertNotIn(ghost_uids[0], got["users"])
+        self.assertNotIn("ghost", json.dumps(got, ensure_ascii=False))   # 시각·글 번호 등 어떤 조각도 가지 않는다
+        self.assertEqual(got["anon"]["7"], {"n": 1, "sum": 4, "tags": {"🪑 1인석 있음": 1}})   # 합계 숫자로만 쓰인다
         self.assertEqual(d.seat_stores(self.dir), {7})                   # 1인석 집계에는 그대로 쓰인다
+
+    def test_withdrawn_friends_only_post_reaches_no_one(self):
+        """이웃 공개였던 글: 이웃이 아닌 사람, 이웃이던 사람, 관리자 모두 응답에서 받지 않는다"""
+        d.save({"token": "a", "doc": {"nick": "a", "friends": [self.b],
+                                      "posts": [self.post("nb", self.upload(), 1, vis="friends")]}}, self.dir)
+        seen = self.load("b")
+        before = [p for uid, doc in seen["users"].items() if uid != seen["me"] for p in doc.get("posts", [])]
+        self.assertEqual(len(before), 1)                                 # 탈퇴 전: 이웃 b는 본다
+        d.withdraw({"token": "a", "confirm": True}, self.dir, self.users)
+        ghost_uid = next(uid for uid, doc in d._read(self.dir).items() if any(p.get("ghost") for p in doc.get("posts", [])))
+        for token in ("b", "boss"):                                      # 이웃이던 사람, 관리자
+            got = self.load(token)
+            self.assertTrue(got["ok"], token)
+            self.assertNotIn(ghost_uid, got["users"], token)
+            self.assertNotIn("ghost", json.dumps(got, ensure_ascii=False), token)
+            others = [doc for uid, doc in got["users"].items() if uid != got["me"]]
+            self.assertEqual([p for doc in others for p in doc.get("posts", [])], [], token)
 
     def test_no_public_posts_means_no_ghost_record(self):
         self.private([self.post("me-only", self.upload(private=True), use=True)])

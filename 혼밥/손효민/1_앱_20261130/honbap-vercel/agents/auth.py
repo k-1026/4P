@@ -40,12 +40,26 @@ PW_DAILY = 50                      # 하루에 새로 가입할 수 있는 수 (
 RESET_MIN = 30                     # 비밀번호 재설정 링크가 유효한 분
 RESET_COOLDOWN = 120                # 같은 계정이 다시 요청할 수 있을 때까지(초)
 RESET_DAILY = 5                     # 계정당 하루 재설정 요청 수
-ADMIN_CODE_MIN = 10                 # 관리자 이메일 가입 확인 코드가 유효한 분
+OFF_TEXT = "지금은 구글 로그인으로만 들어올 수 있어요."
 
 
 def shown(email):
     """화면에 보여 줄 이메일"""
     return (email or "").removesuffix(PW)
+
+
+def password_on():
+    """지메일+비밀번호 가입·로그인을 켤지. PASSWORD_LOGIN=1일 때만 켜진다 (기본 꺼짐).
+    12-01 팀 결정: 가입·로그인은 구글 로그인 하나로 하고, 통합(Supabase) 때 비밀번호 가입은 뺀다.
+    꺼져 있으면 새 가입·로그인·비밀번호 재설정을 막고, 이미 받은 비밀번호 계정의 로그인 표도 쓰지 못한다."""
+    return os.environ.get("PASSWORD_LOGIN", "").strip() == "1"
+
+
+def is_admin_email(email):
+    """관리자는 구글 로그인 계정만. 비밀번호 계정(…@pw.local)은 이메일이 같아도 관리자가 아니다
+    (비밀번호 가입은 그 이메일의 주인인지 확인하지 못하므로, 관리자 이메일을 적기만 해도 관리자가 될 수 있었다)"""
+    email = email or ""
+    return not email.endswith(PW) and email in admins()
 
 
 def _secret():
@@ -142,7 +156,8 @@ def client_id():
 
 
 def config(local):
-    return {"ok": True, "password": bool(_secret()) or not store.cloud(), "reset": reset_ready(),
+    return {"ok": True, "password": password_on() and (bool(_secret()) or not store.cloud()),
+            "reset": password_on() and reset_ready(),
             "google_client_id": client_id(), "test_mode": not client_id() and bool(local),
             "guest": guest_allowed() and not local}
 
@@ -285,8 +300,8 @@ def _password_login(body, path):
             return {"ok": False, "code": "already_signed_up", "text": "이미 가입한 이메일이에요. 로그인해 주세요."}
         if password.lower() == email or len(set(password)) < 4:
             return no("너무 쉬운 비밀번호예요. 다른 것을 써 주세요.")
-        if email in admins():   # 관리자 이메일: 비밀번호만으로는 안 되고, 그 메일함으로 받은 코드가 있어야 한다
-            return _admin_signup(email, password, who, key, str(body.get("code") or "").strip(), path)
+        if email in admins():   # 관리자 이메일은 비밀번호 계정을 만들지 않는다 (관리자는 구글 로그인만)
+            return no("관리자 이메일은 구글 로그인으로 들어와 주세요.")
         if not _signup_room(path):
             return no("오늘 가입할 수 있는 수를 넘었어요. 내일 다시 해 주세요.")
         salt = secrets.token_hex(16)
@@ -306,43 +321,7 @@ def _password_login(body, path):
         if saved.get("fails") or saved.get("until"):
             _pw_put(key, {**saved, "fails": 0, "until": 0}, path)
     _remember(who, path)
-    return {"ok": True, "token": _issue(who), "email": email, "admin": email in admins()}
-
-
-def _admin_code_room(acct, path):
-    row = _pw_get("adminreq:" + acct, path) or {}
-    if row.get("until", 0) > time.time():
-        return False
-    _pw_put("adminreq:" + acct, {"until": time.time() + RESET_COOLDOWN}, path)
-    return True
-
-
-def _admin_signup(email, password, who, acct, code, path):
-    """관리자 이메일로 가입할 때만 거친다: 그 지메일로 받은 6자리 코드를 넣어야 계정이 만들어진다.
-    (비밀번호만으로 관리자 이메일 주소를 적으면 누구나 관리자가 될 수 있으니, 메일함 주인인지 먼저 확인한다)"""
-    denied = {"ok": False, "code": "verify_admin", "text": "관리자 이메일이에요. 메일로 보낸 인증 코드 6자리를 넣어 주세요."}
-    if not reset_ready():
-        return {"ok": False, "text": "관리자 이메일은 본인 확인 메일이 필요한데, 아직 그 설정이 안 됐어요. 구글 로그인으로 들어와 주세요."}
-    if code:
-        pending = _pw_get("pwadmin:" + acct, path)
-        if not pending or pending["until"] < time.time() or not hmac.compare_digest(code, pending.get("code", "")):
-            return denied
-        _pw_put("pwadmin:" + acct, None, path)
-        salt = secrets.token_hex(16)
-        _pw_put(acct, {"salt": salt, "hash": _digest(password, salt), "fails": 0, "until": 0}, path)
-        _remember(who, path)
-        return {"ok": True, "token": _issue(who), "email": email, "admin": True}
-    if not _admin_code_room(acct, path):
-        return denied
-    new_code = f"{secrets.randbelow(1_000_000):06d}"
-    _pw_put("pwadmin:" + acct, {"code": new_code, "until": time.time() + ADMIN_CODE_MIN * 60}, path)
-    try:
-        _deliver(email, "혼밥친구 관리자 확인 코드",
-                 f"관리자 계정으로 가입하려면 앱에 이 코드를 넣어 주세요 ({ADMIN_CODE_MIN}분 안에만 써요).\n\n{new_code}\n\n"
-                 "본인이 요청하지 않았다면 이 메일은 무시해 주세요.")
-    except (smtplib.SMTPException, OSError):
-        return {"ok": False, "text": "코드를 보내지 못했어요. 잠시 후 다시 시도해 주세요."}
-    return denied
+    return {"ok": True, "token": _issue(who), "email": email, "admin": False}   # 비밀번호 계정은 관리자가 아니다
 
 
 def _smtp_env():
@@ -383,6 +362,8 @@ def _reset_room(acct, path):
 
 def request_reset(body, host, path=USERS, deliver=_deliver):
     """{"email"} -> 가입 여부와 상관없이 늘 같은 글을 돌려준다 (계정 존재를 알리지 않는다)"""
+    if not password_on():
+        return {"ok": False, "code": "password_off", "text": OFF_TEXT}
     email = str(body.get("email") or "").strip().lower()
     if not EMAIL.match(email) or not email.endswith(PW_DOMAIN):
         return {"ok": False, "text": "지메일(@gmail.com) 주소를 적어 주세요."}
@@ -407,6 +388,8 @@ def request_reset(body, host, path=USERS, deliver=_deliver):
 
 def confirm_reset(body, path=USERS):
     """{"email", "token", "password"} -> 성공하면 로그인과 같은 모양, 아니면 {"ok": False, "text"}"""
+    if not password_on():
+        return {"ok": False, "code": "password_off", "text": OFF_TEXT}
     email, token = str(body.get("email") or "").strip().lower(), str(body.get("token") or "")
     password = body.get("password")
     if not isinstance(password, str) or not PW_MIN <= len(password) <= PW_MAX:
@@ -426,6 +409,8 @@ def confirm_reset(body, path=USERS):
 
 def login(body, local=False, fetch=_google, path=USERS):
     if "password" in body:
+        if not password_on():
+            return {"ok": False, "code": "password_off", "text": OFF_TEXT}
         return _password_login(body, path)
     if body.get("guest") is True:
         if not guest_allowed():
@@ -453,8 +438,7 @@ def login(body, local=False, fetch=_google, path=USERS):
     return {"ok": True, "token": _issue(email), "email": email, "admin": email in admins()}
 
 
-def email_of(body):
-    token = str(body.get("token") or "")
+def _token_email(token):
     if not _secret():
         return _sessions.get(token)
     data = _payload(token)
@@ -466,13 +450,20 @@ def email_of(body):
     return data["e"]
 
 
+def email_of(body):
+    email = _token_email(str(body.get("token") or ""))
+    if email and email.endswith(PW) and not password_on():   # 비밀번호 로그인을 끈 뒤에는 이미 받은 표도 쓰지 못한다
+        return None
+    return email
+
+
 def is_admin(body):
-    return shown(email_of(body) or "") in admins()
+    return is_admin_email(email_of(body))
 
 
 def me(body):
     email = email_of(body)
-    return {"ok": True, "email": shown(email), "admin": shown(email) in admins()} if email else {"ok": False, "text": "다시 로그인해 주세요."}
+    return {"ok": True, "email": shown(email), "admin": is_admin_email(email)} if email else {"ok": False, "text": "다시 로그인해 주세요."}
 
 
 def logout(body):

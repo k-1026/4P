@@ -354,8 +354,16 @@ def meal_count(doc):
                 for p in doc.get("posts", []) + doc.get("private", [])})
 
 
+def _is_ghost(doc):
+    """탈퇴한 사람의 기록(withdraw가 만든 문서). 글마다 ghost 표시가 있다 (사용자가 저장하는 글에는 붙지 않음)"""
+    return any(isinstance(p, dict) and p.get("ghost") for p in doc.get("posts", []))
+
+
 def view(data, me):
-    """me가 볼 수 있는 것만 담은 {계정 번호: 문서}"""
+    """me가 볼 수 있는 것만 담은 {계정 번호: 문서}.
+    탈퇴한 사람의 기록은 누구에게도 보내지 않는다 (12-01: 이웃 공개였던 글이 이웃이 아닌 사람에게 가던 문제).
+    그 별점·태그는 anonymous()의 가게별 합계 숫자로만 쓰고, 1인석은 seat_stores()가 서버에서 센다"""
+    data = {uid: doc for uid, doc in data.items() if not _is_ghost(doc)}
     shown = {}
     for uid, doc in data.items():
         mine = uid == me
@@ -379,11 +387,13 @@ def view(data, me):
 
 
 def anonymous(data):
-    """나만 보기 일기에서 이름·글·사진 없이 별점과 태그 수만 모은다: {가게 번호: {"n", "sum", "tags"}}"""
+    """나만 보기 일기와 탈퇴한 사람의 기록에서 이름·글·사진·시각 없이 별점과 태그 수만 모은다: {가게 번호: {"n", "sum", "tags"}}
+    (탈퇴한 사람의 기록은 글 한 편씩 보내지 않고 여기 합계로만 쓴다 — 가게 평균 별점과 태그 수가 그대로 유지된다)"""
     out = {}
     for doc in data.values():
-        for p in doc.get("private", []):
-            if not p.get("use"):
+        ghost = [p for p in doc.get("posts", []) if isinstance(p, dict) and p.get("ghost")]
+        for p in doc.get("private", []) + ghost:
+            if not (p.get("use") or p.get("ghost")):
                 continue
             row = out.setdefault(str(p["rid"]), {"n": 0, "sum": 0, "tags": {}})
             row["n"] += 1

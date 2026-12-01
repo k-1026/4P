@@ -59,7 +59,7 @@ def _limit(email):
 
 
 def _info(email, data):
-    if auth.shown(email) in auth.admins():
+    if auth.is_admin_email(email):
         return {"limit": None, "left": None}
     limit = _limit(email)
     return {"limit": limit, "left": max(0, limit - data["used"].get(_key(email), 0)), "reset_in": reset_in()}
@@ -80,7 +80,7 @@ def forget(email, path=PATH):
 
 def take_agents(email, path=PATH):
     """추천 이유를 쓰는 서브에이전트를 이번에 돌려도 되는지. 되면 한 번 센다 (AGENT_USER_LIMIT, 기본 10 · 관리자는 제한 없음)"""
-    if auth.shown(email) in auth.admins():
+    if auth.is_admin_email(email):
         return True
     value = os.environ.get("AGENT_USER_LIMIT", "").strip()
     limit = int(value) if value.isdigit() else 10
