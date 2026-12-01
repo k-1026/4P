@@ -1,4 +1,4 @@
-"""꼬밥이에게 말하기: 사용자가 쓰다가 불편한 점을 보내고, 관리자가 마이 > 📮 불편사항에서 읽고 답장한다.
+"""관리자에게 말하기: 사용자가 쓰다가 불편한 점을 보내고, 관리자가 마이 > 📮 불편사항에서 읽고 답장한다.
 
 POST /api/feedback {"token", "action", ...}
   send   (로그인한 사용자) {"text"}            요청 하나 보내기. 하루 5개까지
@@ -99,7 +99,7 @@ def handle(body, folder=diaries.DATA, now=None):
     email, uid = _who(body)
     admin = auth.is_admin(body)
     if not uid:
-        return {"ok": False, "text": "로그인하면 꼬밥이에게 말할 수 있어요."}
+        return {"ok": False, "text": "로그인하면 관리자에게 말할 수 있어요."}
     with _lock:
         every = _all(folder)
         if action == "send":

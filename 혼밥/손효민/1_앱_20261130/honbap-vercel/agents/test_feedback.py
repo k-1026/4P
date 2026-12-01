@@ -1,4 +1,4 @@
-"""꼬밥이에게 말하기 시험 (인터넷 없이): python test_feedback.py"""
+"""삼김이에게 말하기 시험 (인터넷 없이): python test_feedback.py"""
 import os
 import tempfile
 import unittest
