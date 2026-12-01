@@ -658,12 +658,22 @@ def remove_account(body, folder=DATA, path=auth.USERS):
     return {"ok": True, "removed": len(found)}
 
 
+def _forget_feedback(me, folder):
+    """꼬밥이에게 보낸 요청·답장도 지운다 (서로 불러 쓰는 모듈이라 여기서 불러온다)"""
+    try:
+        import feedback
+        feedback.forget(me, folder)
+    except OSError:
+        pass
+
+
 def _erase(email, folder, path):
     me = uid_of(email)
     with _lock:
         data = _read(folder)
         mine = data.get(me)
         if mine is None:
+            _forget_feedback(me, folder)
             auth.revoke_all(email)
             auth.forget(email, path)
             quota.forget(email)
@@ -709,6 +719,7 @@ def _erase(email, folder, path):
             data[TOTALS_UID] = {"totals": totals}
             touched.add(TOTALS_UID)
         _save_all(folder, data, touched)
+    _forget_feedback(me, folder)
     auth.revoke_all(email)
     auth.forget(email, path)
     quota.forget(email)

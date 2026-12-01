@@ -34,6 +34,7 @@ import store_photos
 import rank
 import menu_agent
 import orphan_photos
+import feedback
 import app_data
 import price_agent
 import real_stores
@@ -277,7 +278,7 @@ class Handler(BaseHTTPRequestHandler):
                   "/api/diary/load": diaries.load, "/api/diary/save": diaries.save,
                   "/api/diary/private": diaries.save_private, "/api/diary/photo": diaries.upload,
                   "/api/diary/remove": diaries.remove,
-                  "/api/me": auth.me, "/api/logout": auth.logout, "/api/stats": auth.stats, "/api/members": diaries.members, "/api/admin/remove-account": diaries.remove_account, "/api/admin/orphan-photos": orphan_photos.handle, "/api/banner-design": banner_design.handle,
+                  "/api/me": auth.me, "/api/logout": auth.logout, "/api/stats": auth.stats, "/api/members": diaries.members, "/api/admin/remove-account": diaries.remove_account, "/api/admin/orphan-photos": orphan_photos.handle, "/api/feedback": feedback.handle, "/api/banner-design": banner_design.handle,
                   "/api/login": lambda body: auth.login(body, local=self.is_local())}
         if self.path not in routes or not self.host_ok() or not (same or origin in DEV_ORIGINS):
             self.send_error(403)

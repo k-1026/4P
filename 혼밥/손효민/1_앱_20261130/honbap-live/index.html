@@ -1755,6 +1755,65 @@ async function loadStats(){
   try{const r=await post('/api/stats',{token:AUTH.token});if(r.ok)userCount=r.users}catch(e){}
   document.querySelectorAll('[data-usercount]').forEach(el=>el.textContent=userCount??'-');
 }
+/* ---------- 꼬밥이에게 말하기 (불편한 점 보내기 → 관리자 답장) ---------- */
+const FB_IMG=()=>(typeof BOBIMG!=='undefined'&&BOBIMG[1])||'';
+const fbTime=t=>{const d=new Date(t*1000);return `${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`};
+function fbBubble(who,text,t,me,face){
+  const img=face&&FB_IMG()?`<img src="${FB_IMG()}" alt="꼬밥이" style="width:30px;height:30px;object-fit:contain;flex:none">`:'';
+  return `<div style="display:flex;gap:8px;align-items:flex-start;margin:8px 0;${me?'flex-direction:row-reverse':''}">${img}<div style="max-width:82%"><small style="color:var(--sub);display:block;${me?'text-align:right':''}">${who} · ${fbTime(t)}</small><div style="background:${me?'var(--brand)':'var(--mint-bg,#f4f8f8)'};color:${me?'#fff':'var(--text)'};border-radius:14px;padding:8px 11px;font-size:13px;white-space:pre-wrap;word-break:break-word">${esc(text)}</div></div></div>`;
+}
+async function loadFeedbackBadge(){
+  if(!AUTH)return;
+  let r;try{r=await post('/api/feedback',{token:AUTH.token,action:'count'})}catch(e){return}
+  if(!r||!r.ok)return;
+  document.querySelectorAll('[data-fbnew]').forEach(el=>el.textContent=r.new_replies?`· 새 답장 ${r.new_replies}`:'');
+  document.querySelectorAll('[data-fbopen]').forEach(el=>el.textContent=r.open?`(${r.open})`:'');
+}
+async function feedbackSheet(){
+  sheet('🍙 꼬밥이에게 말하기','<div class="vhint" style="margin-top:0">불러오는 중…</div>');
+  let r;try{r=await post('/api/feedback',{token:AUTH&&AUTH.token,action:'mine'})}catch(e){r={ok:false,text:'서버에 연결하지 못했어요.'}}
+  if(!r.ok){$('#sheetBody').innerHTML=`<div class="vhint" style="margin-top:0">${esc(r.text||'불러오지 못했어요.')}</div>`;return}
+  const items=r.items||[];
+  $('#sheetBody').innerHTML=`<div style="display:flex;gap:10px;align-items:center">${FB_IMG()?`<img src="${FB_IMG()}" alt="꼬밥이" style="width:46px;height:46px;object-fit:contain">`:''}<div class="vhint" style="margin:0;flex:1">쓰다가 불편한 점, 틀린 가게 정보, 바라는 기능을 알려 주세요. 꼬밥이(관리자)가 읽고 여기로 답장해요.</div></div>
+    <textarea id="fbText" maxlength="1000" placeholder="예: 지도에서 가게를 누르면 화면이 멈춰요" style="width:100%;min-height:96px;margin-top:10px;border:1px solid var(--line);border-radius:12px;padding:10px;font-size:13.5px;resize:vertical"></textarea>
+    <small id="fbLen" style="color:var(--sub)">0자 · 5자 이상</small>
+    <button type="button" class="cta" id="fbSend" style="margin-top:8px">보내기</button>
+    ${items.length?'<h5 style="margin:16px 0 4px">보낸 이야기</h5>':''}
+    ${items.map(it=>`<div class="mycard" style="margin:8px 0;padding:10px 12px">${fbBubble('나',it.text,it.ts,true,false)}${(it.replies||[]).map(x=>fbBubble('꼬밥이의 답장',x.text,x.ts,false,true)).join('')}${(it.replies||[]).length?'':'<small style="color:var(--sub)">꼬밥이가 아직 읽는 중이에요 🍙</small>'}</div>`).join('')}`;
+  const t=$('#fbText'),len=()=>{$('#fbLen').textContent=`${t.value.trim().length}자 · 5자 이상`};t.oninput=len;
+  $('#fbSend').onclick=async()=>{
+    const text=t.value.trim();if(text.length<5){snack('5자 이상 적어 주세요');return}
+    $('#fbSend').disabled=true;
+    let d;try{d=await post('/api/feedback',{token:AUTH&&AUTH.token,action:'send',text})}catch(e){d={ok:false,text:'서버에 연결하지 못했어요.'}}
+    if(!d.ok){$('#fbSend').disabled=false;snack(d.text||'보내지 못했어요');return}
+    snack('꼬밥이에게 보냈어요 🍙');feedbackSheet();
+  };
+  loadFeedbackBadge();
+}
+async function feedbackAdmin(){
+  sheet('📮 불편사항','<div class="vhint" style="margin-top:0">불러오는 중…</div>');
+  let r;try{r=await post('/api/feedback',{token:AUTH&&AUTH.token,action:'list'})}catch(e){r={ok:false,text:'서버에 연결하지 못했어요.'}}
+  if(!r.ok){$('#sheetBody').innerHTML=`<div class="vhint" style="margin-top:0">${esc(r.text||'불러오지 못했어요.')}</div>`;return}
+  const items=r.items||[],open=items.filter(it=>!it.done).length;
+  $('#sheetBody').innerHTML=`<div class="vhint" style="margin-top:0">받은 이야기 <b>${items.length}</b>개 · 답을 기다리는 것 <b>${open}</b>개<br><small>답장은 사용자에게 "꼬밥이의 답장"으로 보여요.</small></div>`
+    +(items.length?items.map(it=>`<div class="mycard" style="margin:10px 0;padding:10px 12px;${it.done?'opacity:.8':''}">
+      <small style="color:var(--sub)">${esc(it.email||'')} · ${fbTime(it.ts)} ${it.done?'<span class="pill2 ok">처리됨</span>':'<span class="pill2 no">답 기다림</span>'}</small>
+      ${fbBubble('사용자',it.text,it.ts,false,false)}
+      ${(it.replies||[]).map(x=>fbBubble('꼬밥이(나)',x.text,x.ts,true,false)).join('')}
+      <textarea data-fbr="${esc(it.id)}" maxlength="1000" placeholder="답장 쓰기" style="width:100%;min-height:60px;margin-top:6px;border:1px solid var(--line);border-radius:10px;padding:8px;font-size:13px"></textarea>
+      <div style="display:flex;gap:6px;margin-top:6px"><button type="button" class="cta" data-fbsend="${esc(it.id)}" style="flex:1;padding:9px">답장 보내기</button><button type="button" class="cta ghost" data-fbdone="${esc(it.id)}" data-v="${it.done?0:1}" style="flex:1;padding:9px">${it.done?'다시 열기':'처리됨으로'}</button></div></div>`).join('')
+      :'<div class="vhint">아직 받은 이야기가 없어요 🍙</div>');
+  document.querySelectorAll('[data-fbsend]').forEach(b=>b.onclick=async()=>{
+    const id=b.dataset.fbsend,text=(document.querySelector(`[data-fbr="${id}"]`).value||'').trim();
+    if(text.length<5){snack('답장을 5자 이상 적어 주세요');return}
+    b.disabled=true;let d;try{d=await post('/api/feedback',{token:AUTH.token,action:'reply',id,text})}catch(e){d={ok:false}}
+    snack(d.ok?'답장을 보냈어요':(d.text||'보내지 못했어요'));feedbackAdmin();loadFeedbackBadge();
+  });
+  document.querySelectorAll('[data-fbdone]').forEach(b=>b.onclick=async()=>{
+    b.disabled=true;try{await post('/api/feedback',{token:AUTH.token,action:'done',id:b.dataset.fbdone,done:b.dataset.v==='1'})}catch(e){}
+    feedbackAdmin();loadFeedbackBadge();
+  });
+}
 // 관리자만: 어느 일기에도 연결되지 않은 사진 찾기 → 확인 후 지우기 (방금 올린 1시간 안의 사진은 서버가 빼고 보여 준다)
 async function orphanPhotos(){
   sheet('안 쓰는 사진 정리','<div class="vhint" style="margin-top:0">찾는 중…</div>');
@@ -1957,9 +2016,10 @@ function renderMy(){
   $('#myAccount').innerHTML=`<div class="mc-h"><span>👤 계정</span><small>${isAdmin()?'관리자':'사용자'}</small></div>
     <div class="vhint" style="margin-top:0">${AUTH?esc(AUTH.email):'로그인하지 않았어요'}</div>
     ${AUTH?`<div class="ustat">오늘 남은 AI <b data-gemleft>-</b></div>`:''}
-    ${isAdmin()?`<div class="ustat">사용자 수 <b data-usercount>${userCount??'-'}</b>명</div><button type="button" class="cta ghost" style="margin-bottom:8px" onclick="memberList()">🧑‍🤝‍🧑 사용자 목록 보기</button><button type="button" class="cta ghost" onclick="bannerSettings()">📣 광고 배너 설정</button><button type="button" class="cta ghost" style="margin-top:8px" onclick="storePhotoAdmin()">📷 가게 사진 확인</button><button type="button" class="cta ghost" style="margin-top:8px" onclick="orphanPhotos()">🧹 안 쓰는 사진 정리</button>`:''}
+    ${isAdmin()?`<div class="ustat">사용자 수 <b data-usercount>${userCount??'-'}</b>명</div><button type="button" class="cta ghost" style="margin-bottom:8px" onclick="memberList()">🧑‍🤝‍🧑 사용자 목록 보기</button><button type="button" class="cta ghost" onclick="bannerSettings()">📣 광고 배너 설정</button><button type="button" class="cta ghost" style="margin-top:8px" onclick="storePhotoAdmin()">📷 가게 사진 확인</button><button type="button" class="cta ghost" style="margin-top:8px" onclick="orphanPhotos()">🧹 안 쓰는 사진 정리</button><button type="button" class="cta ghost" style="margin-top:8px" onclick="feedbackAdmin()">📮 불편사항 <b data-fbopen></b></button>`:''}
+    ${AUTH&&!/@guest\.local$/.test(AUTH.email||'')?'<button type="button" class="cta ghost" style="margin-top:8px" onclick="feedbackSheet()">🍙 꼬밥이에게 말하기 <b data-fbnew></b></button>':''}
     ${AUTH?'<button type="button" class="cta ghost" style="margin-top:8px" onclick="logout()">로그아웃</button><button type="button" class="help" style="display:block;margin:10px auto 0" onclick="withdraw()">회원 탈퇴</button>':''}`;
-  loadStats();showGem();
+  loadStats();showGem();loadFeedbackBadge();
   renderSaved();
 }
 
