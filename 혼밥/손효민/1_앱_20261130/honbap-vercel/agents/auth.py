@@ -18,6 +18,8 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import smtplib
+from email.mime.text import MIMEText
 
 import store
 
@@ -35,6 +37,9 @@ PW_MIN, PW_MAX = 8, 128
 PW_ROUNDS = 600_000
 PW_TRIES, PW_LOCK = 5, 15 * 60     # 5번 틀리면 15분 잠금
 PW_DAILY = 50                      # 하루에 새로 가입할 수 있는 수 (자동 가입 남용 방지)
+RESET_MIN = 30                     # 비밀번호 재설정 링크가 유효한 분
+RESET_COOLDOWN = 120                # 같은 계정이 다시 요청할 수 있을 때까지(초)
+RESET_DAILY = 5                     # 계정당 하루 재설정 요청 수
 
 
 def shown(email):
@@ -118,6 +123,8 @@ def forget(email, path=USERS):
     key = _hash(email)
     if email.endswith(PW):
         _pw_put(key, None, path)
+        _pw_put("reset:" + key, None, path)
+        _pw_put("resetreq:" + key, None, path)
     if store.cloud():
         store.delete("user:" + key)
         return
@@ -134,7 +141,8 @@ def client_id():
 
 
 def config(local):
-    return {"ok": True, "password": bool(_secret()) or not store.cloud(), "google_client_id": client_id(), "test_mode": not client_id() and bool(local),
+    return {"ok": True, "password": bool(_secret()) or not store.cloud(), "reset": reset_ready(),
+            "google_client_id": client_id(), "test_mode": not client_id() and bool(local),
             "guest": guest_allowed() and not local}
 
 
@@ -273,7 +281,7 @@ def _password_login(body, path):
     saved = _pw_get(key, path)
     if body.get("signup") is True:
         if saved:
-            return no("이미 가입한 이메일이에요. 로그인해 주세요.")
+            return {"ok": False, "code": "already_signed_up", "text": "이미 가입한 이메일이에요. 로그인해 주세요."}
         if password.lower() == email or len(set(password)) < 4:
             return no("너무 쉬운 비밀번호예요. 다른 것을 써 주세요.")
         if not _signup_room(path):
@@ -294,6 +302,85 @@ def _password_login(body, path):
             return no(wrong)
         if saved.get("fails") or saved.get("until"):
             _pw_put(key, {**saved, "fails": 0, "until": 0}, path)
+    _remember(who, path)
+    return {"ok": True, "token": _issue(who), "email": email, "admin": False}
+
+
+def _smtp_env():
+    host = os.environ.get("SMTP_HOST", "smtp.gmail.com").strip()
+    port = int((os.environ.get("SMTP_PORT", "").strip() or "587"))
+    user = os.environ.get("SMTP_USER", "").strip()
+    password = os.environ.get("SMTP_PASS", "").strip()
+    return host, port, user, password, os.environ.get("SMTP_FROM", "").strip() or user
+
+
+def reset_ready():
+    """메일을 보낼 수 있게 설정됐는지 (SMTP_USER·SMTP_PASS 환경 변수)"""
+    *_, user, password, _ = _smtp_env()
+    return bool(user and password)
+
+
+def _deliver(to_email, subject, body):
+    """구글 계정의 '앱 비밀번호'로 보낸다 (gmail.com이 기본. 표준 라이브러리 smtplib만 쓴다)"""
+    host, port, user, password, sender = _smtp_env()
+    msg = MIMEText(body, "plain", "utf-8")
+    msg["Subject"], msg["From"], msg["To"] = subject, sender, to_email
+    with smtplib.SMTP(host, port, timeout=10) as server:
+        server.starttls()
+        server.login(user, password)
+        server.sendmail(sender, [to_email], msg.as_string())
+
+
+def _reset_room(acct, path):
+    """너무 여러 번, 너무 자주 다시 요청하지 못하게"""
+    key, day = "resetreq:" + acct, time.strftime("%Y-%m-%d")
+    row = _pw_get(key, path) or {}
+    used = row.get("count", 0) if row.get("day") == day else 0
+    if row.get("until", 0) > time.time() or used >= RESET_DAILY:
+        return False
+    _pw_put(key, {"day": day, "count": used + 1, "until": time.time() + RESET_COOLDOWN}, path)
+    return True
+
+
+def request_reset(body, host, path=USERS, deliver=_deliver):
+    """{"email"} -> 가입 여부와 상관없이 늘 같은 글을 돌려준다 (계정 존재를 알리지 않는다)"""
+    email = str(body.get("email") or "").strip().lower()
+    if not EMAIL.match(email) or not email.endswith(PW_DOMAIN):
+        return {"ok": False, "text": "지메일(@gmail.com) 주소를 적어 주세요."}
+    sent = {"ok": True, "text": "그 지메일로 가입된 계정이 있으면 재설정 메일을 보냈어요. 메일함(스팸함도) 확인해 주세요."}
+    if not reset_ready() or not host:
+        return sent
+    who, acct = email + PW, _hash(email + PW)
+    if not _pw_get(acct, path) or not _reset_room(acct, path):
+        return sent
+    token = secrets.token_urlsafe(32)
+    _pw_put("reset:" + acct, {"hash": hashlib.sha256(token.encode()).hexdigest(),
+                              "until": time.time() + RESET_MIN * 60}, path)
+    link = f"https://{host}/?reset={token}&a={urllib.parse.quote(email)}"
+    try:
+        deliver(email, "혼밥친구 비밀번호 재설정",
+                f"비밀번호를 재설정하려면 아래 주소를 눌러 주세요 ({RESET_MIN}분 안에만 쓸 수 있어요).\n\n{link}\n\n"
+                "본인이 요청하지 않았다면 이 메일은 무시해 주세요.")
+    except (smtplib.SMTPException, OSError):
+        pass    # 못 보내도 같은 글을 돌려준다 (계정 존재 여부가 드러나지 않게)
+    return sent
+
+
+def confirm_reset(body, path=USERS):
+    """{"email", "token", "password"} -> 성공하면 로그인과 같은 모양, 아니면 {"ok": False, "text"}"""
+    email, token = str(body.get("email") or "").strip().lower(), str(body.get("token") or "")
+    password = body.get("password")
+    if not isinstance(password, str) or not PW_MIN <= len(password) <= PW_MAX:
+        return {"ok": False, "text": f"비밀번호는 {PW_MIN}자 이상 {PW_MAX}자 이하로 적어 주세요."}
+    who, acct = email + PW, _hash(email + PW)
+    row = _pw_get("reset:" + acct, path)
+    if (not row or row["until"] < time.time()
+            or not hmac.compare_digest(hashlib.sha256(token.encode()).hexdigest(), row["hash"])):
+        return {"ok": False, "text": "링크가 만료됐거나 올바르지 않아요. 다시 요청해 주세요."}
+    salt = secrets.token_hex(16)
+    _pw_put(acct, {"salt": salt, "hash": _digest(password, salt), "fails": 0, "until": 0}, path)
+    _pw_put("reset:" + acct, None, path)
+    revoke_all(who)     # 바뀌기 전 비밀번호로 열린 다른 로그인은 모두 끝낸다
     _remember(who, path)
     return {"ok": True, "token": _issue(who), "email": email, "admin": False}
 
@@ -332,7 +419,7 @@ def email_of(body):
     if not _secret():
         return _sessions.get(token)
     data = _payload(token)
-    if not data or data["e"].endswith("@pw.local"):   # 없앤 이메일·비밀번호 로그인의 표
+    if not data:
         return None
     gone = _revoked(data["e"])
     if data["j"] in gone.get("tokens", {}) or data.get("i", 0) <= gone.get("before", 0):

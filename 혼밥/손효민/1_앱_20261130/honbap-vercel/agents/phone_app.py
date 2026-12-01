@@ -258,7 +258,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         origin = self.headers.get("Origin")
         same = origin in (None, f"http://{self.headers.get('Host')}", f"https://{self.headers.get('Host')}")
-        routes = {"/api/recommend": recommend_signed, "/api/withdraw": diaries.withdraw, "/api/store-photos": store_photos.handle, "/api/chat": quota.chat, "/api/quota": quota.status, "/api/ads": ads.handle,
+        routes = {"/api/recommend": recommend_signed, "/api/withdraw": diaries.withdraw, "/api/reset-request": lambda body: auth.request_reset(body, host=self.headers.get("Host")), "/api/reset-confirm": auth.confirm_reset, "/api/store-photos": store_photos.handle, "/api/chat": quota.chat, "/api/quota": quota.status, "/api/ads": ads.handle,
                   "/api/diary/load": diaries.load, "/api/diary/save": diaries.save,
                   "/api/diary/private": diaries.save_private, "/api/diary/photo": diaries.upload,
                   "/api/diary/remove": diaries.remove,

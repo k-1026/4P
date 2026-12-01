@@ -1429,43 +1429,80 @@ function signedIn(r){
 async function tryLogin(body){
   let r;try{r=await post('/api/login',body)}catch(e){r={ok:false,text:'서버에 연결하지 못했어요.'}}
   if(r.ok)signedIn(r);else{const m=$('#gateMsg');if(m)m.textContent=r.text}
+  return r;
 }
 // 지메일 주소 + 이 앱의 비밀번호로 가입·로그인 (구글 로그인과는 따로인 계정). 비밀번호는 서버에 보내기만 하고 화면·저장소에 남기지 않는다
 // 처음 들어온 사람이 많을 것을 생각해 가입 화면을 기본으로 보여 준다
-const pwForm=`<div class="pwbox"><p>또는 지메일 주소로 가입하고 시작해요</p>
+function pwForm(cfg){
+  return `<div class="pwbox"><p>또는 지메일 주소로 가입하고 시작해요</p>
   <input type="email" id="pwEmail" placeholder="지메일 주소 (@gmail.com)" autocomplete="username" aria-label="지메일 주소">
   <input type="password" id="pwPass" placeholder="이 앱 비밀번호 (8자 이상, 새로 만들기)" autocomplete="new-password" aria-label="비밀번호" maxlength="128">
   <input type="password" id="pwPass2" placeholder="비밀번호 한 번 더" autocomplete="new-password" aria-label="비밀번호 확인" maxlength="128">
   <button type="button" class="cta" id="pwGo">가입하고 시작하기</button>
   <button type="button" class="help" id="pwMode">이미 가입했어요 · 로그인</button>
-  <small id="pwNote"><b>구글 비밀번호를 넣지 마세요.</b> 이 앱에서만 쓸 새 비밀번호를 만드는 거예요. 확인 메일을 보내지 않고, 잊으면 되찾을 수 없어요. 같은 주소라도 구글 로그인과는 따로인 계정이에요.</small></div>`;
-function bindPw(){
+  ${cfg.reset?'<button type="button" class="help" id="pwForgot" hidden>비밀번호를 잊으셨어요?</button>':''}
+  <small id="pwNote"><b>구글 비밀번호를 넣지 마세요.</b> 이 앱에서만 쓸 새 비밀번호를 만드는 거예요. ${cfg.reset?'비밀번호를 잊으면 위의 "비밀번호를 잊으셨어요?"로 재설정 메일을 받을 수 있어요.':'확인 메일을 보내지 않고, 잊으면 되찾을 수 없어요.'} 같은 주소라도 구글 로그인과는 따로인 계정이에요.</small></div>`;
+}
+async function forgotPassword(){
+  const email=$('#pwEmail').value.trim(),say=t=>{const m=$('#gateMsg');if(m)m.textContent=t};
+  if(!/@gmail\.com$/i.test(email)){say('먼저 위에 지메일 주소를 적어 주세요.');return}
+  $('#pwForgot').disabled=true;
+  let r;try{r=await post('/api/reset-request',{email})}catch(e){r={ok:false,text:'서버에 연결하지 못했어요.'}}
+  say(r.text);
+  if($('#pwForgot'))$('#pwForgot').disabled=false;
+}
+function bindPw(cfg){
   if(!$('#pwGo'))return;
   let signup=true,busy=false;
-  const go=async()=>{
-    if(busy)return;
-    const email=$('#pwEmail').value.trim(),password=$('#pwPass').value;
-    const say=t=>{const m=$('#gateMsg');if(m)m.textContent=t};
-    if(!/@gmail\.com$/i.test(email)||password.length<8){say('@gmail.com 주소와 8자 이상의 비밀번호를 적어 주세요.');return}
-    if(signup&&password!==$('#pwPass2').value){say('비밀번호 두 개가 서로 달라요.');return}
-    busy=true;$('#pwGo').disabled=true;say('');
-    await tryLogin({email,password,signup});
-    busy=false;if($('#pwGo'))$('#pwGo').disabled=false;
-  };
-  $('#pwMode').onclick=()=>{
-    signup=!signup;
+  const say=t=>{const m=$('#gateMsg');if(m)m.textContent=t};
+  const setMode=s=>{
+    signup=s;
     $('#pwPass2').hidden=!signup;
     $('#pwPass').autocomplete=signup?'new-password':'current-password';
     $('#pwPass').placeholder=signup?'이 앱 비밀번호 (8자 이상, 새로 만들기)':'이 앱 비밀번호';
-    $('#gateGo')&&0;$('#pwGo').textContent=signup?'가입하고 시작하기':'로그인';
+    $('#pwGo').textContent=signup?'가입하고 시작하기':'로그인';
     $('#pwMode').textContent=signup?'이미 가입했어요 · 로그인':'처음이에요 · 지메일 주소로 가입하기';
-    $('#gateMsg').textContent='';
+    if($('#pwForgot'))$('#pwForgot').hidden=signup;
   };
-  $('#pwPass2').hidden=!signup;
+  const go=async()=>{
+    if(busy)return;
+    const email=$('#pwEmail').value.trim(),password=$('#pwPass').value;
+    if(!/@gmail\.com$/i.test(email)||password.length<8){say('@gmail.com 주소와 8자 이상의 비밀번호를 적어 주세요.');return}
+    if(signup&&password!==$('#pwPass2').value){say('비밀번호 두 개가 서로 달라요.');return}
+    busy=true;$('#pwGo').disabled=true;say('');
+    let r=await tryLogin({email,password,signup});
+    if(r&&!r.ok&&signup&&r.code==='already_signed_up'){   // 이미 있는 이메일이면 바로 로그인 화면으로 바꿔서 같은 비밀번호로 시도
+      setMode(false);say('이미 가입된 이메일이에요. 로그인할게요…');
+      r=await tryLogin({email,password,signup:false});
+    }
+    if(r&&!r.ok)say(r.text);
+    busy=false;if($('#pwGo'))$('#pwGo').disabled=false;
+  };
+  $('#pwMode').onclick=()=>{setMode(!signup);say('')};
   $('#pwGo').onclick=go;
   ['#pwEmail','#pwPass','#pwPass2'].forEach(id=>$(id).onkeydown=e=>{if(e.key==='Enter')go()});
+  if($('#pwForgot'))$('#pwForgot').onclick=forgotPassword;
+  setMode(true);
+}
+function showResetForm(token,email){
+  gate(`<p>새 비밀번호 만들기</p><p style="font-size:13px;color:var(--sub);word-break:break-all">${esc(email)}</p>
+    <input type="password" id="rsPass" placeholder="새 비밀번호 (8자 이상)" autocomplete="new-password" maxlength="128">
+    <input type="password" id="rsPass2" placeholder="새 비밀번호 한 번 더" autocomplete="new-password" maxlength="128">
+    <button type="button" class="cta" id="rsGo">비밀번호 바꾸기</button><p id="gateMsg" role="alert"></p>
+    <small>30분 안에만 쓸 수 있는 링크예요. 바꾸고 나면 이 계정의 다른 로그인은 모두 풀려요.</small>`);
+  const say=t=>$('#gateMsg').textContent=t;
+  $('#rsGo').onclick=async()=>{
+    const p1=$('#rsPass').value,p2=$('#rsPass2').value;
+    if(p1.length<8){say('비밀번호는 8자 이상으로 적어 주세요.');return}
+    if(p1!==p2){say('비밀번호 두 개가 서로 달라요.');return}
+    $('#rsGo').disabled=true;
+    let r;try{r=await post('/api/reset-confirm',{email,token,password:p1})}catch(e){r={ok:false,text:'서버에 연결하지 못했어요.'}}
+    if(r.ok){history.replaceState(null,'',location.pathname);signedIn(r)}else{say(r.text);$('#rsGo').disabled=false}
+  };
 }
 async function startAuth(){
+  const qs=new URLSearchParams(location.search),resetToken=qs.get('reset');
+  if(resetToken){showResetForm(resetToken,qs.get('a')||'');return}
   if(!AUTH)gate('<p>불러오는 중…</p>');
   let cfg;
   try{
@@ -1475,16 +1512,16 @@ async function startAuth(){
       keepAuth(null)}
   }catch(e){$('#authGate')?.remove();return}   // 로그인 서버가 없는 주소(화면만 연 미리보기)는 그대로 둔다
   if(cfg.google_client_id){
-    gate('<p>구글 계정으로 시작해요</p><div id="gbtn"></div>'+(cfg.password?pwForm:'')+'<p id="gateMsg" role="alert"></p><small>로그인하면 이메일·이름·닉네임·일기·사진을 저장하고, 관리자가 이메일·이름·닉네임을 확인할 수 있어요. 나만 보기 일기의 별점·태그는 이름 없이 모아 써요. 추천 설명과 채팅 답을 쓰려고 입력한 말, 고른 조건, 가게 정보를 AI(LLM) 회사에 보내요. 마이에서 탈퇴하면 지워져요.</small>');
+    gate('<p>구글 계정으로 시작해요</p><div id="gbtn"></div>'+(cfg.password?pwForm(cfg):'')+'<p id="gateMsg" role="alert"></p><small>로그인하면 이메일·이름·닉네임·일기·사진을 저장하고, 관리자가 이메일·이름·닉네임을 확인할 수 있어요. 나만 보기 일기의 별점·태그는 이름 없이 모아 써요. 추천 설명과 채팅 답을 쓰려고 입력한 말, 고른 조건, 가게 정보를 AI(LLM) 회사에 보내요. 마이에서 탈퇴하면 지워져요.</small>');
     const sc=document.createElement('script');sc.src='https://accounts.google.com/gsi/client';sc.async=true;
     sc.onload=()=>{google.accounts.id.initialize({client_id:cfg.google_client_id,callback:res=>tryLogin({credential:res.credential})});
       google.accounts.id.renderButton($('#gbtn'),{theme:'outline',size:'large',text:'continue_with',locale:'ko',width:260})};
     sc.onerror=()=>{$('#gateMsg').textContent='구글 로그인을 불러오지 못했어요.'};
     document.head.appendChild(sc);
-    bindPw();
+    bindPw(cfg);
   }else if(cfg.test_mode){
-    gate((cfg.password?pwForm:'<p>구글 로그인이 아직 설정되지 않았어요.</p>')+'<p id="gateMsg" role="alert"></p>');
-    bindPw();
+    gate((cfg.password?pwForm(cfg):'<p>구글 로그인이 아직 설정되지 않았어요.</p>')+'<p id="gateMsg" role="alert"></p>');
+    bindPw(cfg);
   }else if(cfg.guest){
     gate(`<p>로그인 없이 둘러볼 수 있어요</p><button type="button" class="cta" id="gateGuest">손님으로 둘러보기</button><p id="gateMsg" role="alert"></p>
       <small>시연용 공개 화면이에요. 개인정보는 적지 마세요. 관리자 기능은 쓸 수 없어요.</small>`);
