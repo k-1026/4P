@@ -499,7 +499,7 @@ def members(body, folder=DATA, path=auth.USERS):
             continue
         p = p if isinstance(p, dict) else {}   # 예전 기록은 이메일 없이 남아 있다 (닉네임·일기로만 보임)
         doc = data.get("u" + key[:20], {})
-        out.append({"email": p.get("email") or "", "name": p.get("name") or "", "seen": p.get("seen") or 0,
+        out.append({"email": auth.shown(p.get("email")), "name": p.get("name") or ("이메일 가입" if str(p.get("email")).endswith(auth.PW) else ""), "seen": p.get("seen") or 0,
                     "first": p.get("first") or 0, "count": p.get("count") or 0,
                     "nick": doc.get("nick") or "", "posts": len(doc.get("posts", []))})
     out.sort(key=lambda m: -m["seen"])

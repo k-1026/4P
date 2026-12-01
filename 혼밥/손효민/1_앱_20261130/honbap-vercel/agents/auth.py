@@ -26,6 +26,20 @@ GUEST = "@guest.local"   # 손님 표시. 관리자도 사용자 수도 되지 �
 EMAIL = re.compile(r"^[^@\s<>\"']{1,64}@[^@\s<>\"']{1,190}\.[A-Za-z]{2,}$")
 _sessions = {}   # 로그인 표 -> 이메일 (PC 서버. 다시 켜면 모두 다시 로그인)
 SESSION_DAYS = 7
+# 지메일 주소 + 이 앱만의 비밀번호로 가입·로그인. 구글 비밀번호 자체는 받지도 저장하지도 않는다.
+# 이 앱은 그 이메일의 진짜 주인인지 확인하는 메일을 보내지 못하므로, 구글 로그인 계정과는 다른 사람으로 본다
+# (계정 번호 뒤에 PW를 붙여 구분 — 같은 이메일로 가입해도 그 사람의 구글 일기·권한에는 닿지 못한다).
+PW = "@pw.local"
+PW_DOMAIN = "@gmail.com"
+PW_MIN, PW_MAX = 8, 128
+PW_ROUNDS = 600_000
+PW_TRIES, PW_LOCK = 5, 15 * 60     # 5번 틀리면 15분 잠금
+PW_DAILY = 50                      # 하루에 새로 가입할 수 있는 수 (자동 가입 남용 방지)
+
+
+def shown(email):
+    """화면에 보여 줄 이메일"""
+    return (email or "").removesuffix(PW)
 
 
 def _secret():
@@ -100,8 +114,10 @@ def revoke_all(email):
 
 
 def forget(email, path=USERS):
-    """탈퇴: 사용자 기록(이메일·이름·방문)을 지운다"""
+    """탈퇴: 사용자 기록(이메일·이름·방문)과 비밀번호를 지운다"""
     key = _hash(email)
+    if email.endswith(PW):
+        _pw_put(key, None, path)
     if store.cloud():
         store.delete("user:" + key)
         return
@@ -118,7 +134,7 @@ def client_id():
 
 
 def config(local):
-    return {"ok": True, "google_client_id": client_id(), "test_mode": not client_id() and bool(local),
+    return {"ok": True, "password": bool(_secret()) or not store.cloud(), "google_client_id": client_id(), "test_mode": not client_id() and bool(local),
             "guest": guest_allowed() and not local}
 
 
@@ -190,7 +206,101 @@ def _remember(email, path, name=""):
             json.dump(seen + [_hash(email)], file)
 
 
+def _pw_file(path):
+    return os.path.join(os.path.dirname(path), "passwords.json")
+
+
+def _pw_get(key, path):
+    if store.cloud():
+        return store.get("pw:" + key)
+    try:
+        with open(_pw_file(path), encoding="utf-8") as file:
+            return json.load(file).get(key)
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def _pw_put(key, value, path):
+    """value가 None이면 지운다"""
+    if store.cloud():
+        if value is None:
+            store.delete("pw:" + key)
+        else:
+            store.put("pw:" + key, value)
+        return
+    try:
+        with open(_pw_file(path), encoding="utf-8") as file:
+            every = json.load(file)
+    except (OSError, ValueError):
+        every = {}
+    if value is None:
+        every.pop(key, None)
+    else:
+        every[key] = value
+    with open(_pw_file(path), "w", encoding="utf-8") as file:
+        json.dump(every, file)
+
+
+def _digest(password, salt):
+    """비밀번호 자체는 저장하지 않고, 계정마다 다른 소금을 넣어 여러 번 섞은 값만 저장한다"""
+    return hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), bytes.fromhex(salt), PW_ROUNDS).hex()
+
+
+def _signup_room(path):
+    key, day = "_signups", time.strftime("%Y-%m-%d")
+    row = _pw_get(key, path) or {}
+    used = row.get("count", 0) if row.get("day") == day else 0
+    if used >= PW_DAILY:
+        return False
+    _pw_put(key, {"day": day, "count": used + 1}, path)
+    return True
+
+
+def _password_login(body, path):
+    """{"email", "password", "signup"?}. 이메일은 지메일 주소만 받는다 (실제 주인 확인은 하지 못한다)"""
+    def no(text):
+        return {"ok": False, "text": text}
+
+    email, password = str(body.get("email") or "").strip().lower(), body.get("password")
+    if not EMAIL.match(email) or email.endswith((GUEST, PW)):
+        return no("이메일 주소를 확인해 주세요.")
+    if not email.endswith(PW_DOMAIN):
+        return no("지메일(@gmail.com) 주소만 쓸 수 있어요.")
+    if not isinstance(password, str) or not PW_MIN <= len(password) <= PW_MAX:
+        return no(f"비밀번호는 {PW_MIN}자 이상 {PW_MAX}자 이하로 적어 주세요.")
+    who = email + PW
+    key = _hash(who)
+    saved = _pw_get(key, path)
+    if body.get("signup") is True:
+        if saved:
+            return no("이미 가입한 이메일이에요. 로그인해 주세요.")
+        if password.lower() == email or len(set(password)) < 4:
+            return no("너무 쉬운 비밀번호예요. 다른 것을 써 주세요.")
+        if not _signup_room(path):
+            return no("오늘 가입할 수 있는 수를 넘었어요. 내일 다시 해 주세요.")
+        salt = secrets.token_hex(16)
+        _pw_put(key, {"salt": salt, "hash": _digest(password, salt), "fails": 0, "until": 0}, path)
+    else:
+        wrong = "이메일이나 비밀번호가 맞지 않아요."
+        if not saved:
+            _digest(password, "00" * 16)       # 가입 여부를 시간으로 알 수 없게
+            return no(wrong)
+        if saved.get("until", 0) > time.time():
+            return no("여러 번 틀려서 잠시 잠겼어요. 15분 뒤에 다시 해 주세요.")
+        if not hmac.compare_digest(_digest(password, saved["salt"]), saved["hash"]):
+            fails = saved.get("fails", 0) + 1
+            locked = fails >= PW_TRIES
+            _pw_put(key, {**saved, "fails": 0 if locked else fails, "until": time.time() + PW_LOCK if locked else 0}, path)
+            return no(wrong)
+        if saved.get("fails") or saved.get("until"):
+            _pw_put(key, {**saved, "fails": 0, "until": 0}, path)
+    _remember(who, path)
+    return {"ok": True, "token": _issue(who), "email": email, "admin": False}
+
+
 def login(body, local=False, fetch=_google, path=USERS):
+    if "password" in body:
+        return _password_login(body, path)
     if body.get("guest") is True:
         if not guest_allowed():
             return {"ok": False, "text": "손님 입장은 지금 꺼져 있어요."}
@@ -211,7 +321,7 @@ def login(body, local=False, fetch=_google, path=USERS):
         email = str(body.get("email") or "").strip().lower()
     else:
         return {"ok": False, "text": "구글 로그인이 아직 설정되지 않았어요."}
-    if not EMAIL.match(email) or email.endswith(GUEST):
+    if not EMAIL.match(email) or email.endswith((GUEST, PW)):
         return {"ok": False, "text": "이메일 주소를 확인해 주세요."}
     _remember(email, path, name)
     return {"ok": True, "token": _issue(email), "email": email, "admin": email in admins()}
@@ -236,7 +346,7 @@ def is_admin(body):
 
 def me(body):
     email = email_of(body)
-    return {"ok": True, "email": email, "admin": email in admins()} if email else {"ok": False, "text": "다시 로그인해 주세요."}
+    return {"ok": True, "email": shown(email), "admin": email in admins()} if email else {"ok": False, "text": "다시 로그인해 주세요."}
 
 
 def logout(body):
