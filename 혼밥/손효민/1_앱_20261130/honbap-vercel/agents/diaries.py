@@ -631,6 +631,8 @@ def withdraw(body, folder=DATA, path=auth.USERS):
         return {"ok": False, "text": "다시 로그인해 주세요."}
     if body.get("confirm") is not True:
         return {"ok": False, "text": "탈퇴 확인이 필요해요."}
+    if auth.is_admin_email(email):   # 관리자는 탈퇴하지 못한다 (실수 방지, Supabase app.delete_my_account와 같은 규칙)
+        return {"ok": False, "code": "admin", "text": "관리자 계정은 탈퇴할 수 없어요. 팀에 알려 관리자 명단에서 먼저 빼 주세요."}
     return _erase(email, folder, path)
 
 

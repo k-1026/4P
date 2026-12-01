@@ -351,6 +351,22 @@ class OrphanPhotoTest(Cloud):
         self.assertEqual((old in self.photos, used in self.photos, new in self.photos), (False, True, True))
 
 
+class AdminWithdrawTest(Local):
+    """관리자는 탈퇴하지 못한다 (12-01 팀 결정). 아무것도 지우지 않고 알려 준다"""
+    def test_admin_cannot_withdraw_and_nothing_is_erased(self):
+        boss = d.uid_of("boss@example.com")
+        d.save({"token": "boss", "doc": {"nick": "boss", "posts": [self.post("b1", self.upload("boss"), 1)]}}, self.dir)
+        got = d.withdraw({"token": "boss", "confirm": True}, self.dir, self.users)
+        self.assertEqual((got["ok"], got["code"]), (False, "admin"))
+        self.assertEqual([p["id"] for p in d._read(self.dir)[boss]["posts"]], ["b1"])
+        self.assertTrue(d.load({"token": "boss"}, self.dir, self.users)["ok"])   # 로그인도 그대로
+
+    def test_ordinary_user_still_withdraws(self):
+        self.save([self.post("pub", self.upload(), 1)])
+        self.assertTrue(d.withdraw({"token": "a", "confirm": True}, self.dir, self.users)["ok"])
+        self.assertNotIn(self.a, d._read(self.dir))
+
+
 class WithdrawRetentionTest(Local):
     """탈퇴 (2026-12-01 팀 결정 B′+): 일기는 모두 지우고, 별점·태그는 날짜 없이 가게별 합계에만 더한다"""
     def ghost_doc(self):
