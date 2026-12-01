@@ -1,6 +1,9 @@
 """혼밥일기 서버 저장: 모든 사용자의 일기를 함께 보여 준다 (표준 라이브러리만 사용).
 
 저장 위치  data/diaries.json (계정마다 문서 하나), data/photos/ (사진)
+배포(Supabase)  diary:<계정>  = 닉네임·이웃·공감·댓글 같은 계정 정보 (일기 본문은 없음)
+               dpost:<계정>:<일기> = 일기 한 편 {"k": "posts"|"private", "p": 일기}  (2026-12-01부터 한 편씩 따로)
+               예전처럼 diary:<계정> 안에 일기가 들어 있어도 읽히고, 그 계정이 한 번 저장하면 한 편씩으로 옮겨진다.
 일기 문서에는 이메일 대신 해시만 쓴다. 화면이 보낸 값은 믿지 않고 모양을 확인해 저장한다.
 보이는 범위는 서버가 정한다
   모두 공유   로그인한 누구나
@@ -242,9 +245,61 @@ def _cloud(folder):
     return store.cloud() and folder == DATA
 
 
+POST_KEYS = ("posts", "private")
+
+
+def _post_key(uid, pid):
+    return f"dpost:{uid}:{pid}"
+
+
+def _read_cloud():
+    """계정 정보와 한 편씩 저장한 일기를 합쳐 예전과 같은 계정 문서 모양으로 돌려준다"""
+    data = store.items("diary:")
+    for key, row in store.items("dpost:").items():
+        uid, _, pid = key.partition(":")
+        if not isinstance(row, dict) or row.get("k") not in POST_KEYS or not isinstance(row.get("p"), dict):
+            continue
+        doc = data.setdefault(uid, {})
+        for name in POST_KEYS:       # 예전 묶음 안에 같은 일기가 있으면 한 편 저장본이 이긴다
+            doc[name] = [x for x in doc.get(name, []) if x.get("id") != pid]
+        doc[row["k"]] = doc.get(row["k"], []) + [row["p"]]
+    for doc in data.values():
+        for name in POST_KEYS:
+            doc[name] = sorted(doc.get(name, []), key=lambda x: x.get("ts", 0))
+    return data
+
+
+def _put_cloud(uid, doc):
+    """바뀐 일기만 한 편씩 쓰고, 지운 일기(gone)·개수 한도로 밀려난 일기·옮겨 간 일기는 그 칸을 지운다.
+    순서: 일기 → 계정 정보(예전 묶음 비움) → 지울 칸. 중간에 멈춰도 일기가 사라지지 않게"""
+    stored = store.items(f"dpost:{uid}:")
+    now = {p["id"]: {"k": name, "p": p} for name in POST_KEYS for p in doc.get(name, []) if p.get("id")}
+    changed = {_post_key(uid, pid): row for pid, row in now.items() if stored.get(pid) != row}
+    for start in range(0, len(changed), 100):          # 처음 옮길 때도 몇 번의 요청으로 끝나게
+        store.put_many(dict(list(changed.items())[start:start + 100]))
+    store.put("diary:" + uid, {k: v for k, v in doc.items() if k not in POST_KEYS})
+    gone = set(doc.get("gone", []))
+    oldest = {name: min((p.get("ts", 0) for p in doc.get(name, [])), default=0) for name in POST_KEYS}
+    for pid, row in stored.items():
+        if pid in now:
+            continue
+        p = row.get("p") if isinstance(row, dict) else None
+        name = row.get("k") if isinstance(row, dict) else None
+        full = name in POST_KEYS and len(doc.get(name, [])) >= LIMITS["posts"]
+        if pid in gone or not isinstance(p, dict) or (full and p.get("ts", 0) <= oldest[name]):
+            store.delete(_post_key(uid, pid))
+    # 그 밖의 칸(다른 기기가 방금 쓴 일기일 수 있음)은 남긴다
+
+
+def _drop_cloud(uid):
+    for pid in store.items(f"dpost:{uid}:"):
+        store.delete(_post_key(uid, pid))
+    store.delete("diary:" + uid)
+
+
 def _read(folder):
     if _cloud(folder):
-        return store.items("diary:")
+        return _read_cloud()
     try:
         with open(os.path.join(folder, "diaries.json"), encoding="utf-8") as file:
             data = json.load(file)
@@ -266,9 +321,9 @@ def _save_all(folder, data, touched):
     if _cloud(folder):
         for uid in touched:
             if uid in data:
-                store.put("diary:" + uid, data[uid])
+                _put_cloud(uid, data[uid])
             else:
-                store.delete("diary:" + uid)
+                _drop_cloud(uid)
     else:
         _write(folder, data)
 
@@ -276,7 +331,7 @@ def _save_all(folder, data, touched):
 def _put(folder, data, uid):
     """바뀐 계정의 문서만 저장 (PC는 파일 전체)"""
     if _cloud(folder):
-        store.put("diary:" + uid, data[uid])
+        _put_cloud(uid, data[uid])
     else:
         _write(folder, data)
         _sweep(folder, data)
@@ -518,6 +573,35 @@ def withdraw(body, folder=DATA, path=auth.USERS):
         return {"ok": False, "text": "다시 로그인해 주세요."}
     if body.get("confirm") is not True:
         return {"ok": False, "text": "탈퇴 확인이 필요해요."}
+    return _erase(email, folder, path)
+
+
+def remove_account(body, folder=DATA, path=auth.USERS):
+    """관리자만: 다른 계정을 탈퇴와 똑같이 지운다 {"email", "confirm": true}. 관리자 계정은 지우지 못한다.
+    비밀번호 가입 계정(이메일+@pw.local)과 구글 계정 가운데 있는 쪽을 지운다"""
+    if not auth.is_admin(body):
+        return {"ok": False, "text": "관리자만 할 수 있어요."}
+    email = str(body.get("email") or "").strip().lower()
+    if not auth.EMAIL.match(email) or email in auth.admins():
+        return {"ok": False, "text": "지울 수 없는 이메일이에요."}
+    if body.get("confirm") is not True:
+        return {"ok": False, "text": "삭제 확인이 필요해요."}
+    known = auth.profiles(path)
+    with _lock:
+        data = _read(folder)
+    found = [who for who in (email + auth.PW, email)
+             if auth._hash(who) in known or uid_of(who) in data or auth._pw_get(auth._hash(who), path)]
+    if not found:
+        return {"ok": False, "text": "그런 계정이 없어요."}
+    for who in found:
+        done = _erase(who, folder, path)
+        if not done.get("ok"):
+            return done
+    return {"ok": True, "removed": len(found)}
+
+
+def _erase(email, folder, path):
+    me = uid_of(email)
     with _lock:
         data = _read(folder)
         mine = data.get(me)
@@ -576,7 +660,7 @@ def members(body, folder=DATA, path=auth.USERS):
     with _lock:
         data = _read(folder)
     usage = quota._load(quota.PATH)
-    agent_limit = int(os.environ.get("AGENT_USER_LIMIT", "").strip() or "10")
+    agent_limit = int(os.environ.get("AGENT_USER_LIMIT", "").strip() or str(quota.AGENT_DEFAULT))
     out = []
     staff = {auth._hash(e) for e in auth.admins()} | {auth._hash(e + auth.PW) for e in auth.admins()}
     for key, p in auth.profiles(path).items():

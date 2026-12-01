@@ -65,8 +65,8 @@ def category(upjong):
     return next((name for name, kinds in GROUPS.items() if upjong in kinds), "기타")
 
 
-SOUP = re.compile(r"국밥|탕|찌개|국수|칼국수|라멘|라면|우동|쌀국수|짬뽕|샤브|마라|전골|해장|곰탕|육개장|수제비|짜글이|훠궈|포$|국$")
-COLD = re.compile(r"냉면|밀면|물회|냉모밀|메밀|콩국수|비빔국수")
+SOUP = re.compile(r"국밥|탕|찌개|국수|칼국수|라멘|라면|우동|쌀국수|짬뽕|샤브|마라|전골|해장|곰탕|육개장|수제비|칼제비|짜글이|훠궈|포$|국$")
+COLD = re.compile(r"냉칼국수|냉국수|냉면|밀면|물회|냉모밀|메밀|콩국수|비빔국수")
 
 
 def _rows(path=DB):
@@ -194,7 +194,7 @@ def _load(path, ids_path):
             "id": ids[s["식당ID"]], "sid": s["식당ID"], "name": s["상호"], "cat": s["업종"], "kcat": kcat, "ic": ic, "bg": bg,
             "dong": s["행정동"], "addr": s["도로명주소"], "lat": s["위도"], "lng": s["경도"], "link": s["지도링크"],
             "cnt": s["혼밥후기수"], "solo_seat": s["일인석"] if "일인석" in s.keys() else None, "menu": menu, "price": price, "checked": s["마지막확인일"],
-            "soup": bool(SOUP.search(text)) and not COLD.search(text),
+            "soup": bool(SOUP.search(text)) and (not COLD.search(text) or "칼국수" in (menu or s["상호"]).replace("냉칼국수", "")),
             "menus": listed, "price_note": price_note, "calc_menus": calc_menus,
             # 정보를 누가 확인했나: 사람확인(팀이 확인) / 검토전(AI가 지도 메뉴 화면을 보고 적음)
             "verified": ev.get("상태") == "사람확인", "basis": ev.get("판단"), "source": ev.get("출처"), "seen": ev.get("본날"),

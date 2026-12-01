@@ -67,7 +67,14 @@ def get(key, send=None):
 
 
 def put(key, value, send=None):
-    body = json.dumps([{"key": key, "value": value}], ensure_ascii=False).encode("utf-8")
+    put_many({key: value}, send=send)
+
+
+def put_many(values, send=None):
+    """여러 키를 한 번의 요청으로 쓴다 {키: 값}"""
+    if not values:
+        return
+    body = json.dumps([{"key": k, "value": v} for k, v in values.items()], ensure_ascii=False).encode("utf-8")
     _call("POST", "/rest/v1/kv", body, {"Content-Type": "application/json",
                                         "Prefer": "resolution=merge-duplicates,return=minimal"}, send=send)
 
@@ -80,6 +87,32 @@ def items(prefix, send=None):
         rows = json.loads(_call("GET", f"/rest/v1/kv?key=like.{like}&select=key,value&order=key"
                                        f"&offset={start}&limit=1000", send=send))
         out.update({r["key"][len(prefix):]: r["value"] for r in rows})
+        if len(rows) < 1000:
+            return out
+        start += 1000
+
+
+def keys(prefix, send=None):
+    """prefix로 시작하는 키 이름만 (값은 받지 않음)"""
+    out, start = [], 0
+    like = urllib.parse.quote(prefix, safe="") + "*"
+    while True:
+        rows = json.loads(_call("GET", f"/rest/v1/kv?key=like.{like}&select=key&order=key"
+                                       f"&offset={start}&limit=1000", send=send))
+        out += [r["key"][len(prefix):] for r in rows]
+        if len(rows) < 1000:
+            return out
+        start += 1000
+
+
+def list_photos(send=None):
+    """사진 저장함의 [{"name", "created_at"}] (1000개씩 나눠 읽음)"""
+    out, start = [], 0
+    while True:
+        body = json.dumps({"prefix": "", "limit": 1000, "offset": start}).encode("utf-8")
+        rows = json.loads(_call("POST", f"/storage/v1/object/list/{BUCKET}", body,
+                                {"Content-Type": "application/json"}, send=send))
+        out += [{"name": r["name"], "created_at": r.get("created_at") or ""} for r in rows if r.get("id")]
         if len(rows) < 1000:
             return out
         start += 1000

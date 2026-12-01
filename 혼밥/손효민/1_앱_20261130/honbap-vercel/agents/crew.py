@@ -1,12 +1,17 @@
 """밥톨이 서브에이전트 실행 순서. 단계·순서·종료 조건은 이 코드가 정한다.
 
-  1단계  혼밥·거리·가격·취향·날씨 에이전트를 동시에 실행. 각자 자기 점수만 보는 도구로 의견을 낸다
+기본(AGENT_MODE 없음, 2026-12-01): "한 번에 묻기" — 밥톨이 5명과 조율자의 지침(prompts/*.md)을 모아 LLM을 한 번만 부른다.
+무료 사용 한도 때문에 추천 한 번에 12번 부르던 것을 1번으로 줄였다.
+AGENT_MODE=loop 이면 아래의 에이전트별 루프(각자 따로 대화·도구 호출·동시 실행)로 돌아간다.
+
+  [loop] 1단계  혼밥·거리·가격·취향·날씨 에이전트를 동시에 실행. 각자 자기 점수만 보는 도구로 의견을 낸다
   2단계  조율자 에이전트가 순위와 의견을 도구로 읽고 요약한다
   끝     코드가 답을 확인한다 (후보에 없는 가게, 추천에 없는 가게 이름은 버린다)
 
 점수·순위·탈락·검증은 규칙 코드(coordinator, verify_agent)가 정하고, LLM은 바꾸지 못한다.
 실패하거나 설정이 없으면 None — 추천 결과는 그대로 나간다.
 """
+import json
 import os
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -73,17 +78,66 @@ def _summary(rows, final, opinions, condition, send):
     try:
         text = agent_loop.run("조율자", "coordinator", condition, tools, trace, send=send)
         said = " ".join(str(agent_loop.read_json(text)["summary"]).split())[:300]
-        names = {f["name"] for f in final}
-        wrong = [r["store"]["name"] for r in rows
-                 if r["store"]["name"] not in names and r["store"]["name"] in said
-                 and not any(r["store"]["name"] in n for n in names)]
-        if wrong:                   # 추천에 없는 가게를 말하면 버린다
+        if _wrong_names(said, rows, final):                   # 추천에 없는 가게를 말하면 버린다
             trace.append({"agent": "조율자", "type": "rejected", "text": "추천에 없는 가게를 말함"})
             return "", trace
         return said, trace
     except Exception as error:
         trace.append({"agent": "조율자", "type": "error", "text": _reason(error)})
         return "", trace
+
+
+def _wrong_names(said, rows, final):
+    names = {f["name"] for f in final}
+    return [r["store"]["name"] for r in rows
+            if r["store"]["name"] not in names and r["store"]["name"] in said
+            and not any(r["store"]["name"] in n for n in names)]
+
+
+def _panel(rows, final, active, condition, send):
+    """밥톨이 전원과 조율자를 LLM 한 번으로 묻는다. 각자의 지침은 prompts/*.md 그대로 붙여 넣는다"""
+    trace = []
+    roles = "\n\n".join(f"### {agent}\n{agent_loop.instructions(file)}" for agent, file in active)
+    system = ("너는 혼밥 추천 앱의 밥톨이 여러 명을 한 번에 연기해. 아래 각 밥톨이의 지침을 그대로 따르되, "
+              "도구는 없고 필요한 자료는 사용자 메시지에 다 있어. 각 밥톨이는 자기 담당 점수만 보고 판단해.\n\n"
+              f"{roles}\n\n### 조율자\n{agent_loop.instructions('coordinator')}\n\n"
+              "## 답 모양 (이것만, JSON 객체 하나)\n"
+              '{"opinions": [{"agent": "혼밥", "pick_id": 가게 id, "comment": "80자 안"}, ...], "summary": "150자 안"}\n'
+              f"opinions에는 {', '.join(a for a, _ in active)} 순서로 한 명씩 넣어. "
+              "말투는 모두 해요체. '점수 9점' 같은 숫자를 읽지 말고 가게의 실제 이유(거리·가격·메뉴·날씨)로 말해.")
+    data = {"condition": condition,
+            "stores": [{**_facts(r), "total_rank": i,
+                        "scores": {a: {"score": r["scores"][a]["score"], "why": r["scores"][a].get("why", "")}
+                                   for a, _ in active}}
+                       for i, r in enumerate(rows[:SHOWN], 1)],
+            "ranking": [{"place": f["place"], "name": f["name"], "walk": f.get("walk"), "price": f.get("price")}
+                        for f in final]}
+    try:
+        reply = llm.chat(system, [{"role": "user", "text": json.dumps(data, ensure_ascii=False)}],
+                         max_tokens=1500, as_json=True, send=send)
+        trace.append({"agent": "밥톨이 전원", "step": 1, "type": "llm", "calls": [], "text": reply["text"][:300]})
+        answer = agent_loop.read_json(reply["text"])
+    except Exception as error:
+        trace.append({"agent": "밥톨이 전원", "type": "error", "text": _reason(error)})
+        return [], "", trace
+    top = {r["store"].get("id"): r for r in rows[:SHOWN]}
+    wanted = {a for a, _ in active}
+    opinions, seen = [], set()
+    for item in answer.get("opinions") or []:
+        try:
+            agent, pick = str(item["agent"]), int(item["pick_id"])
+            comment = " ".join(str(item["comment"]).split())[:MAX_COMMENT]
+        except (KeyError, TypeError, ValueError):
+            continue
+        if agent in wanted and agent not in seen and pick in top and comment:   # 모르는 밥톨이·후보 밖 가게는 버린다
+            seen.add(agent)
+            opinions.append({"agent": agent, "pick_id": pick, "pick": top[pick]["store"]["name"], "comment": comment})
+    opinions.sort(key=lambda o: [a for a, _ in active].index(o["agent"]))
+    summary = " ".join(str(answer.get("summary") or "").split())[:300]
+    if summary and _wrong_names(summary, rows, final):
+        trace.append({"agent": "조율자", "type": "rejected", "text": "추천에 없는 가게를 말함"})
+        summary = ""
+    return opinions, summary, trace
 
 
 def run(rows, final, failed, condition, send=llm.send, clock=time.monotonic):
@@ -93,6 +147,13 @@ def run(rows, final, failed, condition, send=llm.send, clock=time.monotonic):
     active = [(a, f) for a, f in AGENTS if a not in failed and a in rows[0]["scores"]]
     if not active:
         return None
+    if os.environ.get("AGENT_MODE", "").strip().lower() != "loop":
+        opinions, summary, trace = _panel(rows, final, active, condition, send)
+        if not opinions:
+            print("crew:", trace)
+            return None
+        return {"provider": llm.name(), "model": llm.model(), "opinions": opinions, "summary": summary,
+                "trace": trace, "mode": "panel"}
     started = clock()
     with ThreadPoolExecutor(max_workers=len(active)) as pool:     # 같은 단계는 동시에
         done = list(pool.map(lambda pair: _opinion(pair[0], pair[1], rows, condition, send), active))

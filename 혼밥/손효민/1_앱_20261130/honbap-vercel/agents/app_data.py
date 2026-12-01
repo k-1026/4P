@@ -34,10 +34,16 @@ MENU_WORDS = (("분식", ("김밥", "떡볶이", "라볶이")),
               ("빵·패스트푸드", ("버거", "샌드위치", "토스트")),
               ("가벼운 식사", ("샐러드", "포케", "죽")))
 # 날씨용 음식 갈래. 위에서부터 먼저 맞는 것: 시원 -> 국물+따뜻 -> 따뜻 -> 평범
-COLD_WORDS = ("냉면", "밀면", "콩국수", "메밀", "냉모밀", "물회", "포케", "샐러드", "쫄면", "비빔국수")
-SOUP_WORDS = ("국밥", "탕", "찌개", "전골", "칼국수", "라멘", "우동", "짬뽕", "샤브")
+COLD_WORDS = ("냉면", "밀면", "콩국수", "메밀", "냉모밀", "물회", "포케", "샐러드", "쫄면", "비빔국수", "냉칼국수", "냉국수")
+SOUP_WORDS = ("국밥", "탕", "찌개", "전골", "칼국수", "라멘", "우동", "짬뽕", "샤브",
+              "해장국", "쌀국수", "잔치국수", "칼제비", "수제비")
 NOT_SOUP_WORDS = ("탕수", "볶음", "비빔", "마제")
-WARM_WORDS = ("덮밥", "돈까스", "돈가스", "구이", "볶음", "파스타", "정식", "찜", "피자", "짜장")
+WARM_WORDS = ("덮밥", "돈까스", "돈가스", "구이", "볶음", "파스타", "정식", "찜", "피자", "짜장", "죽")
+
+
+def hot_noodle(menu):
+    """메밀칼국수처럼 '메밀'이 들어가도 칼국수면 따뜻한 국물 (냉칼국수는 빼고). 업종이 아니라 대표 메뉴로 본다"""
+    return "칼국수" in menu.replace("냉칼국수", "")
 
 
 def food_kind(store):
@@ -52,7 +58,7 @@ def food_kind(store):
 def weather_type(store):
     """날씨 에이전트가 쓰는 음식 종류: 따뜻한 국물 / 따뜻한 요리 / 평범 / 차가운 요리 (대표 메뉴와 가게 이름으로)"""
     menu = f"{store.get('menu', '')} {store.get('name', '')}"
-    if any(word in menu for word in COLD_WORDS):
+    if any(word in menu for word in COLD_WORDS) and not hot_noodle(store.get("menu") or store.get("name") or ""):
         return "차가운 요리"
     if any(word in menu for word in SOUP_WORDS) and not any(word in menu for word in NOT_SOUP_WORDS):
         return "따뜻한 국물"

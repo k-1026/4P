@@ -26,6 +26,14 @@ def shared(menus=MENUS, stores=STORES):
 
 
 class ShareTest(unittest.TestCase):
+    def test_weather_words(self):
+        import app_data
+        cases = {"해장국": "따뜻한 국물", "쌀국수": "따뜻한 국물", "잔치국수": "따뜻한 국물", "칼제비": "따뜻한 국물",
+                 "수제비": "따뜻한 국물", "전복죽": "따뜻한 요리", "메밀칼국수": "따뜻한 국물",
+                 "냉칼국수": "차가운 요리", "메밀소바": "차가운 요리"}
+        for menu, kind in cases.items():
+            self.assertEqual(app_data.weather_type({"menu": menu, "name": ""}), kind, menu)
+
     def test_attaches_menu_list(self):
         stores, said = shared()
         a = stores[0]

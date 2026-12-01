@@ -148,6 +148,19 @@ class Local(unittest.TestCase):
         self.assertFalse(self.public_file(url.rsplit("/", 1)[-1]))
         self.assertNotIn(self.a, d._read(self.dir))
 
+    def test_admin_can_remove_a_test_account_but_not_an_admin(self):
+        url = self.upload()
+        self.save([self.post("p1", url)])
+        self.assertFalse(d.remove_account({"token": "a", "email": "b@example.com", "confirm": True}, self.dir, self.users)["ok"])
+        self.assertFalse(d.remove_account({"token": "boss", "email": "boss@example.com", "confirm": True}, self.dir, self.users)["ok"])
+        self.assertFalse(d.remove_account({"token": "boss", "email": "a@example.com"}, self.dir, self.users)["ok"])
+        self.assertFalse(d.remove_account({"token": "boss", "email": "nobody@example.com", "confirm": True}, self.dir, self.users)["ok"])
+        got = d.remove_account({"token": "boss", "email": "a@example.com", "confirm": True}, self.dir, self.users)
+        self.assertTrue(got["ok"])
+        self.assertIsNone(auth.email_of({"token": "a"}))
+        self.assertNotIn(self.a, d._read(self.dir))
+        self.assertFalse(self.public_file(url.rsplit("/", 1)[-1]))
+
     def test_recommend_needs_a_login(self):
         with mock.patch.object(phone_app, "recommend", return_value={"ok": True}):
             self.assertFalse(phone_app.recommend_signed({})["ok"])
@@ -210,6 +223,95 @@ class Cloud(unittest.TestCase):
         self.assertEqual((name in self.photos, "pphoto:" + name in self.rows), (False, True))
         d.save_private({"token": token, "posts": [], "gone": ["p1"]})
         self.assertNotIn("pphoto:" + name, self.rows)
+
+
+class PerPostStorageTest(Cloud):
+    """2026-12-01: 일기를 계정마다 한 묶음이 아니라 한 편씩 따로 저장한다"""
+    def post(self, pid, ts, **more):
+        url = d.upload({"token": auth._issue("a@example.com"), "data": JPG})["url"]
+        return {"id": pid, "rid": 1, "rate": 5, "ts": ts, "mod": ts, "text": "국물이 진해서 정말 맛있게 먹었어요",
+                "imgs": [url], **more}
+
+    def keys(self, uid):
+        return sorted(k.rsplit(":", 1)[-1] for k in self.rows if k.startswith(f"dpost:{uid}:"))
+
+    def test_each_post_is_its_own_row_and_profile_has_no_posts(self):
+        token, uid = auth._issue("a@example.com"), d.uid_of("a@example.com")
+        d.save({"token": token, "doc": {"nick": "밥", "posts": [self.post("p1", 1), self.post("p2", 2)]}})
+        self.assertEqual(self.keys(uid), ["p1", "p2"])
+        self.assertNotIn("posts", self.rows["diary:" + uid])
+        self.assertEqual(self.rows["diary:" + uid]["nick"], "밥")
+        got = d.load({"token": token})
+        mine = got["users"][got["me"]]
+        self.assertEqual([p["id"] for p in mine["posts"]], ["p1", "p2"])
+
+    def test_old_bundle_is_read_and_moved_on_next_save(self):
+        token, uid = auth._issue("a@example.com"), d.uid_of("a@example.com")
+        self.rows["diary:" + uid] = {"nick": "밥", "posts": [self.post("old", 1, vis="all")], "private": [],
+                                     "friends": [], "likes": [], "shares": [], "comments": [], "gone": []}
+        got = d.load({"token": token})
+        self.assertEqual([p["id"] for p in got["users"][got["me"]]["posts"]], ["old"])
+        d.save({"token": token, "doc": {"nick": "밥", "posts": [self.post("new", 2)]}})
+        self.assertEqual(self.keys(uid), ["new", "old"])
+        self.assertNotIn("posts", self.rows["diary:" + uid])
+
+    def test_delete_and_make_private_change_only_that_row(self):
+        token, uid = auth._issue("a@example.com"), d.uid_of("a@example.com")
+        d.save({"token": token, "doc": {"posts": [self.post("p1", 1), self.post("p2", 2)]}})
+        d.save_private({"token": token, "posts": [self.post("p2", 3)]})
+        self.assertEqual(self.rows[f"dpost:{uid}:p2"]["k"], "private")
+        d.save({"token": token, "doc": {"posts": []}, "gone": ["p1"]})
+        self.assertEqual(self.keys(uid), ["p2"])
+
+    def test_post_written_by_another_device_is_not_erased(self):
+        token, uid = auth._issue("a@example.com"), d.uid_of("a@example.com")
+        d.save({"token": token, "doc": {"posts": [self.post("p1", 1)]}})
+        real_items = store.items
+
+        def stale(prefix, send=None):          # 이 기기가 읽은 뒤 다른 기기가 p9를 썼다
+            out = real_items(prefix, send)
+            if prefix == "dpost:":
+                out.pop(f"{uid}:p9", None)
+            return out
+        self.rows[f"dpost:{uid}:p9"] = {"k": "posts", "p": self.post("p9", 9)}
+        with mock.patch.object(store, "items", stale):
+            d.save({"token": token, "doc": {"posts": [self.post("p1", 1)]}})
+        self.assertEqual(self.keys(uid), ["p1", "p9"])
+
+    def test_withdraw_removes_every_row_and_keeps_only_a_ghost(self):
+        token, uid = auth._issue("a@example.com"), d.uid_of("a@example.com")
+        d.save({"token": token, "doc": {"posts": [self.post("p1", 1, vis="all")]}})
+        d.save_private({"token": token, "posts": [self.post("s1", 2)]})
+        self.assertTrue(d.withdraw({"token": token, "confirm": True})["ok"])
+        self.assertEqual(self.keys(uid), [])
+        self.assertNotIn("diary:" + uid, self.rows)
+        ghosts = [v for k, v in self.rows.items() if k.startswith("dpost:g")]
+        self.assertEqual(len(ghosts), 1)
+        self.assertTrue(ghosts[0]["p"]["ghost"])
+
+
+class OrphanPhotoTest(Cloud):
+    def test_lists_only_unused_old_photos_and_deletes_only_what_was_asked(self):
+        import orphan_photos
+        token = auth._issue("a@example.com")
+        os.environ["ADMIN_EMAILS"] = "a@example.com"
+        used = d.upload({"token": token, "data": JPG})["url"].rsplit("/", 1)[-1]
+        d.save({"token": token, "doc": {"posts": [{"id": "p1", "rid": 1, "rate": 5, "ts": 1, "mod": 1,
+                                                   "text": "국물이 진해서 정말 맛있게 먹었어요",
+                                                   "imgs": [store.photo_base() + used]}]}})
+        old, new = "a" * 32 + ".jpg", "b" * 32 + ".jpg"
+        self.photos[old] = self.photos[new] = b"x"
+        self.rows["pphoto:" + "c" * 32 + ".png"] = {"uid": "u", "data": "", "mime": "image/png"}
+        listing = [{"name": used, "id": 1, "created_at": "2026-01-01T00:00:00Z"},
+                   {"name": old, "id": 2, "created_at": "2026-01-01T00:00:00Z"},
+                   {"name": new, "id": 3, "created_at": "2999-01-01T00:00:00Z"}]   # 방금 올린 것
+        with mock.patch.object(store, "list_photos", return_value=listing):
+            self.assertFalse(orphan_photos.handle({"token": auth._issue("x@example.com")})["ok"])
+            got = orphan_photos.handle({"token": token})
+            self.assertEqual((got["public"], got["private"]), ([old], ["c" * 32 + ".png"]))
+            done = orphan_photos.handle({"token": token, "delete": True, "names": [old, used]})
+        self.assertEqual(done["deleted"], [old])
+        self.assertEqual((old in self.photos, used in self.photos, new in self.photos), (False, True, True))
 
 
 class WithdrawRetentionTest(Local):

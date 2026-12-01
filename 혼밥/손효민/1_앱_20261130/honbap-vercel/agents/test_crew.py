@@ -10,7 +10,7 @@ import crew
 import llm
 
 ENV = {"LLM_PROVIDER": "gemini", "LLM_MODEL": "m", "GEMINI_API_KEY": "k", "OPENAI_API_KEY": "k",
-       "ANTHROPIC_API_KEY": "k", "AGENT_LLM": ""}
+       "ANTHROPIC_API_KEY": "k", "AGENT_LLM": "", "AGENT_MODE": "loop"}
 
 
 def reply(provider, text="", call=None):
@@ -63,6 +63,42 @@ class CrewTest(unittest.TestCase):
 
     def run_crew(self, fake, **more):
         return crew.run(ROWS, FINAL, [], "이번 조건 — 예산: 상관없음", send=fake, **more)
+
+    def test_panel_asks_everyone_in_one_call_for_every_provider(self):
+        os.environ["AGENT_MODE"] = ""
+        answer = {"opinions": [{"agent": a, "pick_id": 2, "comment": f"{a}는 여기요."} for a, _ in reversed(crew.AGENTS)]
+                  + [{"agent": "모름", "pick_id": 2, "comment": "x"}, {"agent": "혼밥", "pick_id": 1, "comment": "두 번째"}],
+                  "summary": "가나식당을 먼저 권해요."}
+        for provider in ("gemini", "openai", "claude"):
+            os.environ["LLM_PROVIDER"] = provider
+            bodies = []
+
+            def fake(request):
+                bodies.append(json.loads(request.data))
+                return reply(provider, json.dumps(answer, ensure_ascii=False))
+
+            got = self.run_crew(fake)
+            self.assertEqual(len(bodies), 1, provider)                 # 추천 한 번에 LLM 한 번
+            self.assertEqual([o["agent"] for o in got["opinions"]], [a for a, _ in crew.AGENTS], provider)
+            self.assertEqual(got["opinions"][0]["comment"], "혼밥는 여기요.", provider)   # 같은 밥톨이 두 번째 답은 버림
+            self.assertEqual(got["opinions"][0]["pick"], "다라분식", provider)
+            self.assertEqual(got["summary"], "가나식당을 먼저 권해요.", provider)
+            sent = json.dumps(bodies[0], ensure_ascii=False)
+            self.assertIn("조율자 밥톨이", sent)                          # 각 밥톨이 지침이 함께 들어감
+            self.assertIn("다라분식", sent)
+
+    def test_panel_drops_bad_picks_and_wrong_summary(self):
+        os.environ["AGENT_MODE"] = ""
+        answer = {"opinions": [{"agent": "혼밥", "pick_id": 99, "comment": "없는 가게"},
+                               {"agent": "거리", "pick_id": 3, "comment": "가까워요."}],
+                  "summary": "사아면옥이 최고예요."}
+        got = self.run_crew(lambda r: reply("gemini", json.dumps(answer, ensure_ascii=False)))
+        self.assertEqual([o["agent"] for o in got["opinions"]], ["거리"])
+        self.assertEqual(got["summary"], "")
+        self.assertIsNone(self.run_crew(lambda r: reply("gemini", "엉뚱한 글")))
+        def broken(request):
+            raise OSError("down")
+        self.assertIsNone(self.run_crew(broken))
 
     def test_loop_calls_tool_and_feeds_result_back_for_every_provider(self):
         for provider in ("gemini", "openai", "claude"):

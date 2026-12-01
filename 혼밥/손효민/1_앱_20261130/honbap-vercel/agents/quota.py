@@ -17,6 +17,7 @@ import store
 
 PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "usage.json")
 DEFAULT_LIMIT = 20
+AGENT_DEFAULT = 5     # 한 사람이 하루에 받는 "밥톨이들의 한마디" 수 (2026-12-01 10 → 5)
 
 
 def user_limit():
@@ -79,11 +80,11 @@ def forget(email, path=PATH):
 
 
 def take_agents(email, path=PATH):
-    """추천 이유를 쓰는 서브에이전트를 이번에 돌려도 되는지. 되면 한 번 센다 (AGENT_USER_LIMIT, 기본 10 · 관리자는 제한 없음)"""
+    """추천 이유를 쓰는 서브에이전트를 이번에 돌려도 되는지. 되면 한 번 센다 (AGENT_USER_LIMIT, 기본 5 · 관리자는 제한 없음)"""
     if auth.is_admin_email(email):
         return True
     value = os.environ.get("AGENT_USER_LIMIT", "").strip()
-    limit = int(value) if value.isdigit() else 10
+    limit = int(value) if value.isdigit() else AGENT_DEFAULT
     data = _load(path)
     key = "agents-" + _key(email)
     used = data["used"].get(key, 0)
