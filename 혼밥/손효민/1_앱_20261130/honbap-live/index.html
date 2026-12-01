@@ -260,7 +260,9 @@ nav button .i{font-size:19px}nav button .i img{display:block;width:28px;height:2
   @media (prefers-reduced-motion:reduce){.gate-crew figure{animation:none}}.gate-in p{font-size:14px;color:var(--sub)}.gate-in small{font-size:11px;color:var(--sub);line-height:1.6}
   .gate-in input{width:100%;border:1px solid var(--line);border-radius:12px;padding:12px 14px;font:inherit;font-size:14px;background:#fff}
   .pwbox{width:100%;display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line);margin-top:6px;padding-top:6px}.pwbox [hidden]{display:none}.pwbox p{margin:4px 0}
-  .gate-in .cta{width:100%;flex:none}#gateMsg{color:#d6202a;font-size:12.5px;min-height:1em}
+  .gate-in .cta{width:100%;flex:none}.gate-in .cta.ghost{background:#fff}.gate-in .cta:disabled{opacity:.45}
+  .cbox{width:100%;display:flex;flex-direction:column;gap:6px;text-align:left}.cbox .consent{background:#fff;border:1px solid var(--line);border-radius:12px;padding:9px 10px;margin:0;font-size:12.5px;align-items:flex-start}.cbox .consent span{flex:1;min-width:0}.cbox .consent small{display:block;font-size:11px;color:var(--sub);line-height:1.5;margin-top:2px}.cbox .consent a{font-size:11px;color:var(--brand);flex:none}.cbox .call{border-color:var(--brand)}
+  .gate-in a{color:var(--brand);font-weight:700}.gwrap{width:100%;display:flex;justify-content:center;min-height:44px;transition:opacity .2s}.gwrap.off{opacity:.35;pointer-events:none}#gateMsg{color:#d6202a;font-size:12.5px;min-height:1em}
   .tagn{display:inline-block;margin:0 6px 6px 0;padding:3px 9px;border:1px solid var(--line);border-radius:999px;background:#faf5f0;font-size:12px;white-space:nowrap}
   .tagn b{margin-left:3px;color:var(--brand)}
   #wHits{max-height:200px;overflow-y:auto}
@@ -435,6 +437,45 @@ button.pav.who{border:0;padding:0;cursor:pointer;font-family:inherit}.post-h .wh
 
 <script>
 /* ================= 데이터 (샘플) ================= */
+/* ---------- 이용 통계 (팀 Supabase app.events) ----------
+   추천 → 길찾기 전환율, 광고 클릭률, 유입 경로, 재방문을 Supabase 안에서 센다(app.usage_metrics).
+   개인 정보는 보내지 않는다: 계정·이메일·이름·위치·검색어 없이, 이 브라우저의 무작위 번호와 가게 번호만.
+   Supabase 주소·공개 키를 받기 전에는 모아 두기만 하고, 받지 못하면 보내지 않는다. */
+const TRACK={q:[],url:null,key:null,off:false,timer:null,last:{}};
+const trackRnd=n=>[...crypto.getRandomValues(new Uint8Array(n))].map(b=>b.toString(16).padStart(2,'0')).join('');
+const TRACK_VISITOR=(()=>{try{let v=localStorage.getItem('honbapVisitor');if(!/^[a-f0-9]{16,32}$/.test(v||'')){v=trackRnd(12);localStorage.setItem('honbapVisitor',v)}return v}catch(e){return trackRnd(12)}})();
+const TRACK_SESSION=(()=>{try{let s=sessionStorage.getItem('honbapSession');if(!/^[a-f0-9]{8,32}$/.test(s||'')){s=trackRnd(8);sessionStorage.setItem('honbapSession',s)}return s}catch(e){return trackRnd(8)}})();
+function track(name,o={}){
+  if(TRACK.off)return;
+  const k=name+'|'+(o.rid||'')+'|'+(o.ctx||''),now=Date.now();
+  if(name!=='visit'&&TRACK.last[k]&&now-TRACK.last[k]<3000)return;   // 같은 일을 3초 안에 다시 세지 않음 (화면을 다시 그릴 때)
+  TRACK.last[k]=now;
+  const e={app:'app',visitor:TRACK_VISITOR,session:TRACK_SESSION,name};
+  for(const [x,v] of Object.entries(o))if(v!==undefined&&v!==null&&v!=='')e[x]=v;
+  if(TRACK.q.length<100)TRACK.q.push(e);
+  clearTimeout(TRACK.timer);TRACK.timer=setTimeout(()=>trackFlush(false),3000);
+}
+function trackFlush(leaving){
+  if(!TRACK.url||!TRACK.q.length)return;
+  while(TRACK.q.length){
+    const body=JSON.stringify({p_events:TRACK.q.splice(0,30)});
+    try{fetch(TRACK.url+'/rest/v1/rpc/track',{method:'POST',keepalive:!!leaving,
+      headers:{apikey:TRACK.key,'Content-Type':'application/json','Content-Profile':'app'},body}).catch(()=>{})}catch(e){}
+  }
+}
+function trackStart(sb){   // Supabase 주소·공개 키를 받으면 켠다. 없으면 끈다
+  if(!sb||!sb.url||!sb.key){TRACK.off=true;TRACK.q=[];return}
+  TRACK.url=sb.url;TRACK.key=sb.key;trackFlush(false);
+}
+addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')trackFlush(true)});
+// 길찾기: data-route가 붙은 링크를 누르면 센다 (앱은 가게 번호, 웹은 가게 id)
+document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('[data-route]');if(!a)return;
+  const v=a.dataset.route,rid=/^[0-9]+$/.test(v)?+v:((typeof byId==='function'&&byId(v))||{}).rid;
+  track('route_click',{rid,ctx:a.dataset.ctx||''})},true);
+// 들어왔을 때: 들어온 사이트(호스트만)와 utm 꼬리표
+(()=>{let ref='';try{const h=new URL(document.referrer).host;if(h&&h!==location.host)ref=h.replace(/^www\./,'')}catch(e){}
+  const q=new URLSearchParams(location.search),u=k=>(q.get(k)||'').slice(0,60);
+  track('visit',{ref,utm_source:u('utm_source'),utm_medium:u('utm_medium'),utm_campaign:u('utm_campaign')})})();
 /*REAL_DATA_START*/
 /* 실제 데이터: 혼밥DB 동성로 (2026-11-27), 391곳. DB에 없는 값(별점·대기·1인석 등)은 null. 핸드폰 서버는 앱을 보낼 때마다 DB에서 새로 넣는다 */
 const AREAS = [{"name": "동성로", "lat": 35.869, "lng": 128.5955}];
@@ -797,6 +838,7 @@ async function storePhotoAdmin(action,key){
   document.querySelectorAll('#sheetBody [data-act]').forEach(b=>b.onclick=async()=>{b.disabled=true;await storePhotoAdmin(b.dataset.act,b.dataset.key);refreshShared()});
 }
 function detail(id){
+  track('store_view',{rid:+id,ctx:(typeof curView!=='undefined'?curView:'')});
   const r=byId(id);
   sheet(r.name,`
     ${isAdmin()?`<div class="btns adset" style="margin-bottom:12px">${ADS.has(r.id)?`<em class="adtag">광고</em><button type="button" class="cta ghost" onclick="setAd(${r.id},false)">광고 해제하기</button>`
@@ -818,7 +860,7 @@ function detail(id){
       :`<button class="cta" onclick="checkIn(${r.id})">🍚 오늘 방문 기록하기</button>`}</div>
     <div class="vhint" style="margin:0 16px 8px">혼밥일기(사진 1장 이상)를 쓰면 방문이 기록돼요. 같은 가게는 하루 한 번만 레벨에 세요.</div>
     <div class="btns" style="margin-bottom:8px"><button class="cta ghost" onclick="toggleSave(${r.id});detail(${r.id})">${S.saved.includes(r.id)?'♥ 찜 해제':'♡ 찜하기'}</button></div>
-    <div class="btns" style="margin-bottom:16px"><a class="cta ghost" style="text-align:center;text-decoration:none" target="_blank" rel="noopener" href="https://map.kakao.com/link/to/${encodeURIComponent(r.name)},${r.lat.toFixed(5)},${r.lng.toFixed(5)}">🧭 길찾기 (카카오맵)</a></div>
+    <div class="btns" style="margin-bottom:16px"><a class="cta ghost" data-route="${r.id}" data-ctx="detail" style="text-align:center;text-decoration:none" target="_blank" rel="noopener" href="https://map.kakao.com/link/to/${encodeURIComponent(r.name)},${r.lat.toFixed(5)},${r.lng.toFixed(5)}">🧭 길찾기 (카카오맵)</a></div>
     ${r.link&&/^https:\/\//.test(r.link)?`<div class="btns" style="margin-bottom:16px"><a class="cta ghost" style="text-align:center;text-decoration:none" target="_blank" rel="noopener" href="${esc(r.link)}">📍 지도에서 가게 정보 보기</a></div>`:''}
     ${placeDiaries(r)}`);
 }
@@ -846,7 +888,7 @@ function placeDiaries(r){
     ${ps.length>3?`<small style="color:var(--sub)">외 ${ps.length-3}개는 혼밥일기 탭에서 볼 수 있어요</small>`:''}</div>`;
 }
 function toggleSave(id){
-  const i=S.saved.indexOf(id);i<0?(S.saved.push(id),snack('찜했어요 ♥ 다음 추천에 반영할게요')):(S.saved.splice(i,1),snack('찜을 해제했어요'));
+  const i=S.saved.indexOf(id);if(i<0)track('save',{rid:+id,ctx:(typeof curView!=='undefined'?curView:'')});i<0?(S.saved.push(id),snack('찜했어요 ♥ 다음 추천에 반영할게요')):(S.saved.splice(i,1),snack('찜을 해제했어요'));
   save();document.querySelectorAll(`[data-h="${id}"]`).forEach(b=>b.textContent=S.saved.includes(id)?'♥':'♡');
   renderSaved();renderMy();if(curView==='map')renderMap();if(curView==='diary')renderDiary();
 }
@@ -1431,10 +1473,114 @@ function gate(html){
 function signedIn(r){
   keepAuth({token:r.token,email:r.email,admin:r.admin});
   $('#authGate')?.remove();renderMy();
-  snack(r.admin?'관리자로 들어왔어요':'환영해요!');
+  snack(r.admin?'관리자로 들어왔어요':JUST_JOINED?'가입했어요! 환영해요 🍚':'환영해요!');JUST_JOINED=false;
   loadQuota();initShared();
   window.refreshMapAds&&window.refreshMapAds();
 }
+// 가입·로그인을 Supabase(팀 공용)가 맡을 때: 구글 버튼 → Supabase 로그인 → 받은 Supabase 표를 서버에 보낸다.
+// 웹 관리자 화면도 같은 Supabase 계정을 쓴다. 공개 키만 쓰고, 비밀 키는 화면에 오지 않는다
+const SB_JS='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js';
+let SB=null,SB_WANTED=false;   // SB_WANTED: 서버가 Supabase 로그인을 쓰라고 했는지
+// 구글 로그인 값이 이번 로그인에만 쓰이게: 구글에는 해시를, Supabase에는 원래 값을 준다 (Supabase 권장 방식)
+async function makeNonce(){
+  const raw=[...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,'0')).join('');
+  const h=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(raw));
+  return {raw,hashed:[...new Uint8Array(h)].map(b=>b.toString(16).padStart(2,'0')).join('')};
+}
+let SB_NONCE='';
+function loadScript(src){return new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.async=true;s.onload=ok;s.onerror=no;document.head.appendChild(s)})}
+async function startSupabase(cfg){
+  trackStart(cfg.supabase);
+  SB_WANTED=!!cfg.supabase;
+  if(!cfg.supabase||SB)return;
+  await loadScript(SB_JS);
+  SB=window.supabase.createClient(cfg.supabase.url,cfg.supabase.key);
+}
+async function googleSignedIn(credential){
+  if(!SB)return tryLogin({credential});
+  if(GMODE==='signup'&&!consentChecked()){gateSay('필수 항목에 모두 동의해 주세요.');return}   // 체크 없이 버튼이 눌린 경우: 계정을 만들지 않는다
+  const m=$('#gateMsg');if(m){m.dataset.err='';m.textContent='확인하는 중이에요…'}
+  let res;try{res=await SB.auth.signInWithIdToken({provider:'google',token:credential,nonce:SB_NONCE})}catch(e){res={error:e}}
+  if(res.error||!res.data||!res.data.session){if(m){m.dataset.err='1';m.textContent='구글 로그인을 확인하지 못했어요. 다시 시도해 주세요.'}return}
+  if(GMODE==='signup'){if(!(await saveConsent()))return;JUST_JOINED=true}   // 회원가입: 동의를 먼저 남긴다
+  const r=await tryLogin({supabase_token:res.data.session.access_token});
+  if(r&&r.code==='need_consent')gateConsentAfter();   // 가입하지 않은 계정으로 로그인을 누른 경우
+  return r;
+}
+/* ---------- 회원가입·로그인 (서버가 Supabase 로그인을 쓰라고 할 때) ----------
+   첫 화면은 회원가입·로그인 두 버튼. 회원가입은 필수 동의 3개를 먼저 받아야 구글 버튼이 켜진다.
+   로그인했는데 동의 기록이 없으면(가입하지 않은 계정) 들어가기 전에 같은 동의를 받고, 취소하면 방금 생긴 계정을 지운다.
+   서버도 동의 기록이 없으면 들이지 않는다(need_consent). */
+let GMODE='login',GCFG=null,GSI=null,JUST_JOINED=false;
+const CONSENTS=[
+  ['privacy','[필수] 개인정보 수집·이용','구글 이메일·이름, 닉네임, 혼밥일기·사진·찜을 로그인과 일기·추천에 써요. 탈퇴하면 바로 지워요.','#collect'],
+  ['ai','[필수] AI 추천에 보내는 내용','추천 설명과 채팅 답을 만들려고 입력한 말, 고른 조건, 가게 정보를 AI 회사에 보내요. 이름·이메일은 보내지 않아요.','#ai'],
+  ['age14','[필수] 만 14세 이상이에요','','#age']];
+const consentBox=()=>`<div class="cbox"><label class="consent call"><input type="checkbox" id="cAll"><span><b>모두 동의해요</b></span></label>${
+  CONSENTS.map(([k,t,d,a])=>`<label class="consent"><input type="checkbox" data-c="${k}"><span>${t}${d?`<small>${d}</small>`:''}</span><a href="privacy.html${a}" target="_blank" rel="noopener">보기</a></label>`).join('')}</div>`;
+function bindConsent(onChange){
+  const boxes=[...document.querySelectorAll('#authGate [data-c]')],all=$('#cAll');
+  const sync=()=>{const ok=boxes.every(b=>b.checked);all.checked=ok;onChange(ok)};
+  all.onchange=()=>{boxes.forEach(b=>b.checked=all.checked);sync()};
+  boxes.forEach(b=>b.onchange=sync);sync();
+}
+const gateSay=t=>{const m=$('#gateMsg');if(m)m.textContent=t};
+const consentChecked=()=>{const b=[...document.querySelectorAll('#authGate [data-c]')];return b.length===CONSENTS.length&&b.every(x=>x.checked)};
+async function googleButton(text){
+  if(!GSI)GSI=(window.google&&google.accounts&&google.accounts.id)?Promise.resolve():loadScript('https://accounts.google.com/gsi/client');
+  try{
+    await GSI;
+    const n=await makeNonce();SB_NONCE=n.raw;
+    google.accounts.id.initialize({client_id:GCFG.google_client_id,nonce:n.hashed,callback:res=>googleSignedIn(res.credential)});
+    google.accounts.id.renderButton($('#gbtn'),{theme:'outline',size:'large',text,locale:'ko',width:260});
+  }catch(e){GSI=null;gateSay('구글 로그인을 불러오지 못했어요. 새로 고쳐 주세요.')}
+}
+function gateStart(msg){
+  GMODE='login';
+  gate(`<button type="button" class="cta" id="goSignup">회원가입</button><button type="button" class="cta ghost" id="goLogin">로그인</button>
+    <p id="gateMsg" role="alert"></p><small><a href="privacy.html" target="_blank" rel="noopener">개인정보처리방침</a></small>`);
+  gateSay(msg||'');
+  $('#goSignup').onclick=gateSignup;$('#goLogin').onclick=gateLogin;
+}
+function gateSignup(){
+  GMODE='signup';
+  gate(`<p><b>회원가입</b><br>가입하려면 아래 내용에 동의해 주세요</p>${consentBox()}
+    <div class="gwrap off" id="gwrap"><div id="gbtn"></div></div><p id="gateMsg" role="alert"></p>
+    <small>이미 가입했어요 · <a href="#" id="toLogin">로그인</a></small>`);
+  bindConsent(ok=>{const w=$('#gwrap');w.classList.toggle('off',!ok);w.inert=!ok;if(!$('#gateMsg').dataset.err)gateSay(ok?'':'필수 항목에 모두 동의하면 버튼이 켜져요')});
+  $('#toLogin').onclick=e=>{e.preventDefault();gateLogin()};
+  googleButton('signup_with');
+}
+function gateLogin(){
+  GMODE='login';
+  gate(`<p><b>로그인</b><br>가입한 구글 계정으로 들어와요</p><div class="gwrap" id="gwrap"><div id="gbtn"></div></div>
+    <p id="gateMsg" role="alert"></p><small>처음이에요 · <a href="#" id="toSignup">회원가입</a></small>`);
+  $('#toSignup').onclick=e=>{e.preventDefault();gateSignup()};
+  googleButton('signin_with');
+}
+async function saveConsent(){
+  if(!consentChecked()){gateSay('필수 항목에 모두 동의해 주세요.');return false}
+  let r;try{const s=(await SB.auth.getSession()).data.session;
+    r=s?await SB.schema('app').from('consents').upsert({user_id:s.user.id,policy_version:GCFG.policy,privacy:true,ai:true,age14:true,source:'app'}):{error:'no session'}}catch(e){r={error:e}}
+  if(r.error){gateSay('동의를 저장하지 못했어요. 다시 해 주세요.');return false}
+  return true;
+}
+async function sbAccess(){try{return (await SB.auth.getSession()).data.session.access_token}catch(e){return null}}
+function gateConsentAfter(){
+  gate(`<p><b>아직 가입하지 않은 계정이에요</b></p><div class="vhint" style="margin:0;text-align:left">이 구글 계정은 혼밥친구에 가입하지 않았어요. 아래에 동의하면 가입하고 들어가요.</div>
+    ${consentBox()}<button type="button" class="cta" id="cGo">동의하고 가입하기</button><button type="button" class="cta ghost" id="cNo">취소 (가입하지 않음)</button><p id="gateMsg" role="alert"></p>`);
+  bindConsent(ok=>$('#cGo').disabled=!ok);
+  $('#cGo').onclick=async()=>{$('#cGo').disabled=true;
+    if(await saveConsent()){JUST_JOINED=true;const a=await sbAccess();const r=a?await tryLogin({supabase_token:a}):null;if(r&&r.ok)return}
+    $('#cGo').disabled=false};
+  $('#cNo').onclick=async()=>{$('#cNo').disabled=true;   // 방금 생긴 빈 계정만 지운다(예전부터 있던 계정은 서버가 지우지 않음)
+    let d;try{d=await SB.schema('app').rpc('cancel_signup')}catch(e){d={error:e}}
+    try{await SB.auth.signOut({scope:'local'})}catch(e){}
+    gateStart(d&&!d.error&&d.data===true?'가입하지 않았어요. 방금 만든 계정은 지웠어요.'
+      :d&&!d.error?'가입을 취소했어요. 예전부터 있던 계정은 그대로 두었어요.'
+      :'가입을 취소했어요. 다만 방금 만든 계정을 지우지 못했어요. 잠시 뒤 다시 로그인해서 취소하거나 문의해 주세요.')};
+}
+
 async function tryLogin(body){
   let r;try{r=await post('/api/login',body)}catch(e){r={ok:false,text:'서버에 연결하지 못했어요.'}}
   if(r.ok)signedIn(r);else{const m=$('#gateMsg');if(m)m.textContent=r.text}
@@ -1522,14 +1668,18 @@ async function startAuth(){
   let cfg;
   try{
     cfg=await(await fetch(apiUrl('/api/auth-config'))).json();
+    try{await startSupabase(cfg)}catch(e){}   // 못 불러와도 이미 로그인한 사람은 아래에서 그대로 들어온다
     if(AUTH){const me=await post('/api/me',{token:AUTH.token});
       if(me.ok){keepAuth({...AUTH,admin:me.admin});$('#authGate')?.remove();renderMy();loadQuota();initShared();return}
       keepAuth(null)}
   }catch(e){$('#authGate')?.remove();return}   // 로그인 서버가 없는 주소(화면만 연 미리보기)는 그대로 둔다
+  if(SB_WANTED&&!SB){gate('<p>로그인을 불러오지 못했어요. 인터넷 연결을 확인하고 새로 고쳐 주세요.</p>');return}
+  if(cfg.google_client_id&&SB){GCFG=cfg;gateStart();return}
   if(cfg.google_client_id){
     gate('<p>구글 계정으로 시작해요</p><div id="gbtn"></div>'+(cfg.password?pwForm(cfg):'')+'<p id="gateMsg" role="alert"></p><small>로그인하면 이메일·이름·닉네임·일기·사진을 저장하고, 관리자가 이메일·이름·닉네임을 확인할 수 있어요. 나만 보기 일기의 별점·태그는 이름 없이 모아 써요. 추천 설명과 채팅 답을 쓰려고 입력한 말, 고른 조건, 가게 정보를 AI(LLM) 회사에 보내요. 마이에서 탈퇴하면 지워져요(공개·이웃 공개 일기의 가게·날짜·별점·태그는 이름 없이 남아 순위에만 쓰여요).</small>');
     const sc=document.createElement('script');sc.src='https://accounts.google.com/gsi/client';sc.async=true;
-    sc.onload=()=>{google.accounts.id.initialize({client_id:cfg.google_client_id,callback:res=>tryLogin({credential:res.credential})});
+    sc.onload=async()=>{let nonce;if(SB){const n=await makeNonce();SB_NONCE=n.raw;nonce=n.hashed}
+      google.accounts.id.initialize({client_id:cfg.google_client_id,...(nonce?{nonce}:{}),callback:res=>googleSignedIn(res.credential)});
       google.accounts.id.renderButton($('#gbtn'),{theme:'outline',size:'large',text:'continue_with',locale:'ko',width:260})};
     sc.onerror=()=>{$('#gateMsg').textContent='구글 로그인을 불러오지 못했어요.'};
     document.head.appendChild(sc);
@@ -1544,15 +1694,33 @@ async function startAuth(){
   }else gate('<p>구글 로그인이 아직 설정되지 않았어요.</p>');
 }
 function withdraw(){
-  askConfirm('정말 탈퇴할까요?','계정, 프로필, 찜, 이웃, 댓글, 나만 보기 일기, 사진은 <b>모두 지워지고 되돌릴 수 없어요.</b><br>모두·이웃에게 공개한 일기의 가게·날짜·별점·태그는 누구 것인지 알 수 없게 남아 혼밥일기 순위와 1인석 정보에만 쓰여요.','탈퇴',async()=>{
+  askConfirm('정말 탈퇴할까요?','계정, 프로필, 찜, 이웃, 댓글, 나만 보기 일기, 사진은 <b>모두 지워지고 되돌릴 수 없어요.</b><br>모두·이웃에게 공개한 일기의 가게·날짜·별점·태그는 누구 것인지 알 수 없게 남아 혼밥일기 순위와 1인석 정보에만 쓰여요.'+(SB_WANTED?'<br>같은 계정을 쓰는 혼밥의 발견(웹)의 찜·취향·프로필도 함께 지워져요.':''),'탈퇴',async()=>{
+    // 순서: ① 준비 확인 → ② 앱 서버 기록(일기·사진 등) 지우기 → ③ Supabase 계정 지우기.
+    // ②가 실패하면 아무것도 지우지 않은 채 멈춘다. ③이 실패하면 다시 로그인해 한 번 더 누르면 끝난다(계정·동의가 남아 있어 로그인 가능)
+    if(SB_WANTED){
+      if(!SB){snack('탈퇴하지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요');return}
+      let s=null;try{s=(await SB.auth.getSession()).data.session}catch(e){}
+      if(!s){snack('로그아웃한 뒤 구글로 다시 로그인하고 탈퇴해 주세요');return}
+    }
     let r;try{r=await post('/api/withdraw',{token:AUTH&&AUTH.token,confirm:true})}catch(e){r=null}
     if(!r||!r.ok){snack((r&&r.text)||'탈퇴하지 못했어요. 잠시 뒤 다시 해 주세요');return}
+    if(SB_WANTED){
+      let d;try{d=await SB.schema('app').rpc('delete_my_account')}catch(e){d={error:e}}
+      if(d&&d.error){
+        try{await SB.auth.signOut({scope:'local'})}catch(e){}
+        keepAuth(null);
+        askConfirm('탈퇴가 거의 끝났어요','앱 기록은 지웠지만 계정 정리를 끝내지 못했어요. <b>구글로 다시 로그인해서 탈퇴를 한 번 더</b> 눌러 주세요.','확인',()=>location.reload());
+        return;
+      }
+    }
+    try{SB&&await SB.auth.signOut({scope:'local'})}catch(e){}
     try{localStorage.removeItem('honbap3')}catch(e){}
     keepAuth(null);location.reload();
   });
 }
 async function logout(){
   try{AUTH&&await post('/api/logout',{token:AUTH.token})}catch(e){}
+  try{SB&&await SB.auth.signOut({scope:'local'})}catch(e){}   // 이 기기만 로그아웃
   keepAuth(null);location.reload();
 }
 // 내 계정에 남은 오늘의 AI 횟수 (앱이 사용자마다 나눠 준 몫. 관리자는 제한 없음)
@@ -1611,13 +1779,14 @@ async function setAd(id,on){
   detail(id);
 }
 // 광고 칸 한 장 (지도 목록 위, 추천 결과 아래). 누르면 가게 정보
-function adCard(r){
-  return `<button type="button" class="adcard" onclick="detail(${+r.id})"><em class="adtag">광고</em><span class="ico">${r.ic}</span><span class="adc"><b>${esc(r.name)}${branch(r.id)}</b><small>${esc(r.menu)}${r.price?' · '+won(r.price):''}</small></span><span class="go">›</span></button>`;
+function adCard(r,ctx='map'){
+  track('ad_view',{rid:+r.id,ctx});
+  return `<button type="button" class="adcard" onclick="track('ad_click',{rid:${+r.id},ctx:'${ctx}'});detail(${+r.id})"><em class="adtag">광고</em><span class="ico">${r.ic}</span><span class="adc"><b>${esc(r.name)}${branch(r.id)}</b><small>${esc(r.menu)}${r.price?' · '+won(r.price):''}</small></span><span class="go">›</span></button>`;
 }
 // 추천 결과 아래 광고 칸: 서버가 검증 R9까지 마친 것만 온다
 function resAd(res){
   const r=res.ad&&res.ad.label==='광고'&&res.ad_check&&res.ad_check.ok?byId(res.ad.id):null;
-  return r?`<div class="resad">${adCard(r)}<small>광고는 추천 점수와 순서에 들어가지 않아요.</small></div>`:'';
+  return r?`<div class="resad">${adCard(r,'reco')}<small>광고는 추천 점수와 순서에 들어가지 않아요.</small></div>`:'';
 }
 // 웹(/discover/)에서 배너를 둘 곳. 모바일과 디자인이 달라 따로 정한다. 서버 ads.WEB_PLACES와 같은 순서
 const WEB_PLACES=[['','웹에 안 보임'],['home_top','혼밥 지도 · 맨 위'],['home_search','혼밥 지도 · 검색 칸 아래'],['home_filter','혼밥 지도 · 단추 위'],['list','혼밥 지도 · 목록 사이'],['home_map','혼밥 지도 · 지도 아래'],['home_hall','혼밥 지도 · 명예의 전당 위'],['home_how','혼밥 지도 · 혼밥 지수 설명 위'],['home_bottom','혼밥 지도 · 맨 아래'],['diary_top','혼밥일기 · 맨 위'],['diary_list','혼밥일기 · 지난 기록 위'],['diary_bottom','혼밥일기 · 맨 아래'],['my_top','마이 · 맨 위'],['my_bottom','마이 · 맨 아래'],['foot','모든 화면 · 바닥글 위']];
@@ -2235,10 +2404,11 @@ function crewBox(c){
     +`<p style="margin:8px 0 0;color:var(--sub)"><small>${esc(c.provider)}가 쓴 설명이라 틀릴 수 있어요. 순위와 점수는 앱 규칙이 정해요.</small></p></div>`;
 }
 function final(res){
+  track('reco_shown',{ctx:'reco'});
   lastRun={taste:tastePick,said};redo=false;
   tastePick=null;said={likes:[],dislikes:[]};   // 취향은 이번 추천에 쓰고 버린다. 다음 추천 때 다시 물음
   const last=res.log.filter(l=>l.step[0]==='⑥').pop();
-  const m=crewSay('조율자',`<div class="crewfinal">${crewDone()}<b>🍽 반짝이의 최종 답</b>${fromArea(res)?`<p class="areanote">${areaNote} <button type="button" class="crewbtn" data-a="loc">📍 위치 켜기</button></p>`:''}${(res.final||[]).map(f=>`<h4>${routeLink(f)?`<a class="routelink" href="${routeLink(f)}" target="_blank" rel="noopener">${esc(areaHead(res,f.head))}${branch(f.id)}<em>🧭 길찾기 ›</em></a>`:esc(areaHead(res,f.head))}<span class="ai-badge">AI 추천</span></h4>${f.notes.map(n=>`<p>${esc(n)}</p>`).join('')}`).join('')}`+
+  const m=crewSay('조율자',`<div class="crewfinal">${crewDone()}<b>🍽 반짝이의 최종 답</b>${fromArea(res)?`<p class="areanote">${areaNote} <button type="button" class="crewbtn" data-a="loc">📍 위치 켜기</button></p>`:''}${(res.final||[]).map(f=>`<h4>${routeLink(f)?`<a class="routelink" data-route="${+f.id}" data-ctx="reco" href="${routeLink(f)}" target="_blank" rel="noopener">${esc(areaHead(res,f.head))}${branch(f.id)}<em>🧭 길찾기 ›</em></a>`:esc(areaHead(res,f.head))}<span class="ai-badge">AI 추천</span></h4>${f.notes.map(n=>`<p>${esc(n)}</p>`).join('')}`).join('')}`+
     `<div class="crewnote">${(res.notes||[]).map(n=>'· '+esc(n)).join('<br>')}<br>· 가게는 <b>혼밥DB 동성로 최종본</b>의 실제 가게예요 (1인분 가능 · 혼밥 좋아요 5명 이상).</div>`+
     (last?`<p style="margin-top:8px;color:var(--text)"><b>${esc(last.text)}</b></p>`:'')+crewBox(res.crew)+verifyBox(res.verify)+resAd(res)+
     `<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="crewbtn" data-a="again">🔁 다시 상의하기</button><button class="crewbtn" data-a="loc">📍 위치 다시 가져오기</button></div></div>`);

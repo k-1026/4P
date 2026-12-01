@@ -3,6 +3,9 @@
 환경 변수
   GOOGLE_CLIENT_ID  구글 로그인 클라이언트 ID. 있으면 구글이 확인한 계정만 들어온다
   ADMIN_EMAILS      관리자 이메일 (쉼표로 여러 개). 화면 코드에는 넣지 않는다
+  AUTH_SUPABASE_URL 가입·로그인을 맡을 Supabase 주소 (팀 공용 honbap-dongseongro)
+  AUTH_SUPABASE_KEY 그 Supabase의 공개 키(publishable). 비밀 키(secret)는 넣지 않는다
+                    둘 다 있으면 가입·로그인은 Supabase 구글 로그인 계정으로만 한다. 웹 관리자 화면도 같은 계정을 쓴다
 클라이언트 ID가 없으면 '시험 모드': 이 PC(localhost)에서만 이메일을 적고 들어온다 (본인 확인 없음).
 사용자 수는 해시(data/users.json)로 센다. 관리자가 누구인지 볼 수 있게 이메일·구글 이름·마지막 로그인 시각도
 따로 남긴다 (data/members.json, 배포에서는 Supabase). 관리자에게만 보낸다.
@@ -10,6 +13,7 @@
 import base64
 import hashlib
 import hmac
+import http.client
 import json
 import os
 import re
@@ -155,11 +159,61 @@ def client_id():
     return os.environ.get("GOOGLE_CLIENT_ID", "").strip()
 
 
+POLICY_VERSION = "2026-12-01"   # 개인정보처리방침 판. 바꾸면 모두에게 가입 동의를 다시 받는다
+
+
+def supabase_auth():
+    """가입·로그인을 맡을 Supabase (주소, 공개 키). 설정이 없거나 비밀 키가 들어 있으면 None"""
+    url = os.environ.get("AUTH_SUPABASE_URL", "").strip().rstrip("/")
+    key = os.environ.get("AUTH_SUPABASE_KEY", "").strip()
+    if not url.startswith("https://") or not key or key.startswith("sb_secret_") or "service_role" in key:
+        return None
+    return url, key
+
+
+def _supabase_user(access_token):
+    """Supabase에게 이 로그인 표의 주인이 누구인지 묻는다 (표가 가짜거나 끝났으면 오류)"""
+    url, key = supabase_auth()
+    request = urllib.request.Request(url + "/auth/v1/user",
+                                     headers={"apikey": key, "Authorization": "Bearer " + access_token})
+    with urllib.request.urlopen(request, timeout=10) as response:
+        return json.loads(response.read().decode("utf-8"))
+
+
+def _supabase_consent(access_token):
+    """이 사람이 동의한 방침 판 (app.consents, 본인 것만 보임). 없으면 None"""
+    url, key = supabase_auth()
+    request = urllib.request.Request(url + "/rest/v1/consents?select=policy_version",
+                                     headers={"apikey": key, "Authorization": "Bearer " + access_token,
+                                              "Accept-Profile": "app"})
+    with urllib.request.urlopen(request, timeout=10) as response:
+        rows = json.loads(response.read().decode("utf-8"))
+    return rows[0].get("policy_version") if isinstance(rows, list) and rows and isinstance(rows[0], dict) else None
+
+
+def google_identity(user):
+    """Supabase 계정에서 '구글이 확인한' 정보. 구글로 처음 만든 계정이 아니면 None.
+    맨 위 email·user_metadata는 사용자가 바꿀 수 있어서 쓰지 않는다 (identities 안의 구글 값만 믿는다)"""
+    if not isinstance(user, dict):
+        return None
+    meta = user.get("app_metadata")
+    if not isinstance(meta, dict) or meta.get("provider") != "google":   # 비밀번호 등으로 먼저 만든 계정은 받지 않는다
+        return None
+    for identity in user.get("identities") or []:
+        data = identity.get("identity_data") if isinstance(identity, dict) and identity.get("provider") == "google" else None
+        if isinstance(data, dict) and data.get("email_verified") in (True, "true") and isinstance(data.get("email"), str):
+            return data
+    return None
+
+
 def config(local):
+    sb = supabase_auth()
     return {"ok": True, "password": password_on() and (bool(_secret()) or not store.cloud()),
             "reset": password_on() and reset_ready(),
             "google_client_id": client_id(), "test_mode": not client_id() and bool(local),
-            "guest": guest_allowed() and not local}
+            "guest": guest_allowed() and not local,
+            "supabase": {"url": sb[0], "key": sb[1]} if sb and client_id() else None,
+            "policy": POLICY_VERSION if sb and client_id() else None}
 
 
 def guest_allowed():
@@ -407,7 +461,7 @@ def confirm_reset(body, path=USERS):
     return {"ok": True, "token": _issue(who), "email": email, "admin": False}
 
 
-def login(body, local=False, fetch=_google, path=USERS):
+def login(body, local=False, fetch=_google, path=USERS, sb_fetch=_supabase_user, sb_consent=_supabase_consent):
     if "password" in body:
         if not password_on():
             return {"ok": False, "code": "password_off", "text": OFF_TEXT}
@@ -418,7 +472,27 @@ def login(body, local=False, fetch=_google, path=USERS):
         email = secrets.token_hex(6) + GUEST
         return {"ok": True, "token": _issue(email), "email": "손님", "admin": False}
     name = ""
-    if client_id():
+    if supabase_auth() and client_id():
+        # 화면이 구글 버튼으로 Supabase에 먼저 로그인하고, 받은 Supabase 표를 보낸다.
+        # 계정은 Supabase에 하나만 생긴다 (웹·모바일 같은 계정). 구글 값을 바로 보내는 옛 길은 받지 않는다
+        access = str(body.get("supabase_token") or "")
+        if not access:
+            return {"ok": False, "code": "supabase_only", "text": "앱을 새로 고친 뒤 구글로 다시 로그인해 주세요."}
+        try:
+            google = google_identity(sb_fetch(access))
+        except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException):
+            return {"ok": False, "text": "로그인을 확인하지 못했어요. 다시 시도해 주세요."}
+        if not google:
+            return {"ok": False, "text": "구글 계정으로 로그인해 주세요."}
+        try:
+            agreed = sb_consent(access)
+        except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException):
+            return {"ok": False, "text": "로그인을 확인하지 못했어요. 다시 시도해 주세요."}
+        if agreed != POLICY_VERSION:   # 가입 동의를 안 했거나 방침이 바뀐 뒤 아직 동의하지 않음
+            return {"ok": False, "code": "need_consent", "text": "가입 동의가 필요해요."}
+        email = google["email"].strip().lower()
+        name = str(google.get("full_name") or google.get("name") or "")
+    elif client_id():
         try:
             info = fetch(str(body.get("credential") or ""))
         except (urllib.error.URLError, OSError, ValueError):

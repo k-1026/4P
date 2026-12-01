@@ -46,6 +46,7 @@ import weather_agent
 PORT = 8770
 HERE = os.path.dirname(os.path.abspath(__file__))
 APP_HTML = os.path.join(os.path.dirname(HERE), "public", "index.html")
+PRIVACY_HTML = os.path.join(os.path.dirname(HERE), "public", "privacy.html")
 PWA_ICONS = {"icon-192.png", "icon-512.png", "icon-maskable-512.png"}
 MAX_BODY = 300000  # 혼밥일기(사진 없이) 포함
 # 내 PC(localhost)와 cloudflared 빠른 터널 주소만 받는다
@@ -230,6 +231,9 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?")[0]
         if path in ("/", "/index.html"):
             with open(APP_HTML, "rb") as file:
+                self.send(200, file.read(), "text/html; charset=utf-8")
+        elif path == "/privacy.html" and os.path.exists(PRIVACY_HTML):
+            with open(PRIVACY_HTML, "rb") as file:
                 self.send(200, file.read(), "text/html; charset=utf-8")
         elif path == "/manifest.json":   # 앱으로 설치할 때 쓰는 이름·아이콘·색 (PWA)
             with open(os.path.join(os.path.dirname(APP_HTML), "manifest.json"), "rb") as file:
