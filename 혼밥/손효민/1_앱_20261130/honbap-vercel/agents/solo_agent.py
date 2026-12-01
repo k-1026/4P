@@ -17,8 +17,11 @@ JOIN_RANKS = 10  # 함께 반론할 가게는 2~10순위에서 찾는다
 
 
 def prepare(ctx):
-    seen = {e.get("가게") for e in ctx.get("diary") or [] if "1인석 있음" in (e.get("혼밥포인트") or [])}
-    return {"counts": [], "diary_seat": seen, "shared_seat": set(ctx.get("shared_seats") or ()),
+    noted = [e for e in ctx.get("diary") or [] if "1인석 있음" in (e.get("혼밥포인트") or [])]
+    seen = {e.get("가게") for e in noted}   # 말할 때 쓰는 이름
+    return {"counts": [], "diary_seat": seen, "diary_ids": {e["번호"] for e in noted if e.get("번호") is not None},
+            "diary_names": {e.get("가게") for e in noted if e.get("번호") is None},   # 번호가 없는 옛 일기만 이름으로
+            "shared_seat": set(ctx.get("shared_seats") or ()),
             "data": ctx.get("solo_data") or {}}
 
 
@@ -41,7 +44,7 @@ def candidates(state, stores, ctx):
 def has_seat(state, store):
     extra = state["data"].get(store.get("id")) or {}
     return bool(store.get("solo_seat") == "있음" or store.get("seat") or extra.get("seat")
-                or store.get("name") in state["diary_seat"]
+                or store.get("id") in state.get("diary_ids", ()) or store.get("name") in state.get("diary_names", ())
                 or store.get("id") in state.get("shared_seat", ()))
 
 

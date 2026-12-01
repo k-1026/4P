@@ -11,11 +11,12 @@ import distance_rules
 JS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "distance_agent.js")
 SCRIPT = r"""
 const DA = require(process.argv[1]);
+process.stdin.setEncoding('utf8');   // 한글이 조각 경계에서 잘려 깨지지 않게
 let s = ''; process.stdin.on('data', c => s += c); process.stdin.on('end', () => {
   const out = JSON.parse(s).map(q => {
     const report = DA.buildReport(q.places, q.origin, q.options);
     return { report, objection: DA.objection(report, { first_ranking: q.ranking, weather: q.weather }),
-             rebut: DA.rebut(report, '가격', q.proposed, q.current, { weather: q.weather, urgent: q.urgent }) };
+             rebut: DA.rebut(report, '가격', q.proposed, q.current, { weather: q.weather }) };
   });
   process.stdout.write(JSON.stringify(out));
 });
@@ -29,13 +30,12 @@ def case(rng):
                "distance": rng.choice([None, rng.randint(0, 1200), rng.randint(0, 1200)]), "x": "128.5", "y": "35.8",
                "category_name": "음식점 > 한식"} for i in range(n)]
     ranking = [{"id": p["id"], "score": rng.choice([8, 7.5, 7, 6.2, 5])} for p in rng.sample(places, n)]
-    urgent = rng.random() < 0.3
     return {"places": places, "origin": {"lat": 35.8, "lng": 128.5, "accuracy_m": rng.choice([None, 10, 500]),
                                          "source": "gps"},
-            "options": {"radius_m": 1000, "truncated": False, "urgent": urgent},
+            "options": {"radius_m": 1000, "truncated": False},
             "ranking": sorted(ranking, key=lambda r: -r["score"]),
             "weather": rng.choice([None, {"temp_c": 4}, {"temp_c": 4.5}, {"temp_c": 13.6}, {"temp_c": 4.0}]),
-            "proposed": str(rng.randrange(n + 1)), "current": str(rng.randrange(n)), "urgent": urgent}
+            "proposed": str(rng.randrange(n + 1)), "current": str(rng.randrange(n))}
 
 
 @unittest.skipUnless(shutil.which("node") and os.path.exists(JS), "node 또는 distance_agent.js가 없어요")
@@ -55,8 +55,7 @@ class Parity(unittest.TestCase):
             self.assertEqual(ours and (ours["target"], ours["prefer"], ours["message"]),
                              js["objection"] and (js["objection"]["target"], js["objection"]["prefer"],
                                                   js["objection"]["message"]), q)
-            answer = distance_rules.rebut(report, "가격", q["proposed"], q["current"], weather=q["weather"],
-                                          urgent=q["urgent"])
+            answer = distance_rules.rebut(report, "가격", q["proposed"], q["current"], weather=q["weather"])
             self.assertEqual((answer["stance"], answer["message"]),
                              (js["rebut"]["stance"], js["rebut"]["message"]), q)
             seen["objection"] += bool(ours)

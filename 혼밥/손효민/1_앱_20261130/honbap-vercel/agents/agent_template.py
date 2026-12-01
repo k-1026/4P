@@ -8,7 +8,7 @@
 가게(store)는 앱 가게 목록에서 온 사전(dict)이다. 자주 쓰는 값:
     name 이름, kind 음식 종류(11가지), weather_type 날씨용 종류, dist_m 거리(m), walk_min 도보(분),
     price 가격(원), seat 1인석 여부, kiosk 키오스크, wait 대기(0~2), rate 평점, menu 대표 메뉴, tags 태그
-ctx(상황)는 조율자가 넘긴다: now 지금 시각, hurry 시간이 없는지, budget 예산(원, 없으면 None)
+ctx(상황)는 조율자가 넘긴다: now 지금 시각, budget 예산(원, 없으면 None)
 """
 
 NAME = "예시"  # 조율자에서 부르는 이름 (혼밥편의 / 거리 / 예산 중 하나)
@@ -20,7 +20,7 @@ def prepare(ctx):
 
 
 def opinion(state, ctx):
-    """처음 하는 말 한두 문장. 예: '시간이 없으시면 5분 이내 위주로 볼게요.'"""
+    """처음 하는 말 한두 문장. 예: '가까운 곳부터 볼게요.'"""
     return ""
 
 

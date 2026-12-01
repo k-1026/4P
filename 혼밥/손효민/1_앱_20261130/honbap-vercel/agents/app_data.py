@@ -11,7 +11,6 @@ import math
 import os
 from datetime import datetime
 
-import mbti
 import user_location
 
 FOLDER = os.path.dirname(os.path.abspath(__file__))
@@ -78,10 +77,8 @@ def validate(data):
                           "rate": p.get("rate"), "text": str(p.get("text") or "")[:500],
                           "points": [str(t) for t in p.get("points") or [] if isinstance(t, str)]})
     areas = [str(a) for a in data.get("areas") or [] if isinstance(a, str)]
-    code = str(data.get("mbti") or "").upper()
     return {"version": data.get("version", 1), "exported": data.get("exported"),
-            "nick": str(data.get("nick") or "")[:12], "mbti": code if mbti.parse(code) else None,
-            "mbti_pct": data.get("mbti_pct") if mbti.parse(code) and mbti.parse_pct(code, data.get("mbti_pct"))[0] else None,
+            "nick": str(data.get("nick") or "")[:12],
             "location": user_location.parse(data.get("location")),
             "posts": posts, "restaurants": stores, "areas": areas}
 
@@ -144,6 +141,6 @@ def diary(data):
         except (TypeError, ValueError, OverflowError, OSError):
             when = None
         points = [t.split(" ", 1)[1] if " " in t else t for t in p["points"]]  # '⚡ 빨리 나옴' -> '빨리 나옴'
-        result.append({"날짜": when, "가게": names.get(p["rid"], ""), "별점": p["rate"],
+        result.append({"날짜": when, "가게": names.get(p["rid"], ""), "번호": p["rid"], "별점": p["rate"],
                        "혼밥포인트": points, "후기": p["text"]})
     return result

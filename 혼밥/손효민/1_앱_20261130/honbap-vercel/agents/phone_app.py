@@ -1,7 +1,8 @@
 """핸드폰에서 여는 혼밥 앱 서버: 앱 화면(혼밥_홈화면_v2.html)과 AI 추천(조율자 + 에이전트)을 한 주소로 준다.
 
   GET  /                 앱 화면
-  POST /api/recommend    {"location": {"lat", "lng", "accuracy_m"}, "mbti", "mbti_pct", "hurry", "budget", "budget_any", "category", "mbti_order", "choice", "pref": {"likes", "dislikes"}}
+  POST /api/recommend    {"location": {"lat", "lng", "accuracy_m"}, "budget", "budget_any", "category", "order", "choice", "pref": {"likes", "dislikes"}}
+                         위치를 쓰지 않으면 "area_only": true (동성로 가운데 기준). 순위는 예전 이름 "mbti_order"도 받는다
                          -> 조율자가 이끈 상의 내용과 최종 답 (JSON)
 
 에이전트: 🌡️ 날씨(실제, 내 위치 격자) · 🚶 거리(실제, 내 위치에서 잰 거리) · 📒 취향(실제, 핸드폰 앱의 내 혼밥일기)
@@ -21,13 +22,16 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import coordinator
 import distance_agent
 import gemini_chat
+import ad_slot
 import ads
 import auth
 import banner_design
+import crew
 import quota
 import diaries
 import store
-import mbti
+import store_photos
+import rank
 import menu_agent
 import app_data
 import price_agent
@@ -72,14 +76,21 @@ def clean_categories(value):
     return [c for c in real_stores.CATEGORIES if c in names]
 
 
-def recommend(body, now=None):
+def ad_ids():
+    """광고 가게 번호. 저장소를 읽지 못하면 없는 것으로 본다 (추천은 계속)"""
+    try:
+        return ads.load()["ads"]
+    except Exception:
+        return []
+
+
+def recommend(body, now=None, keep=None):
     now = now or datetime.now()
-    place = user_location.parse(body.get("location"))
-    if place is None:
+    area_only = body.get("area_only") is True   # 위치를 쓰지 않음: 보낸 위치가 있어도 보지 않는다
+    place = None if area_only else user_location.parse(body.get("location"))
+    if place is None and not area_only:
         return {"ok": False, "need_location": True, "text": "위치 정보가 없어서 추천을 시작하지 않았어요."}
-    code = str(body.get("mbti") or "").upper() or None
-    code = code if mbti.parse(code) else None
-    stores = real_stores.agent_stores(place)
+    stores = real_stores.agent_stores(place) if place else []
     origin, moved = place, False
     if not any(s["dist_m"] <= coordinator.RADIUS_M for s in stores):  # 동성로에서 멀면 동성로 가운데 기준
         origin = {"lat": real_stores.AREA["lat"], "lng": real_stores.AREA["lng"], "accuracy_m": None,
@@ -87,8 +98,8 @@ def recommend(body, now=None):
         stores, moved = real_stores.agent_stores(origin), True
     diary = app_data.diary({"posts": clean_posts(body.get("posts")),
                             "restaurants": [{"id": s["id"], "name": s["name"]} for s in stores]})
-    kinds = {s["name"]: taste_agent.main_kind(s) or "기타" for s in stores}  # 취향 설문과 같은 15가지
-    profile = {**taste.build_profile(diary, kinds, now.date()), "설문분류": True}
+    kinds = {key: taste_agent.main_kind(s) or "기타" for s in stores for key in (s["name"], s["id"])}  # 취향 설문과 같은 15가지
+    profile = {**taste.build_profile(diary, kinds, now.date()), "설문분류": True, "번호로": True}
     picked = clean_categories(body.get("category"))
     wanted = "·".join(picked) or None   # 화면·에이전트 말에 쓰는 이름
     if wanted:  # 고른 음식 종류의 가게만 후보로 (일기를 읽은 뒤에 거른다)
@@ -102,27 +113,65 @@ def recommend(body, now=None):
         {"name": "날씨", "weight": 10, "module": rough_weather},
         {"name": "메뉴", "weight": 0, "module": menu_agent},
     ]
-    ctx = {"now": now, "hurry": bool(body.get("hurry")), "mbti": code, "mbti_pct": body.get("mbti_pct"),
-           "order": mbti.parse_order(body.get("mbti_order")),
+    ctx = {"now": now, "order": rank.parse_order(body.get("order", body.get("mbti_order"))),
            "choice": str(body.get("choice") or "")[:90] or None,   # pick:가게 / keep:가게
            "pref": taste_agent.clean_pref(body.get("pref")),
            "shared_seats": diaries.seat_stores(),
            "origin": origin, "diary": diary, "category": wanted, "budget": clean_budget(body.get("budget")), "budget_any": body.get("budget_any") is True,
            "menus": menus, "menus_updated": f"혼밥DB {menus_day}"}
-    result = coordinator.run(ctx, stores, agents, [], assumed=[])
+    result = coordinator.run(ctx, stores, agents, [], assumed=[])   # 광고는 여기에 넘기지 않는다
+    if keep is not None:
+        keep.update(result=result, ctx=ctx, category=wanted)
     names = ("혼밥", "거리", "가격", "취향", "날씨")
-    return {
+    answer = {
         "ok": result["ok"], "text": result["text"], "log": result["log"], "final": result.get("final", []),
         "notes": result.get("notes", []), "table": result.get("table", []), "lacking": result.get("lacking", []),
         "weights": result.get("weights", {}), "failed": result.get("failed", []),
-        "ranking": [{"name": r["store"]["name"], "total": r["total"],
+        "ranking": [{"id": r["store"].get("id"), "name": r["store"]["name"], "total": r["total"],
                      "scores": {n: r["scores"][n]["score"] for n in names if n in r["scores"]}}
                     for r in result.get("ranking", [])],
-        "choice": result.get("choice"), "chosen": result.get("chosen"),
+        "choice": result.get("choice"), "chosen": result.get("chosen"), "verify": result.get("verify"),
         "location": {"lat": place["lat"], "lng": place["lng"], "accuracy_m": place["accuracy_m"],
-                     "label": user_location.label(place)},
+                     "label": user_location.label(place)} if place else
+                    {"lat": None, "lng": None, "accuracy_m": None, "label": "동성로 중심에서 잰 거리예요"},
+        "location_denied": area_only,
         "sample_stores": False, "moved_to_area": moved, "area": real_stores.AREA["name"], "diary_count": len(diary),
     }
+    return ad_slot.attach(answer, stores, {**ctx, "picked": picked}, ad_ids(), now)
+
+
+def recommend_signed(body):
+    """추천은 로그인한 사람만"""
+    if not auth.email_of(body):
+        return {"ok": False, "login": True, "text": "로그인한 뒤에 추천을 받을 수 있어요."}
+    keep = {}
+    answer = recommend(body, keep=keep)
+    try:
+        said = explain(auth.email_of(body), answer, keep)
+    except Exception as error:      # 설명이 실패해도 추천은 그대로
+        print("crew failed:", type(error).__name__)
+        said = None
+    return {**answer, "crew": said} if said else answer
+
+
+def explain(email, answer, keep):
+    """확정된 추천에 밥톨이 서브에이전트(LLM)의 의견을 붙인다. 사용자가 고르는 중이면 아직 부르지 않는다.
+    보내는 것: 가게 정보·점수 이유·이번에 고른 조건. 위치 좌표, 일기 글, 이름·이메일은 보내지 않는다"""
+    if not answer.get("ok") or not keep or (answer.get("choice") and not answer.get("chosen")):
+        return None
+    if not crew.enabled() or not quota.take_agents(email):
+        return None
+    result, ctx = keep["result"], keep["ctx"]
+    pref = ctx.get("pref") or {}
+    condition = (f"이번 조건 — 업종: {keep.get('category') or '상관없음'}, "
+                 f"예산: {str(ctx['budget']) + '원 이하' if ctx.get('budget') else '상관없음'}, "
+                 f"좋아하는 음식: {', '.join(pref.get('likes') or []) or '없음'}, "
+                 f"별로인 음식: {', '.join(pref.get('dislikes') or []) or '없음'}")
+    return crew.run(result["ranking"], result["final"], result.get("failed", []), condition)
+
+
+def features():
+    return {"ok": True, "pref": [kind for kind, _ in taste_agent.PREF_WORDS], "pref_likes": 3, "categories": list(real_stores.CATEGORIES)}
 
 
 def config_js():
@@ -180,8 +229,12 @@ class Handler(BaseHTTPRequestHandler):
         if path in ("/", "/index.html"):
             with open(APP_HTML, "rb") as file:
                 self.send(200, file.read(), "text/html; charset=utf-8")
+        elif path.startswith("/api/pphoto/") and diaries.private_photo(path):
+            self.send(200, *diaries.private_photo(path))
         elif path.startswith("/photos/") and diaries.photo(path):
             self.send(200, *diaries.photo(path))
+        elif path == "/api/features":   # 화면이 이 서버가 무엇을 받는지 확인한다 (취향: 음식 종류 이름, 업종: 여러 개를 "한식·일식"처럼 보낼 수 있음)
+            self.send(200, features())
         elif path == "/api/ads":
             self.send(200, ads.read())
         elif path == "/api/auth-config":
@@ -205,7 +258,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         origin = self.headers.get("Origin")
         same = origin in (None, f"http://{self.headers.get('Host')}", f"https://{self.headers.get('Host')}")
-        routes = {"/api/recommend": recommend, "/api/chat": quota.chat, "/api/quota": quota.status, "/api/ads": ads.handle,
+        routes = {"/api/recommend": recommend_signed, "/api/withdraw": diaries.withdraw, "/api/store-photos": store_photos.handle, "/api/chat": quota.chat, "/api/quota": quota.status, "/api/ads": ads.handle,
                   "/api/diary/load": diaries.load, "/api/diary/save": diaries.save,
                   "/api/diary/private": diaries.save_private, "/api/diary/photo": diaries.upload,
                   "/api/diary/remove": diaries.remove,

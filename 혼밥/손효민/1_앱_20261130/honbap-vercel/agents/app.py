@@ -11,7 +11,6 @@ from urllib.parse import parse_qs
 
 import app_data
 import coordinator
-import mbti
 import taste
 import taste_agent
 import total
@@ -46,7 +45,6 @@ PAGE = """<!doctype html>
 <p><small>{app_status}</small></p>
 <h2>조율자: 오늘 점심 추천</h2>
 <form method="post" action="/coordinate">
-  <label><input type="checkbox" name="hurry" value="1" style="width:auto"> 시간이 없어요</label>
   <label><input type="checkbox" name="assume" value="1" style="width:auto"> 아직 없는 에이전트는 있다고 가정하기</label>
   <button>에이전트끼리 상의해서 추천받기</button>
 </form>
@@ -72,7 +70,6 @@ PAGE = """<!doctype html>
     <select name="current_type"><option>따뜻한 국물</option><option>따뜻한 요리</option><option>차가운 요리</option><option>모름</option></select>
   </label>
   <label>지금 1순위 음식 종류 (취향용) <select name="current_kind">{kinds}</select></label>
-  <label><input type="checkbox" name="hurry" value="1" style="width:auto"> 사용자가 "시간이 없어요"라고 함</label>
   <button>날씨·취향기록 에이전트 답 듣기</button>
 </form>
 {answer}
@@ -125,24 +122,12 @@ def kind_of(stores, name, chosen):
     return chosen if chosen in taste.CATEGORIES else stores.get(name.strip(), "기타")
 
 
-def mbti_text(code):
-    return mbti.label(code) if mbti.parse(code) else "없음 (앱에서 혼밥 MBTI 테스트를 하면 반영돼요)"
-
-
-def user_mbti():
-    """앱이 보낸 혼밥 MBTI (앱에서 테스트를 안 했거나 앱 데이터가 없으면 None)"""
-    data = app_data.load()
-    return data.get("mbti") if data else None
-
-
 def run_taste():
     profile, _, notice = taste_data()
     if profile is None:
         return notice
-    code = user_mbti()  # 탐험파/단골파는 taste_agent.opinion이 덧붙인다
-    return (f"📒 {taste_agent.opinion(profile, {'mbti': code})}\n"
-            f"(취향 요약표: {profile['만든날']} 기준, {profile.get('출처', '일기')} {profile['기록수']}개"
-            f" · 혼밥 MBTI {mbti_text(code)})")
+    return (f"📒 {taste_agent.opinion(profile, {})}\n"
+            f"(취향 요약표: {profile['만든날']} 기준, {profile.get('출처', '일기')} {profile['기록수']}개)")
 
 
 def app_origin_ok(origin):
@@ -158,14 +143,13 @@ def app_status():
         return "앱 데이터 없음: 혼밥 앱 '마이' 탭에서 '지금 보내기'를 눌러 주세요. (그 전에는 샘플 일기를 써요)"
     when = datetime.fromtimestamp(os.path.getmtime(data["path"])).strftime("%m월 %d일 %H:%M")
     return (f"앱 데이터 연결됨: 내 일기 {len(data['posts'])}개, 가게 {len(data['restaurants'])}곳, "
-            f"혼밥 MBTI {mbti_text(data.get('mbti'))} ({when} 받음)")
+            f"({when} 받음)")
 
 
 def run_coordinator(form):
-    hurry = form.get("hurry", [""])[0] == "1"
     try:
         assume = form.get("assume", [""])[0] == "1"
-        return coordinator.run({"hurry": hurry}, assume_missing=assume)["text"]
+        return coordinator.run(assume_missing=assume)["text"]
     except Exception as error:
         return f"조율자 실행 중 오류가 났어요: {type(error).__name__} {error}"
 
@@ -205,7 +189,6 @@ def run_rank(form):
     profile, shop_kinds, notice = taste_data()
     if profile is None:
         return notice
-    code = user_mbti()
 
     def value(name):
         return form.get(name, [""])[0].strip()
@@ -219,8 +202,8 @@ def run_rank(form):
                 continue
             points = weather.score(report, value(f"food{row}"))
             kind = kind_of(shop_kinds, name, value(f"kind{row}"))
-            liking = taste.score(profile, name, kind, code)
-            why = taste.reason(profile, name, kind) + (f" ({liking['mbti']})" if liking.get("mbti") else "")
+            liking = taste.score(profile, name, kind)
+            why = taste.reason(profile, name, kind)
             stores.append({"name": name, "confirmed": points["confirmed"],
                            "taste_sure": liking["확실도"],
                            "taste_why": why, "scores": {
@@ -259,8 +242,7 @@ def run_reply(form):
     if sender != "날씨":
         parts.append(weather_reply(sender, store, value("food_type"), current, value("current_type")))
     if sender != "취향기록":
-        parts.append(taste_reply(sender, store, value("kind"), current, value("current_kind"),
-                                 value("hurry") == "1"))
+        parts.append(taste_reply(sender, store, value("kind"), current, value("current_kind")))
     return "\n\n".join(parts)
 
 
@@ -279,21 +261,20 @@ def weather_reply(sender, store, food_type, current, current_type):
             f"날씨 확인 시각: {report['time']}")
 
 
-def taste_reply(sender, store, kind, current, current_kind, hurry):
+def taste_reply(sender, store, kind, current, current_kind):
     """혼밥일기 기록으로 답한다."""
     profile, shop_kinds, notice = taste_data()
     if profile is None:
         return "📒 " + notice
     kind = kind_of(shop_kinds, store, kind)
-    code = user_mbti()
     if current:
         answer = taste.rebut(profile, sender, store, kind, current,
-                             kind_of(shop_kinds, current, current_kind), hurry, code)
+                             kind_of(shop_kinds, current, current_kind))
     else:
-        answer = taste.reply(profile, sender, store, kind, code)
-    points = taste.score(profile, store, kind, code)
+        answer = taste.reply(profile, sender, store, kind)
+    points = taste.score(profile, store, kind)
     return (f"📒 {answer['message']}\n{store}({kind}) 취향 점수: {points['score']:g}점\n"
-            f"취향 요약표: {profile['만든날']} 기준 · 혼밥 MBTI {mbti_text(code)}")
+            f"취향 요약표: {profile['만든날']} 기준")
 
 
 class Handler(BaseHTTPRequestHandler):

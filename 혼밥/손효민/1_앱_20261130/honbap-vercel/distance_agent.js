@@ -40,16 +40,14 @@
   // 거리 점수 (고정: 1분 = 1점): 후보들 중 가장 가까운 곳이 10점, 그보다 1분 더 걸릴 때마다 1점씩 깎는다.
   // 가장 가까운 곳보다 10분 이상 더 걸리면 0점. 범위를 나누지 않으므로 멀리 떨어진 가게 하나가
   // 다른 가게들의 점수를 바꾸지 않는다. 같은 도보 시간이면 같은 점수.
-  // "시간이 없어요"(criteria.urgent)일 때는 1분마다 2점 (5분 이상 차이면 0점).
   // 점수는 가장 가까운 곳을 기준으로 하므로, 도보 시간이 바뀌면 다시 계산한다.
-  const POINTS_PER_MIN = { normal: 1, urgent: 2 };
+  const POINTS_PER_MIN = 1;
 
   function applyRelativeScores(report) {
     const timed = report.candidates.filter(c => c.walk_min != null);
     const minMin = timed.length ? Math.min(...timed.map(c => c.walk_min)) : null;
     const maxMin = timed.length ? Math.max(...timed.map(c => c.walk_min)) : null;
-    const mode = report.criteria && report.criteria.urgent ? 'urgent' : 'normal';
-    const ppm = POINTS_PER_MIN[mode];
+    const ppm = POINTS_PER_MIN;
     const step = timed.length ? 1 / ppm : null;
     const stepText = `1분마다 ${ppm}점`;
 
@@ -68,7 +66,7 @@
         : `가장 가까운 곳보다 ${extra}분 더 걸려서 ${c.distance_score}점 (${stepText})`;
       c.score_note = c.source === 'straight_line_estimate' ? '추정값 기준' : null;
     }
-    report.scoring = { method: 'fixed_per_minute', mode, points_per_min: ppm, nearest_min: minMin, farthest_min: maxMin };
+    report.scoring = { method: 'fixed_per_minute', points_per_min: ppm, nearest_min: minMin, farthest_min: maxMin };
     return report;
   }
 
@@ -138,8 +136,7 @@
         radius_m: opts.radius_m,
         max_walk_min: opts.max_walk_min,
         walk_speed_m_per_min: opts.walk_speed_m_per_min,
-        detour_factor: opts.detour_factor,
-        urgent: !!opts.urgent          // "시간이 없어요" → 거리 점수 1분마다 2점
+        detour_factor: opts.detour_factor
       },
       summary: { found: candidates.length, kept, excluded: candidates.length - kept, truncated },
       warnings,
@@ -303,13 +300,13 @@
 
   // 다른 담당이 미는 가게(proposed)와 지금 1순위 가게(current)를 도보 시간으로 비교해 답한다.
   // 날씨 담당의 weather.rebut(report, 말한_에이전트, 상대가_미는_가게, ..., 지금_1순위_가게, ...)와 같은 모양.
-  //   - 차이가 2분 미만(급할 때 1분 미만): 판단 안 함 ("거리 차이가 작아요")
+  //   - 차이가 2분 미만: 판단 안 함 ("거리 차이가 작아요")
   //   - 상대 가게가 더 멀면: 반대 / 더 가까우면: 동의
   //   - 두 가게 중 하나라도 거리 담당 후보에 없거나 도보 시간을 모르면: 판단 안 함
   // 가게는 id 또는 이름으로 찾는다. 점수는 바꾸지 않는다.
-  const REBUT_RULES = { small_gap_min: 2, small_gap_min_urgent: 1, cold_c: 5 };
+  const REBUT_RULES = { small_gap_min: 2, cold_c: 5 };
 
-  function rebut(report, sender, proposed, current, { weather, urgent } = {}, rules = REBUT_RULES) {
+  function rebut(report, sender, proposed, current, { weather } = {}, rules = REBUT_RULES) {
     const find = key => report && report.ok
       ? report.candidates.find(c => c.id === String(key) || c.name === key) : null;
     const p = find(proposed), c = find(current);
@@ -322,14 +319,13 @@
         message: `${sender} 의견에 대해: ${missing.join(', ')}의 도보 시간을 몰라서 거리로는 비교할 수 없어요.` };
     }
 
-    const isUrgent = urgent != null ? !!urgent : !!(report.criteria && report.criteria.urgent);
-    const small = isUrgent ? rules.small_gap_min_urgent : rules.small_gap_min;
+    const small = rules.small_gap_min;
     const diff = p.walk_min - c.walk_min;                       // +면 상대 가게가 더 멂
     const cold = weather && typeof weather.temp_c === 'number' && weather.temp_c <= rules.cold_c;
     const estimated = [p, c].some(x => x.source === 'straight_line_estimate');
     const facts = { proposed_walk: p.walk_label, current_walk: c.walk_label, diff_min: diff,
       temp_c: weather && typeof weather.temp_c === 'number' ? weather.temp_c : null,
-      confidence: [p.confidence, c.confidence], urgent: isUrgent };
+      confidence: [p.confidence, c.confidence] };
 
     let stance, text;
     if (Math.abs(diff) < small) {
@@ -338,8 +334,7 @@
     } else if (diff > 0) {
       stance = '반대';
       text = `${josa(p.name, '은', '는')} ${p.walk_label}이라 ${c.name}보다 ${diff}분 더 걸려요.`
-        + (cold ? ` ${weather.temp_c}도라 오래 걷기엔 추워요.` : '')
-        + (isUrgent ? ' 시간이 없으시니 가까운 쪽이 나아요.' : '');
+        + (cold ? ` ${weather.temp_c}도라 오래 걷기엔 추워요.` : '');
     } else {
       stance = '동의';
       text = `${josa(p.name, '이', '가')} ${c.name}보다 ${-diff}분 더 가까워요 (${p.walk_label}).`;

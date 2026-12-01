@@ -85,6 +85,18 @@ def items(prefix, send=None):
         start += 1000
 
 
+def delete(key, send=None):
+    _call("DELETE", f"/rest/v1/kv?{_filter(key)}", headers={"Prefer": "return=minimal"}, send=send)
+
+
+def delete_photo(name, send=None):
+    _call("DELETE", f"/storage/v1/object/{BUCKET}/{name}", send=send)
+
+
+def read_photo(name, send=None):
+    return _call("GET", f"/storage/v1/object/{BUCKET}/{name}", send=send)
+
+
 def photo_base():
     return f"{_url()}/storage/v1/object/public/{BUCKET}/"
 

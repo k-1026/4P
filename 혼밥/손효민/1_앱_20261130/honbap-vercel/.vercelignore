@@ -15,3 +15,7 @@ agents/weather_result.json
 *.bak
 agents/test_*.py
 data/members.json
+
+data/private_photos/
+data/revoked.json
+data/storephotos.json

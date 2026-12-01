@@ -6,9 +6,8 @@
   🧭 조율자: 실제 코드(coordinator.py)
   🪑 혼밥, 📋 메뉴, 💰 가격: 아직 없어서 가정 에이전트(mock_agents.py)
 
-실행: python scenario_demo.py            상황 1·2 (같은 가게, MBTI가 다른 두 사람)
+실행: python scenario_demo.py            상황 1·2 (같은 가게, 중요 순위가 다른 두 사람)
       python scenario_demo.py 예시       처음에 보내 주신 A~E 예시
-      python scenario_demo.py 예시 급함  예시 + "시간이 없어요"
 """
 import sys
 from datetime import datetime
@@ -51,7 +50,7 @@ def agents_for(weather_report):
         {"name": "메뉴", "weight": 0, "module": mock_agents.menu}]
 
 
-# ─────────── 상황 1·2: 같은 날, 같은 가게, MBTI가 다른 두 사람 ───────────
+# ─────────── 상황 1·2: 같은 날, 같은 가게, 중요 순위가 다른 두 사람 ───────────
 COLD = {"time": "2026-11-26 12:00", "feels_like": 2.5, "yesterday": 6.5, "yesterday_source": "ASOS",
         "comparison": "어제 같은 시각보다 4.0도 낮아요.", "direction": "따뜻한 국물",
         "message": "따뜻한 국물요리 추천해요!"}
@@ -79,13 +78,14 @@ SOLO = {  # 🪑 혼밥 에이전트가 갱신한 1인분·좌석 데이터 (가
     "S": {"single_ok": True},
     "H": {"single_ok": True, "seat": True, "seat_text": "창가 1인석"},
 }
-PEOPLE = {"WBNV": "구석자리파 · 탐험파 · 알뜰파", "AORP": "아무자리파 · 단골파 · 맛우선파"}
+# 중요 순위 (1위부터). W 날씨 · B 자리 · N 취향 · V 가격 · D 거리
+PEOPLE = {"자리 먼저": ["B", "N", "W", "D", "V"], "가격 먼저": ["V", "D", "W", "N", "B"]}
 
 
-def run_person(code, hurry=False, pct=None):
-    """pct: 사용자가 정한 혼밥 MBTI 퍼센트 [날씨파, 구석자리파, 탐험파, 알뜰파 쪽 %] (없으면 기본 비율)"""
+def run_person(order):
+    """order: 사용자가 정한 중요 순위 (없으면 거리 2점, 나머지 똑같이)"""
     diary, agents = agents_for(COLD)
-    ctx = {"now": TODAY, "hurry": hurry, "mbti": code, "mbti_pct": pct, "diary": diary, "menus": MENUS,
+    ctx = {"now": TODAY, "order": order, "diary": diary, "menus": MENUS,
            "menus_updated": "11/26 09:00", "solo_data": SOLO, "solo_updated": "11/26 09:00"}
     return coordinator.run(ctx, [dict(s) for s in STORES], agents, [], assumed=ASSUMED)
 
@@ -107,23 +107,23 @@ EXAMPLE_SOLO = {"A": {"single_ok": True, "seat": True, "seat_text": "바 자리"
                 "E": {"seat": True, "seat_text": "1인석"}}
 
 
-def run_example(hurry=False):
+def run_example():
     _, agents = agents_for(EXAMPLE_WEATHER)
-    ctx = {"now": TODAY, "hurry": hurry, "budget": 10000, "diary": [], "solo_data": EXAMPLE_SOLO}
+    ctx = {"now": TODAY, "budget": 10000, "diary": [], "solo_data": EXAMPLE_SOLO}
     return coordinator.run(ctx, [dict(s) for s in EXAMPLE], agents, [], assumed=ASSUMED)
 
 
 def main(args):
     if "예시" in args:
-        result = run_example("급함" in args)
-        print("예시 A~E · 체감 4도 · 예산 1만 원" + (' · "시간이 없어요"' if "급함" in args else "") + "\n")
+        result = run_example()
+        print("예시 A~E · 체감 4도 · 예산 1만 원" + "\n")
         print(result["text"])
         return result
     results = {}
-    for code, words in PEOPLE.items():
-        results[code] = run_person(code, "급함" in args)
-        print(f"\n████ 혼밥 MBTI {code} ({words}) ████\n")
-        print(results[code]["text"])
+    for name, order in PEOPLE.items():
+        results[name] = run_person(order)
+        print(f"\n████ {name} ({' > '.join(order)}) ████\n")
+        print(results[name]["text"])
     return results
 
 

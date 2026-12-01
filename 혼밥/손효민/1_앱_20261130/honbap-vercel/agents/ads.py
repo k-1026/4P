@@ -14,6 +14,10 @@ PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
 MAX_BANNERS, MAX_TEXT, MAX_LINK = 5, 40, 300
 HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 IMG = re.compile(r"^data:image/jpeg;base64,[A-Za-z0-9+/=]+$")
+# 웹 화면에서 배너를 둘 수 있는 곳 (화면 /discover/의 data-slot 이름과 같다. list는 가게 webAfter곳 다음)
+WEB_PLACES = ("home_top", "home_search", "home_filter", "list", "home_map", "home_hall", "home_how", "home_bottom",
+              "diary_top", "diary_list", "diary_bottom", "my_top", "my_bottom", "foot")
+WEB_SIZES = ("wide", "half", "small")
 MAX_IMG = 40_000   # 화면이 152px로 줄여 보낸 배너 이미지
 
 
@@ -30,10 +34,14 @@ def _banners(value):
             continue
         text, link = str(b.get("text") or "").strip()[:MAX_TEXT], str(b.get("link") or "").strip()[:MAX_LINK]
         if text:
+            after = b.get("webAfter")
+            after = after if isinstance(after, int) and not isinstance(after, bool) and 1 <= after <= 100 else 4
             color = lambda key: str(b.get(key) or "") if HEX.match(str(b.get(key) or "")) else ""
             out.append({"text": text, "link": link if link.startswith("https://") else "",
                         "sub": str(b.get("sub") or "").strip()[:30], "emoji": str(b.get("emoji") or "").strip()[:4],
-                        "bg": color("bg"), "fg": color("fg"), "img": _img(b.get("img"))})
+                        "bg": color("bg"), "fg": color("fg"), "img": _img(b.get("img")),
+                        "app": b.get("app") is not False, "web": b.get("web") if b.get("web") in WEB_PLACES else "",
+                        "webAfter": after, "webSize": b.get("webSize") if b.get("webSize") in WEB_SIZES else "wide"})
     return out[:MAX_BANNERS]
 
 

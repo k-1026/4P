@@ -40,9 +40,6 @@ class ScreenTest(unittest.TestCase):
         patcher = mock.patch.object(taste, "load_profile", return_value=test_taste.sample_profile())
         patcher.start()
         self.addCleanup(patcher.stop)
-        no_mbti = mock.patch.object(app, "user_mbti", return_value=None)  # 진짜 앱데이터.json의 MBTI에 영향받지 않게
-        no_mbti.start()
-        self.addCleanup(no_mbti.stop)
 
     def test_taste_score_is_automatic(self):
         now = {"time": "2026-11-26 12:00", "direction": "따뜻한 국물", "feels_like": 4.0}
@@ -65,20 +62,9 @@ class ScreenTest(unittest.TestCase):
             text = app.run_reply(form)
             self.assertIn("🌡️", text)
             self.assertIn("A 국밥집을 지지합니다", text)
-            self.assertIn("급하시면", app.run_reply({**form, "hurry": ["1"]}))
+            self.assertEqual(app.run_reply({**form, "hurry": ["1"]}), text)   # 뺀 기능: 보내도 같다
             self.assertNotIn("📒", app.run_reply({**form, "sender": ["취향기록"]}))
             self.assertNotIn("🌡️", app.run_reply({**form, "sender": ["날씨"]}))
-
-    def test_taste_screen_uses_app_mbti(self):
-        """앱이 보낸 혼밥 MBTI의 탐험파/단골파가 취향 화면에도 들어가는지"""
-        for code, word in (("AORP", "단골파"), ("WBNV", "탐험파")):
-            with mock.patch.object(app, "user_mbti", return_value=code):
-                self.assertIn(f"{word}시니", app.run_taste())
-                answer = app.taste_reply("거리", "A 국밥집", "", "", "", False)
-                self.assertIn(word, answer)
-        with mock.patch.object(app, "user_mbti", return_value="AORP"):
-            regular = app.taste_reply("거리", "A 국밥집", "", "", "", False)
-        self.assertIn("가봤던 곳(별점 5점)은 +3점", regular)  # 단골파: 혼밥일기에 있는 가게 기록을 씀
 
     def test_fetches_weather_every_time(self):
         report = {"time": "2026-11-25 12:00", "direction": "없음", "feels_like": 15.0}

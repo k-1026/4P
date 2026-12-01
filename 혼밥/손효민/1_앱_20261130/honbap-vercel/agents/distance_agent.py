@@ -24,8 +24,7 @@ def call(cmd, **payload):
 
 def _extra(ctx):
     temp = ctx.get("temp_c")
-    return {"weather": {"temp_c": temp} if isinstance(temp, (int, float)) else None,
-            "urgent": bool(ctx.get("hurry"))}
+    return {"weather": {"temp_c": temp} if isinstance(temp, (int, float)) else None}
 
 
 def prepare(ctx):
@@ -44,7 +43,7 @@ def candidates(state, stores, ctx):
                "x": str(s.get("lng") or origin["lng"]), "y": str(s.get("lat") or origin["lat"]),
                "category_name": f"음식점 > {s.get('cat') or ''}"} for s in stores]
     report = call("report", places=places, origin=origin,
-                  options={"radius_m": ctx.get("radius_m", 1000), "truncated": False, "urgent": bool(ctx.get("hurry"))})
+                  options={"radius_m": ctx.get("radius_m", 1000), "truncated": False})
     listed = [c for c in report["candidates"] if c["walk_min"] is not None]
     said = ""
     if listed:

@@ -83,11 +83,6 @@ check("거리", "1순위가 가까우면 반론하지 않음", "F 6분이 1순�
 check("거리", "다른 에이전트 제안에 동의·반대", "A(8분)를 F(6분) 대신 제안",
       lambda: (lambda r: (r["stance"] == "반대", r["message"]))(
           distance_agent.rebut(state, "취향", STORES[0], STORES[2], {"temp_c": 4.0})))
-urgent, _ = distance_agent.candidates({}, STORES, {"hurry": True})
-ub = {c["name"]: c for c in urgent["report"]["candidates"]}
-check("거리", "'시간이 없어요'면 1분 차이를 더 크게", "보통 vs 급함 (A 8분)",
-      lambda: (ub["A 국밥집"]["distance_score"] < by["A 국밥집"]["distance_score"],
-               f"보통 {by['A 국밥집']['distance_score']}점 → 급함 {ub['A 국밥집']['distance_score']}점"))
 
 
 def js_tests():
@@ -125,16 +120,6 @@ def service_split():
 
 
 check("취향", "맛과 서비스 불만을 나눠서 봄", "별점 2 + '맛은 좋았지만 직원이 불친절'", service_split)
-check("취향", "탐험파면 안 가본 가게 위주", "WBNV: 안 가본 F 샤브집 vs 가본 A 국밥집",
-      lambda: (taste.score(profile, "F 샤브집", "찌개", "WBNV")["score"] > taste.score(profile, "F 샤브집", "찌개")["score"]
-               and taste.score(profile, "A 국밥집", "국밥·탕", "WBNV")["score"] < taste.score(profile, "A 국밥집", "국밥·탕")["score"],
-               f"F {taste.score(profile, 'F 샤브집', '찌개')['score']:g}→{taste.score(profile, 'F 샤브집', '찌개', 'WBNV')['score']:g}점, "
-               f"A {taste.score(profile, 'A 국밥집', '국밥·탕')['score']:g}→{taste.score(profile, 'A 국밥집', '국밥·탕', 'WBNV')['score']:g}점"))
-check("취향", "단골파면 가봤던 곳의 기록을 씀", "AORP: 가본 삼덕 백반 vs 안 가본 F 샤브집",
-      lambda: (taste.score(profile, "삼덕 백반", "밥·덮밥", "AORP")["score"] > taste.score(profile, "삼덕 백반", "밥·덮밥")["score"]
-               and taste.score(profile, "F 샤브집", "찌개", "AORP")["score"] < taste.score(profile, "F 샤브집", "찌개")["score"],
-               f"삼덕 {taste.score(profile, '삼덕 백반', '밥·덮밥')['score']:g}→{taste.score(profile, '삼덕 백반', '밥·덮밥', 'AORP')['score']:g}점, "
-               f"F {taste.score(profile, 'F 샤브집', '찌개')['score']:g}→{taste.score(profile, 'F 샤브집', '찌개', 'AORP')['score']:g}점"))
 check("취향", "반박할 때 기록(날짜·별점·후기)을 근거로", "B 라멘집 제안 vs A 국밥집",
       lambda: (lambda r: (r["stance"] == "반대" and "10월 2일" in r["message"] and "별점 5점" in r["message"],
                           r["message"].split(": ", 1)[-1]))(

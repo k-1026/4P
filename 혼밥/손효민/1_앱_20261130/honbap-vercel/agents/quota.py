@@ -65,6 +65,26 @@ def _info(email, data):
     return {"limit": limit, "left": max(0, limit - data["used"].get(_key(email), 0)), "reset_in": reset_in()}
 
 
+def take_agents(email, path=PATH):
+    """추천 이유를 쓰는 서브에이전트를 이번에 돌려도 되는지. 되면 한 번 센다 (AGENT_USER_LIMIT, 기본 10 · 관리자는 제한 없음)"""
+    if email in auth.admins():
+        return True
+    value = os.environ.get("AGENT_USER_LIMIT", "").strip()
+    limit = int(value) if value.isdigit() else 10
+    data = _load(path)
+    key = "agents-" + _key(email)
+    used = data["used"].get(key, 0)
+    if used >= limit:
+        return False
+    data["used"][key] = used + 1
+    if store.cloud() and path == PATH:
+        store.put(f"usage:{data['day']}:{key}", used + 1)
+    else:
+        with open(path, "w", encoding="utf-8") as file:
+            json.dump(data, file)
+    return True
+
+
 def status(body, path=PATH):
     email = auth.email_of(body)
     if not email:
@@ -78,7 +98,7 @@ def chat(body, path=PATH, ask=gemini_chat.ask):
         return {"ok": False, "text": "다시 로그인해 주세요."}
     info = _info(email, _load(path))
     if info["left"] == 0:
-        return {"ok": False, "text": "오늘 쓸 수 있는 제미나이 횟수를 다 썼어요.", "mine": info}
+        return {"ok": False, "text": "오늘 쓸 수 있는 AI 횟수를 다 썼어요.", "mine": info}
     before = gemini_chat.usage()["used"]
     result = ask(body)
     if gemini_chat.usage()["used"] > before:  # 구글에 실제로 보낸 때만 센다

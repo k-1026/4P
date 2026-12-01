@@ -1,4 +1,4 @@
-"""AI 추천 채팅의 질문을 제미나이에게 묻고, 가게 추천에 참고할 말이 있으면 함께 뽑는다 (표준 라이브러리만 사용).
+"""AI 추천 채팅의 질문을 LLM(llm.py에서 고른 회사)에게 묻고, 가게 추천에 참고할 말이 있으면 함께 뽑는다 (표준 라이브러리만 사용).
 
 환경 변수
   GEMINI_API_KEY       필수. 화면(HTML)에는 절대 넣지 않는다
@@ -13,11 +13,10 @@ import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
+import llm
 import real_stores
 import taste_agent
 
-DEFAULT_MODEL = "gemini-3.5-flash-lite"
-URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 MAX_QUESTION = 300
 KINDS = [kind for kind, _ in taste_agent.PREF_WORDS]
 CATEGORIES = list(real_stores.CATEGORIES)
@@ -43,18 +42,16 @@ def quota_day(now=None):
 def usage():
     if _used["day"] != quota_day():
         _used.update(day=quota_day(), count=0)
-    limit = os.environ.get("GEMINI_DAILY_LIMIT", "").strip()
+    limit = (os.environ.get("LLM_DAILY_LIMIT") or os.environ.get("GEMINI_DAILY_LIMIT", "")).strip()
     return {"used": _used["count"], "limit": int(limit) if limit.isdigit() else None,
-            "model": os.environ.get("GEMINI_MODEL", "").strip() or DEFAULT_MODEL}
+            "model": llm.model(), "provider": llm.name()}
 
 
 def _fail(text):
     return {"ok": False, "text": text, **usage()}
 
 
-def _send(request):
-    with urllib.request.urlopen(request, timeout=20) as response:
-        return json.loads(response.read().decode("utf-8"))
+_send = llm.send
 
 
 def read_answer(text, question=""):
@@ -80,32 +77,23 @@ def ask(body, send=_send):
     question = str(body.get("question") or "").strip()[:MAX_QUESTION]
     if not question:
         return _fail("질문이 비어 있어요.")
-    key = os.environ.get("GEMINI_API_KEY", "").strip()
-    if not key or not key.isascii():
-        return _fail("제미나이 키가 아직 설정되지 않았어요.")
+    if not llm.ready():
+        return _fail(f"{llm.name()} 키(또는 모델 이름)가 아직 설정되지 않았어요.")
     info = usage()
     if info["limit"] is not None and info["used"] >= info["limit"]:
-        return _fail("오늘 제미나이 무료 한도를 다 썼어요.")
-    payload = {"systemInstruction": {"parts": [{"text": SYSTEM}]},
-               "contents": [{"role": "user", "parts": [{"text": question}]}],
-               "generationConfig": {"maxOutputTokens": 800, "responseMimeType": "application/json"}}
-    request = urllib.request.Request(
-        URL.format(model=info["model"]), data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json", "x-goog-api-key": key})  # 키는 주소가 아니라 헤더로
+        return _fail("오늘 AI 사용 한도를 다 썼어요.")
     _used["count"] += 1
     try:
-        data = send(request)
-        parts = data["candidates"][0]["content"]["parts"]
-        text = "".join(p.get("text", "") for p in parts).strip()
+        text = llm.chat(SYSTEM, [{"role": "user", "text": question}], as_json=True, send=send)["text"]
     except urllib.error.HTTPError as error:
         if error.code == 429:
-            return _fail("제미나이 무료 한도를 넘었어요. 잠시 뒤나 내일 다시 물어봐 주세요.")
-        return _fail(f"제미나이가 요청을 받지 않았어요 (오류 {error.code}).")
+            return _fail("AI 사용 한도를 넘었어요. 잠시 뒤나 내일 다시 물어봐 주세요.")
+        return _fail(f"AI가 요청을 받지 않았어요 (오류 {error.code}).")
     except (OSError, ValueError, KeyError, IndexError, TypeError):
-        return _fail("제미나이에게서 답을 받지 못했어요.")
+        return _fail("AI에게서 답을 받지 못했어요.")
     if not text:
-        return _fail("제미나이가 답을 만들지 못했어요.")
+        return _fail("AI가 답을 만들지 못했어요.")
     answer, hints = read_answer(text, question)
     if not answer:
-        return _fail("제미나이가 답을 만들지 못했어요.")
+        return _fail("AI가 답을 만들지 못했어요.")
     return {"ok": True, "text": answer[:2000], "hints": hints, **usage()}

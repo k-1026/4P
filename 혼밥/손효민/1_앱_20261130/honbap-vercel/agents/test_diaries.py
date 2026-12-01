@@ -34,7 +34,7 @@ class DiaryTest(unittest.TestCase):
 
     def posts_seen(self, token, author="a"):
         users = d.load({"token": token}, self.dir)["users"]
-        return [p["id"] for p in users.get(self.uid[author], {}).get("posts", [])]
+        return [p["id"] for p in users.get(d.public_id(self.uid[author]), {}).get("posts", [])]
 
     def test_everyone_sees_public_only_friends_see_friend_posts(self):
         self.save("a", posts=[self.post("p1"), self.post("p2", "friends")])
@@ -45,7 +45,7 @@ class DiaryTest(unittest.TestCase):
         self.assertEqual(self.posts_seen("b"), ["p1", "p2"])
         mine = d.load({"token": "a"}, self.dir)
         self.assertEqual([p["id"] for p in mine["private"]], ["p3"])
-        self.assertNotIn("p3", str(d.load({"token": "boss"}, self.dir)))
+        self.assertNotIn("'p3'", str(d.load({"token": "boss"}, self.dir)))
         with open(os.path.join(self.dir, "diaries.json"), encoding="utf-8") as file:
             self.assertNotIn("example.com", file.read())
 

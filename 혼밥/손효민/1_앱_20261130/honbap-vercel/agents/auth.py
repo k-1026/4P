@@ -39,7 +39,8 @@ def _sign(text):
 
 def _issue(email):
     if _secret():
-        data = json.dumps({"e": email, "x": int(time.time()) + SESSION_DAYS * 86400})
+        now = time.time()   # i: 만든 시각, j: 표마다 다른 번호 (로그아웃·탈퇴 때 이 표를 못 쓰게 한다)
+        data = json.dumps({"e": email, "x": int(now) + SESSION_DAYS * 86400, "i": now, "j": secrets.token_hex(8)})
         text = base64.urlsafe_b64encode(data.encode("utf-8")).decode("ascii")
         return f"{text}.{_sign(text)}"
     if store.cloud():
@@ -47,6 +48,69 @@ def _issue(email):
     token = secrets.token_urlsafe(24)
     _sessions[token] = email
     return token
+
+
+def _revoked_file():
+    return os.path.join(os.path.dirname(USERS), "revoked.json")
+
+
+def _revoked(email):
+    """{"before": 이 시각까지 만든 표는 모두 무효, "tokens": {표 번호: 만료 시각}}"""
+    if store.cloud():
+        return store.get("revoked:" + _hash(email)) or {}
+    try:
+        with open(_revoked_file(), encoding="utf-8") as file:
+            return json.load(file).get(_hash(email)) or {}
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
+def _save_revoked(email, value):
+    if store.cloud():
+        store.put("revoked:" + _hash(email), value)
+        return
+    try:
+        with open(_revoked_file(), encoding="utf-8") as file:
+            every = json.load(file)
+    except (OSError, ValueError):
+        every = {}
+    every[_hash(email)] = value
+    with open(_revoked_file(), "w", encoding="utf-8") as file:
+        json.dump(every, file)
+
+
+def _payload(token):
+    """서명이 맞고 기한이 남은 표의 내용. 아니면 None"""
+    text, _, sign = token.partition(".")
+    if not text.isascii() or not sign.isascii() or not hmac.compare_digest(sign, _sign(text) if text else "-"):
+        return None
+    try:
+        data = json.loads(base64.urlsafe_b64decode(text))
+        return data if data["x"] > time.time() and data["e"] and data["j"] else None
+    except (ValueError, KeyError, TypeError):
+        return None
+
+
+def revoke_all(email):
+    """이 계정의 모든 로그인 표를 끝낸다 (탈퇴)"""
+    for token in [t for t, e in _sessions.items() if e == email]:
+        _sessions.pop(token, None)
+    if _secret():
+        _save_revoked(email, {**_revoked(email), "before": time.time()})
+
+
+def forget(email, path=USERS):
+    """탈퇴: 사용자 기록(이메일·이름·방문)을 지운다"""
+    key = _hash(email)
+    if store.cloud():
+        store.delete("user:" + key)
+        return
+    members = {h: p for h, p in profiles(path).items() if isinstance(p, dict) and h != key}
+    with open(_members_file(path), "w", encoding="utf-8") as file:
+        json.dump(members, file, ensure_ascii=False)
+    seen = [h for h in _seen(path) if h != key]
+    with open(path, "w", encoding="utf-8") as file:
+        json.dump(seen, file)
 
 
 def client_id():
@@ -157,14 +221,13 @@ def email_of(body):
     token = str(body.get("token") or "")
     if not _secret():
         return _sessions.get(token)
-    text, _, sign = token.partition(".")
-    if not text.isascii() or not sign.isascii() or not hmac.compare_digest(sign, _sign(text) if text else "-"):
+    data = _payload(token)
+    if not data:
         return None
-    try:
-        data = json.loads(base64.urlsafe_b64decode(text))
-        return data["e"] if data["x"] > time.time() else None
-    except (ValueError, KeyError, TypeError):
+    gone = _revoked(data["e"])
+    if data["j"] in gone.get("tokens", {}) or data.get("i", 0) <= gone.get("before", 0):
         return None
+    return data["e"]
 
 
 def is_admin(body):
@@ -177,7 +240,14 @@ def me(body):
 
 
 def logout(body):
-    _sessions.pop(str(body.get("token") or ""), None)
+    token = str(body.get("token") or "")
+    _sessions.pop(token, None)
+    data = _payload(token) if _secret() else None
+    if data:   # 이 표만 끝낸다 (다른 기기의 로그인은 그대로)
+        gone = _revoked(data["e"])
+        tokens = {j: x for j, x in gone.get("tokens", {}).items() if x > time.time()}
+        tokens[data["j"]] = data["x"]
+        _save_revoked(data["e"], {**gone, "tokens": tokens})
     return {"ok": True}
 
 

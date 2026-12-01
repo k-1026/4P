@@ -27,7 +27,7 @@ class RealStoresTest(unittest.TestCase):
         stores, _ = real_stores.app_stores()
         self.assertEqual(len(stores), 391)
         self.assertTrue(all(s["rate"] is None and s["seat"] is None and s["wait"] is None for s in stores))
-        self.assertEqual(sum(s["verified"] for s in stores), 17)
+        self.assertEqual(sum(s["verified"] for s in stores), 20)
         self.assertEqual(len({s["id"] for s in stores}), len(stores))
 
 
@@ -72,6 +72,26 @@ class CategoryTest(unittest.TestCase):
         self.assertEqual(phone_app.clean_categories("한식"), ["한식"])
         for bad in (None, "", "화성식", ["한식"]):
             self.assertEqual(phone_app.clean_categories(bad), [], bad)
+
+
+class DatabaseEditionTest(unittest.TestCase):
+    """기준 13 (2026-11-30): 가게 DB는 11-27판. 모바일이 고친 값(price_fix.json)과 함께 쓴다"""
+
+    def test_three_prices_checked_by_a_person(self):
+        price = {s["id"]: s["price"] for s in real_stores.agent_stores({"lat": 35.869, "lng": 128.5955})}
+        self.assertEqual([price[i] for i in (1110, 1203, 1372)], [10000, 16000, 9400])
+        self.assertEqual(real_stores.load()[1]["만든날"], "2026-11-27")
+
+    def test_screen_list_matches_the_database(self):
+        """화면 안 가게 목록은 DB로 다시 만든 것과 같아야 한다 (다르면 python real_stores.py 로 다시 만들기)"""
+        import os
+        path = os.path.join(os.path.dirname(real_stores.ROOT), "honbap-live", "index.html")
+        if not os.path.exists(path):
+            self.skipTest("화면 파일이 없는 곳 (배포 묶음)")
+        with open(path, encoding="utf-8") as file:
+            html = file.read()
+        start, end = html.index(real_stores.START), html.index(real_stores.END) + len(real_stores.END)
+        self.assertEqual(html[start:end], real_stores.data_block(real_stores.DB))
 
 
 class PriceFixTest(unittest.TestCase):

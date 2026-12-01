@@ -5,13 +5,11 @@
 
   📋 메뉴: 가게 메뉴를 갱신하고, 다른 에이전트에게 메뉴·음식 종류·국물 여부를 공유한다 (점수 없음)
   🪑 혼밥: 1인분 가능한 가게 데이터를 갱신하고, 혼밥일기에 '1인석 있음'이 있는지 확인한다.
-           혼밥 MBTI가 구석자리파면 1인석 있는 곳을 더 추천한다
-  💰 가격: 메뉴 평균 가격을 보고, 알뜰파면 싼 곳, 맛우선파면 비싼 곳을 선호한다
+  💰 가격: 메뉴 평균 가격을 보고, 예산 안의 싼 곳을 선호한다
 """
 import types
 
 import app_data
-import mbti
 from taste import josa
 
 MAX_WALK = 15  # 거리 대체용: 도보 15분(약 1km)보다 멀면 탈락
@@ -60,32 +58,17 @@ def avg_price(store):
     return round(sum(prices) / len(prices)) if prices else None
 
 
-def price_score(store, code, budget=None):
-    """알뜰파: 1만 원 이하 10점 / 1.2만 원 이하 6점 / 그 위 2점
-    맛우선파: 1.2만 원 이상 10점 / 1만 원 이상 6점 / 그 아래 4점
-    MBTI 없음: 예산이 있으면 예산의 80% 이하 10점 / 그 위 5점, 없으면 1만 원 이하 8점 / 1.2만 원 이하 6점 / 그 위 4점"""
+def price_score(store, budget=None):
+    """예산이 있으면 예산의 80% 이하 10점 / 그 위 5점, 없으면 1만 원 이하 8점 / 1.2만 원 이하 6점 / 그 위 4점"""
     price = avg_price(store)
     if price is None:
         return None
-    if mbti.has(code, "알뜰파"):
-        return 10 if price <= 10000 else 6 if price <= 12000 else 2
-    if mbti.has(code, "맛우선파"):
-        return 10 if price >= 12000 else 6 if price >= 10000 else 4
     if budget:
         return 10 if price <= budget * 0.8 else 5
     return 8 if price <= 10000 else 6 if price <= 12000 else 4
 
 
-def _price_taste(code):
-    return "알뜰파" if mbti.has(code, "알뜰파") else "맛우선파" if mbti.has(code, "맛우선파") else ""
-
-
 def price_opinion(state, ctx):
-    kind = _price_taste(ctx.get("mbti"))
-    if kind == "알뜰파":
-        return "알뜰파시니 메뉴 평균 1만 원 이하를 우선할게요."
-    if kind == "맛우선파":
-        return "맛우선파시니 오늘은 메뉴 평균 1.2만 원 이상도 좋게 볼게요."
     return "메뉴 평균 가격으로 볼게요."
 
 
@@ -97,28 +80,25 @@ def price_check(state, store, ctx):
 
 
 def price_rebut(state, sender, proposed, current, ctx):
-    code = ctx.get("mbti")
-    p, c = price_score(proposed, code, ctx.get("budget")), price_score(current, code, ctx.get("budget"))
+    p, c = price_score(proposed, ctx.get("budget")), price_score(current, ctx.get("budget"))
     pa, ca = avg_price(proposed), avg_price(current)
     if p is None or c is None:
         return _undecided("가격 정보가 없어서 비교할 수 없어요.", "낮음")
-    kind = _price_taste(code)
-    prefix = f"{kind}시니 " if kind else ""
     if p == c:
         return _undecided(f"메뉴 평균 {pa:,}원과 {ca:,}원이라 가격으로는 차이가 작아요.")
     if p > c:
         return {"stance": "동의", "확실도": "높음",
-                "message": f"{prefix}{proposed['name']}(평균 {pa:,}원)이 {current['name']}(평균 {ca:,}원)보다 맞아요."}
+                "message": f"{proposed['name']}(평균 {pa:,}원)이 {current['name']}(평균 {ca:,}원)보다 맞아요."}
     return {"stance": "반대", "확실도": "높음",
-            "message": f"{prefix}{current['name']}(평균 {ca:,}원)이 {proposed['name']}(평균 {pa:,}원)보다 맞아요."}
+            "message": f"{current['name']}(평균 {ca:,}원)이 {proposed['name']}(평균 {pa:,}원)보다 맞아요."}
 
 
 price = _module(
     "가격", prepare=lambda ctx: {}, opinion=price_opinion, check=price_check,
     describe=lambda state, store, ctx: (f"평균 {avg_price(store):,}원" if avg_price(store) else "가격 모름"),
     score=lambda state, store, ctx: (
-        {"score": 5, "확실도": "낮음", "why": "가격 정보가 없어요."} if price_score(store, ctx.get("mbti"), ctx.get("budget")) is None
-        else {"score": price_score(store, ctx.get("mbti"), ctx.get("budget")), "확실도": "높음",
+        {"score": 5, "확실도": "낮음", "why": "가격 정보가 없어요."} if price_score(store, ctx.get("budget")) is None
+        else {"score": price_score(store, ctx.get("budget")), "확실도": "높음",
               "why": f"메뉴 평균 {avg_price(store):,}원이에요."}),
     rebut=price_rebut)
 
@@ -150,8 +130,6 @@ def solo_opinion(state, ctx):
         parts.append(f"1인분 가능 가게 데이터를 갱신했어요{when}.")
     if state["diary_seat"]:
         parts.append(f"혼밥일기에서 1인석 기록을 찾았어요: {', '.join(state['diary_seat'])}.")
-    if mbti.has(ctx.get("mbti"), "구석자리파"):
-        parts.append("구석자리파시니 1인석 있는 곳을 더 추천할게요.")
     return " ".join(parts)
 
 
@@ -171,15 +149,12 @@ def solo_describe(state, store, ctx):
 
 
 def solo_score(state, store, ctx):
-    """1인석 확인 10점. 확인 안 되면 구석자리파 3점 / 그 외 6점 (구석자리파일수록 1인석 차이를 크게 본다)"""
+    """1인석 확인 10점. 확인 안 되면 6점"""
     info = _solo(state, store)
     if info["seat"]:
         where = "내 혼밥일기에서 1인석을 확인했어요." if info["diary_seat"] else "1인석이 확인됐어요."
         return {"score": 10, "확실도": "높음", "why": where}
-    # 혼밥 MBTI 퍼센트가 있으면 구석자리파 정도는 조율자가 비율로 반영하므로 여기서는 감점하지 않는다 (두 번 반영 방지)
-    cozy = mbti.has(ctx.get("mbti"), "구석자리파") and not ctx.get("pct")
-    return {"score": 3 if cozy else 6, "확실도": "낮음",
-            "why": "1인석은 확인하지 못했어요" + (" (구석자리파라 감점)." if cozy else ".")}
+    return {"score": 6, "확실도": "낮음", "why": "1인석은 확인하지 못했어요."}
 
 
 def solo_rebut(state, sender, proposed, current, ctx):
@@ -191,11 +166,10 @@ def solo_rebut(state, sender, proposed, current, ctx):
     if p["seat"] == c["seat"]:
         return _undecided("두 곳 다 1인석이 확인돼서 혼밥 편의는 같아요." if p["seat"]
                           else "두 곳 다 1인석을 확인하지 못했어요.", "높음" if p["seat"] else "낮음")
-    cozy = " 구석자리파시니 1인석이 중요해요." if mbti.has(ctx.get("mbti"), "구석자리파") else ""
     if p["seat"]:
-        return {"stance": "동의", "확실도": "높음", "message": f"{josa(proposed['name'], '은', '는')} 1인석이 있어요.{cozy}"}
+        return {"stance": "동의", "확실도": "높음", "message": f"{josa(proposed['name'], '은', '는')} 1인석이 있어요."}
     return {"stance": "반대", "확실도": "중간",
-            "message": f"{josa(proposed['name'], '은', '는')} 1인석을 확인하지 못했어요.{cozy}"}
+            "message": f"{josa(proposed['name'], '은', '는')} 1인석을 확인하지 못했어요."}
 
 
 solo = _module(

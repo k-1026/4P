@@ -5,11 +5,9 @@
   안 가 본 가게  좋아한다고 고른 음식을 팔면 9 / 대표 메뉴가 별로라고 고른 음식이면 3 / 그 밖은 6
                 다른 가게에 준 별점으로는 짐작하지 않는다
   최근에 먹음    같은 종류를 오늘·어제 −3, 그제 −1 (taste.REPEAT_PENALTY)
-  MBTI          혼밥 MBTI가 있으면 탐험파·단골파 보정(taste.mbti_bonus)을 더한다 (지금 앱은 MBTI를 꺼 둠)
   모름          일기도 고른 취향도 없으면 취향 가중치를 빼고 나머지에 나눈다 (weightless)
 일기 읽기·후기 분석은 taste.py를 그대로 쓴다.
 """
-import mbti
 import taste
 from taste import josa
 
@@ -88,11 +86,6 @@ def opinion(state, ctx):
     if weightless(state, ctx):
         return "일기도 고른 취향도 없어서 이번에는 취향을 반영하지 않을게요."
     parts = []
-    code = ctx.get("mbti")
-    if mbti.has(code, "탐험파"):
-        parts.append("탐험파시니 안 가본 곳을 더 볼게요.")
-    elif mbti.has(code, "단골파"):
-        parts.append("단골파시니 가봤던 곳의 기록을 더 볼게요.")
     if pref["likes"]:
         parts.append(f"좋아한다고 하신 음식은 {josa(', '.join(pref['likes']), '이에요', '예요')}.")
     if pref["dislikes"]:
@@ -107,7 +100,8 @@ def opinion(state, ctx):
 
 def _judge(state, store, ctx):
     """(점수, 확실도, 이유)"""
-    pref, shop = _pref(ctx), state["가게별"].get(store["name"])
+    pref = _pref(ctx)   # 앱의 일기는 가게 번호로 찾는다 (이름이 같은 다른 가게가 있다)
+    shop = state["번호별"].get(store["id"]) if state.get("번호로") else state["가게별"].get(store["name"])
     if shop:
         stars, count = shop["평균별점"], shop["횟수"]
         base = NORMAL + (stars - 3) * (2 if count > 1 else 1)
@@ -122,11 +116,6 @@ def _judge(state, store, ctx):
             base, sure, why = DISLIKE, "중간", f"별로라고 하신 {josa(main, '이', '가')} 대표 메뉴예요."
         else:
             base, sure, why = NORMAL, "낮음", "가 본 적이 없고 고르신 취향에도 없어서 보통 점수를 줬어요."
-    bonus, bonus_why = taste.mbti_bonus(state, store["name"], ctx.get("mbti"))
-    if bonus:
-        base += bonus
-    if bonus_why:
-        why += f" ({bonus_why})"
     # 앱에서는 감점도 설문과 같은 15가지로 본다 (phone_app이 설문분류로 요약표를 만든 경우)
     kind = main_kind(store) if state.get("설문분류") else store.get("kind")
     days = taste._repeat(state, kind)
@@ -152,13 +141,7 @@ def propose(state, rows, ctx):
     if got - old < CLEAR_GAP:
         return None
     name, now = best["store"]["name"], top["store"]["name"]
-    code, shop = ctx.get("mbti"), state["가게별"].get(name)
-    if mbti.has(code, "단골파") and shop:
-        text = f"단골파시니 가봤던 {josa(name, '은', '는')} 어떨까요? 별점 {shop['마지막별점']}점을 준 곳이에요."
-    elif mbti.has(code, "탐험파") and not shop:
-        text = f"탐험파시니 안 가본 {josa(name, '은', '는')} 어떨까요? 취향 점수가 {got:g}점으로 {now}({old:g}점)보다 높아요."
-    else:
-        text = f"취향으로는 {name}({got:g}점) 쪽이 {now}({old:g}점)보다 나아요."
+    text = f"취향으로는 {name}({got:g}점) 쪽이 {now}({old:g}점)보다 나아요."
     return {"proposed": best["store"], "current": top["store"], "message": text}
 
 

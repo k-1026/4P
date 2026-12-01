@@ -12,6 +12,7 @@ PC 서버용이다. Vercel은 파일을 저장할 수 없어 배포하려면 저
 import base64
 import binascii
 import hashlib
+import hmac
 import json
 import os
 import re
@@ -29,6 +30,9 @@ MIN_TEXT = 15
 LIMITS = {"posts": 300, "visits": 400, "friends": 500, "likes": 2000, "shares": 2000, "comments": 1000}
 PHOTO_NAME = re.compile(r"^[0-9a-f]{32}\.(jpg|png)$")
 PHOTO_URL = re.compile(r"^/photos/[0-9a-f]{32}\.(jpg|png)$")
+PRIVATE_PHOTO = re.compile(r"^private:([0-9a-f]{32}\.(?:jpg|png))$")
+SIGNED = re.compile(r"^/api/pphoto/([0-9a-f]{32}\.(?:jpg|png))/(\d{1,12})/([0-9a-f]{32})$")
+SIGN_SPAN = 6 * 3600          # 나만 보기 사진 주소는 6~12시간만 열린다
 SHORT = re.compile(r"^[A-Za-z0-9_-]{1,24}$")
 KEY = re.compile(r"^[A-Za-z0-9_-]{1,30}:[A-Za-z0-9_-]{1,24}$")
 AVATAR = re.compile(r"^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$")
@@ -37,6 +41,171 @@ _lock = threading.Lock()
 
 def uid_of(email):
     return "u" + hashlib.sha256(email.encode("utf-8")).hexdigest()[:20]
+
+
+def _mac(text):
+    return hmac.new(auth._secret() or b"local", text.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def public_id(uid):
+    """화면에 보내는 계정 번호. 서버 비밀값을 모르면 계산할 수 없어, 이메일을 짐작해도 맞혀 볼 수 없다"""
+    return "p" + _mac("id:" + uid)[:20]
+
+
+def signed(name, now=None):
+    until = (int(now or time.time()) // SIGN_SPAN + 2) * SIGN_SPAN
+    return f"/api/pphoto/{name}/{until}/{_mac(f'photo:{name}:{until}')[:32]}"
+
+
+def _signed_name(url):
+    found = SIGNED.match(url)
+    if not found or int(found[2]) < time.time():
+        return None
+    return found[1] if hmac.compare_digest(found[3], _mac(f"photo:{found[1]}:{found[2]}")[:32]) else None
+
+
+def _private_file(folder, name):
+    return os.path.join(folder, "private_photos", name + ".json")
+
+
+def _private_get(folder, name):
+    """{"uid", "data"(base64), "mime"} 또는 None"""
+    if _cloud(folder):
+        return store.get("pphoto:" + name)
+    try:
+        with open(_private_file(folder, name), encoding="utf-8") as file:
+            return json.load(file)
+    except (OSError, ValueError):
+        return None
+
+
+def _private_put(folder, name, uid, raw):
+    row = {"uid": uid, "data": base64.b64encode(raw).decode("ascii"),
+           "mime": "image/jpeg" if name.endswith(".jpg") else "image/png"}
+    if _cloud(folder):
+        store.put("pphoto:" + name, row)
+        return
+    os.makedirs(os.path.join(folder, "private_photos"), exist_ok=True)
+    with open(_private_file(folder, name), "w", encoding="utf-8") as file:
+        json.dump(row, file)
+
+
+def _public_url(folder, name):
+    return store.photo_base() + name if _cloud(folder) else f"/photos/{name}"
+
+
+def _public_get(folder, name):
+    if _cloud(folder):
+        return store.read_photo(name)
+    with open(os.path.join(folder, "photos", name), "rb") as file:
+        return file.read()
+
+
+def _public_put(folder, name, raw):
+    if _cloud(folder):
+        store.save_photo(name, raw, "image/jpeg" if name.endswith(".jpg") else "image/png")
+        return
+    os.makedirs(os.path.join(folder, "photos"), exist_ok=True)
+    with open(os.path.join(folder, "photos", name), "wb") as file:
+        file.write(raw)
+
+
+def _drop_public(folder, name):
+    try:
+        if _cloud(folder):
+            store.delete_photo(name)
+        else:
+            os.remove(os.path.join(folder, "photos", name))
+    except OSError:
+        pass                  # 이미 없거나 지우지 못해도 일기 저장은 계속
+
+
+def _drop_private(folder, name):
+    try:
+        if _cloud(folder):
+            store.delete("pphoto:" + name)
+        else:
+            os.remove(_private_file(folder, name))
+    except OSError:
+        pass
+
+
+def _name(url):
+    return str(url).rsplit(":", 1)[-1].rsplit("/", 1)[-1]
+
+
+def _photo_names(*docs):
+    return {_name(u) for doc in docs if doc
+            for p in doc.get("posts", []) + doc.get("private", [])
+            for u in p.get("imgs", []) + [p.get("img")] if u}
+
+
+def _drop_unused(folder, data, before):
+    """before에 있었는데 이제 어느 일기에도 없는 사진 파일을 지운다"""
+    for name in before - _photo_names(*data.values()):
+        if PHOTO_NAME.match(name):
+            _drop_public(folder, name)
+            _drop_private(folder, name)
+
+
+def _settle(folder, data, me):
+    """내 사진을 공개 범위에 맞는 곳으로 옮긴다. 나만 보기 -> 서버만 읽는 곳, 모두 공개 -> 사진 저장함"""
+    others = _photo_names(*(doc for uid, doc in data.items() if uid != me))
+
+    def hide(url):
+        name = _name(url)
+        if url.startswith("private:") or name in others:
+            return url
+        row = _private_get(folder, name)
+        if row and row.get("uid") != me:
+            return url
+        if not row:
+            try:
+                _private_put(folder, name, me, _public_get(folder, name))
+            except OSError:
+                return url
+        _drop_public(folder, name)
+        return "private:" + name
+
+    def show(url):
+        if not url.startswith("private:"):
+            return url
+        name = _name(url)
+        row = _private_get(folder, name)
+        if row:
+            if row.get("uid") != me:
+                return url
+            _public_put(folder, name, base64.b64decode(row["data"]))
+            _drop_private(folder, name)
+        return _public_url(folder, name)
+
+    for key, move in (("private", hide), ("posts", show)):
+        for post in data[me].get(key, []):
+            post["imgs"] = [move(u) for u in post.get("imgs", [])]
+            post["img"] = post["imgs"][0] if post["imgs"] else None
+
+
+def _merge(old, incoming, target, gone):
+    """두 기기에서 저장해도 서로 지우지 않게 합친다. 일기마다 나중에 고친 쪽(mod)을 남기고, 지운 것만 지운다.
+    돌려주는 값: (공개 일기, 나만 보기 일기)"""
+    where = {}
+    for key in ("posts", "private"):
+        for p in old.get(key, []):
+            where[p["id"]] = (key, p)
+    for p in incoming:
+        current = where.get(p["id"])
+        if not current or current[1].get("mod", 0) <= p.get("mod", 0):
+            where[p["id"]] = (target, p)
+
+    def keep(key):
+        found = [p for k, p in where.values() if k == key and p["id"] not in gone]
+        return sorted(found, key=lambda p: p.get("ts", 0))[-LIMITS["posts"]:]
+    return keep("posts"), keep("private")
+
+
+def _gone(old, body):
+    sent = [i for i in _list(body.get("gone"), 1000) if isinstance(i, str) and SHORT.match(i)]
+    return list(dict.fromkeys(old.get("gone", []) + sent))[-1000:]
 
 
 def _who(body):
@@ -94,19 +263,36 @@ def _our_photo(url):
     return bool(PHOTO_URL.match(url))
 
 
+def _canonical(url):
+    """저장하는 모양으로. 이 서버가 만든 사진이 아니면 None"""
+    if not isinstance(url, str):
+        return None
+    if PRIVATE_PHOTO.match(url):
+        return url
+    if url.startswith("/api/pphoto/"):
+        found = SIGNED.match(url)   # 기한이 지난 주소도 서명까지 맞는지는 확인한다
+        if not found or not hmac.compare_digest(found[3], _mac(f"photo:{found[1]}:{found[2]}")[:32]):
+            return None
+        return "private:" + found[1]
+    return url if _our_photo(url) else None
+
+
 def clean_post(p):
     """일기 하나. 모양이 틀리면 None (후기 15자 이상, 사진 1장 이상)"""
     if not isinstance(p, dict) or not SHORT.match(str(p.get("id") or "")):
         return None
     text = str(p.get("text") or "").strip()[:500]
-    imgs = [u for u in _list(p.get("imgs"), 5) if isinstance(u, str) and _our_photo(u)]
+    imgs = [c for c in map(_canonical, _list(p.get("imgs"), 5)) if c]
     rid = p.get("rid")
     if len(text) < MIN_TEXT or not imgs or not isinstance(rid, int) or isinstance(rid, bool):
         return None
     return {"id": str(p["id"]), "rid": rid, "rate": min(5, max(1, int(_num(p.get("rate")) or 5))),
             "ts": _num(p.get("ts")), "text": text, "img": imgs[0], "imgs": imgs,
             "points": [str(t)[:20] for t in _list(p.get("points"), 8)],
-            "vis": "friends" if p.get("vis") == "friends" else "all"}
+            "vis": "friends" if p.get("vis") == "friends" else "all",
+            "mod": _num(p.get("mod")),           # 마지막으로 고친 시각 (두 기기 합치기)
+            "storeOk": p.get("storeOk") is True,  # 이 사진을 가게 사진으로 써도 된다는 동의 (기본 꺼짐)
+            "use": p.get("use") is True}         # 나만 보기: 별점·태그를 이름 없이 모아 쓴다고 안내한 뒤 쓴 글
 
 
 def clean_doc(d):
@@ -121,12 +307,17 @@ def clean_doc(d):
                                            if isinstance(k, str) and KEY.match(k)))
     return {"nick": str(d.get("nick") or "혼밥러")[:12], "av": str(d.get("av") or "")[:8],
             "photo": photo if len(photo) <= 60_000 and AVATAR.match(photo) else None,
-            "mbti": str(d.get("mbti") or "")[:4] or None,
             "visits": [{"rid": v["rid"], "ts": _num(v.get("ts"))} for v in _list(d.get("visits"), LIMITS["visits"])
                        if isinstance(v, dict) and isinstance(v.get("rid"), int)],
             "friends": [f for f in _list(d.get("friends"), LIMITS["friends"]) if isinstance(f, str) and SHORT.match(f)],
             "posts": [x for x in map(clean_post, _list(d.get("posts"), LIMITS["posts"])) if x],
             "likes": keys("likes"), "shares": keys("shares"), "comments": comments}
+
+
+def meal_count(doc):
+    """레벨에 쓰는 횟수: 남아 있는 일기(나만 보기 포함) 수. 같은 가게는 하루(한국 시각)에 한 번만 센다 (2026-11-30)"""
+    return len({(p.get("rid"), int((_num(p.get("ts")) + 9 * 3600_000) // 86_400_000))
+                for p in doc.get("posts", []) + doc.get("private", [])})
 
 
 def view(data, me):
@@ -143,13 +334,52 @@ def view(data, me):
         if uid == me:
             out[uid] = {k: v for k, v in public.items() if k != "private"}
             continue
-        out[uid] = {"nick": doc.get("nick"), "av": doc.get("av"), "photo": doc.get("photo"), "mbti": doc.get("mbti"),
-                    "visits": [{} for _ in doc.get("visits", [])],   # 레벨 계산용 횟수만, 언제 어디 갔는지는 안 보냄
+        out[uid] = {"nick": doc.get("nick"), "av": doc.get("av"), "photo": doc.get("photo"),
+                    "visits": [{}] * meal_count(doc),   # 레벨 계산용 횟수만, 언제 어디 갔는지는 안 보냄
                     "friends": [me] if me in doc.get("friends", []) else [],
                     "posts": shown[uid],
                     "likes": [k for k in doc.get("likes", []) if k in keys],
                     "shares": [k for k in doc.get("shares", []) if k in keys],
                     "comments": [c for c in doc.get("comments", []) if c.get("post") in keys]}
+    return out
+
+
+def anonymous(data):
+    """나만 보기 일기에서 이름·글·사진 없이 별점과 태그 수만 모은다: {가게 번호: {"n", "sum", "tags"}}"""
+    out = {}
+    for doc in data.values():
+        for p in doc.get("private", []):
+            if not p.get("use"):
+                continue
+            row = out.setdefault(str(p["rid"]), {"n": 0, "sum": 0, "tags": {}})
+            row["n"] += 1
+            row["sum"] += p["rate"]
+            for tag in set(p.get("points", [])):
+                row["tags"][tag] = row["tags"].get(tag, 0) + 1
+    return out
+
+
+def _rename(doc, ids):
+    """문서 안의 계정 번호(이웃, 좋아요·공유·댓글의 글 번호)를 ids에 따라 바꾼다"""
+    def key(k):
+        uid, colon, rest = str(k).partition(":")
+        return ids.get(uid, uid) + colon + rest
+    out = dict(doc)
+    if isinstance(out.get("friends"), list):
+        out["friends"] = [ids.get(f, f) if isinstance(f, str) else f for f in out["friends"]]
+    for name in ("likes", "shares"):
+        if isinstance(out.get(name), list):
+            out[name] = [key(k) if isinstance(k, str) else k for k in out[name]]
+    if isinstance(out.get("comments"), list):
+        out["comments"] = [{**c, "post": key(c.get("post", ""))} if isinstance(c, dict) else c for c in out["comments"]]
+    return out
+
+
+def _signed_posts(posts):
+    out = []
+    for p in posts:
+        imgs = [signed(_name(u)) if u.startswith("private:") else u for u in p.get("imgs", [])]
+        out.append({**p, "imgs": imgs, "img": imgs[0] if imgs else p.get("img")})
     return out
 
 
@@ -165,8 +395,13 @@ def load(body, folder=DATA, path=auth.USERS):
         return {"ok": False, "text": "다시 로그인해 주세요."}
     with _lock:
         data = _read(folder)
-    return {"ok": True, "me": me, "write": write, "owner": auth.is_admin(body), "total": total_users(path),
-            "users": view(data, me), "private": data.get(me, {}).get("private", [])}
+    ids = {uid: public_id(uid) for uid in {me, *data}}
+    users = {ids[uid]: _rename({k: v for k, v in doc.items() if k != "gone"}, ids)
+             for uid, doc in view(data, me).items()}
+    import store_photos            # 서로 불러 쓰는 모듈이라 여기서 불러온다
+    return {"ok": True, "storePhotos": store_photos.published(data, folder), "me": ids[me], "old": me, "write": write, "owner": auth.is_admin(body),
+            "total": total_users(path), "users": users, "anon": anonymous(data),
+            "private": _signed_posts(data.get(me, {}).get("private", []))}
 
 
 def save(body, folder=DATA):
@@ -175,10 +410,20 @@ def save(body, folder=DATA):
         return {"ok": False, "code": "invalid_argument", "text": "손님은 일기를 쓸 수 없어요."}
     with _lock:
         data = _read(folder)
-        doc = clean_doc(body.get("doc"))
-        doc["private"] = data.get(me, {}).get("private", [])
+        old = data.get(me) or {}
+        before = _photo_names(old)
+        sent = body.get("doc") if isinstance(body.get("doc"), dict) else {}
+        doc = clean_doc(_rename(sent, {public_id(uid): uid for uid in {me, *data}}))
+        doc["gone"] = _gone(old, body)
+        doc["posts"], doc["private"] = _merge(old, doc["posts"], "posts", set(doc["gone"]))
+        # 댓글도 다른 기기에서 쓴 것을 남긴다. 지운 내 일기에 달았던 것은 뺀다
+        comments = {(c["id"], c["post"]): c for c in old.get("comments", []) + doc["comments"]}
+        dead = {f"{me}:{i}" for i in doc["gone"]}
+        doc["comments"] = [c for c in comments.values() if c["post"] not in dead][-LIMITS["comments"]:]
         data[me] = doc
+        _settle(folder, data, me)
         _put(folder, data, me)
+        _drop_unused(folder, data, before)
     return {"ok": True}
 
 
@@ -189,9 +434,14 @@ def save_private(body, folder=DATA):
     with _lock:
         data = _read(folder)
         doc = data.get(me) or clean_doc({})
-        doc["private"] = [x for x in map(clean_post, _list(body.get("posts"), LIMITS["posts"])) if x]
+        before = _photo_names(doc)
+        sent = [x for x in map(clean_post, _list(body.get("posts"), LIMITS["posts"])) if x]
+        doc["gone"] = _gone(doc, body)
+        doc["posts"], doc["private"] = _merge(doc, sent, "private", set(doc["gone"]))
         data[me] = doc
+        _settle(folder, data, me)
         _put(folder, data, me)
+        _drop_unused(folder, data, before)
     return {"ok": True}
 
 
@@ -202,10 +452,37 @@ def remove(body, folder=DATA):
     uid, post = str(body.get("uid") or ""), str(body.get("id") or "")
     with _lock:
         data = _read(folder)
+        uid = next((u for u in data if public_id(u) == uid), uid)
         if uid not in data:
             return {"ok": False, "text": "이미 없는 일기예요."}
+        before = _photo_names(data[uid])
         data[uid]["posts"] = [p for p in data[uid].get("posts", []) if p.get("id") != post]
+        data[uid]["gone"] = _gone(data[uid], {"gone": [post]})   # 글쓴이 앱이 다시 올리지 못하게
         _put(folder, data, uid)
+        _drop_unused(folder, data, before)
+    return {"ok": True}
+
+
+def withdraw(body, folder=DATA, path=auth.USERS):
+    """탈퇴: 내 일기·사진·사용자 기록을 지우고 모든 기기의 로그인을 끝낸다. 되돌릴 수 없다"""
+    me, write = _who(body)
+    email = auth.email_of(body)
+    if not write:
+        return {"ok": False, "text": "다시 로그인해 주세요."}
+    if body.get("confirm") is not True:
+        return {"ok": False, "text": "탈퇴 확인이 필요해요."}
+    auth.revoke_all(email)       # 먼저 끝내야 다른 기기가 지운 일기를 다시 올리지 못한다
+    with _lock:
+        data = _read(folder)
+        mine = data.pop(me, None)
+        if mine:
+            before = _photo_names(mine)
+            if _cloud(folder):
+                store.delete("diary:" + me)
+            else:
+                _write(folder, data)
+            _drop_unused(folder, data, before)
+    auth.forget(email, path)
     return {"ok": True}
 
 
@@ -230,14 +507,15 @@ def members(body, folder=DATA, path=auth.USERS):
 
 
 def seat_stores(folder=DATA):
-    """누구든 공유한 일기(모두·이웃)에 '1인석 있음'을 남긴 가게 번호. 나만 보기 일기는 보지 않는다.
+    """일기에 '1인석 있음'을 남긴 가게 번호. 나만 보기 일기는 별점·태그를 모아 쓴다고 안내한 뒤 쓴 것만 본다.
     누가 썼는지는 담지 않는다. 저장소를 읽지 못하면 빈 값 (추천은 계속)"""
     try:
         with _lock:
             data = _read(folder)
     except (OSError, ValueError):
         return set()
-    return {p["rid"] for doc in data.values() for p in doc.get("posts", [])
+    return {p["rid"] for doc in data.values()
+            for p in doc.get("posts", []) + [q for q in doc.get("private", []) if q.get("use")]
             if any("1인석 있음" in str(t) for t in p.get("points", []))}
 
 
@@ -254,6 +532,9 @@ def upload(body, folder=DATA):
     if not head.startswith("data:image/") or not ext or len(raw) > MAX_PHOTO:
         return {"ok": False, "text": "JPG나 PNG 사진(1.5MB 이하)만 올릴 수 있어요."}
     name = f"{secrets.token_hex(16)}.{ext}"
+    if body.get("private") is True:   # 나만 보기: 사진 저장함(주소를 알면 열림)에 두지 않는다
+        _private_put(folder, name, me, raw)
+        return {"ok": True, "url": signed(name)}
     if _cloud(folder):
         return {"ok": True, "url": store.save_photo(name, raw, "image/jpeg" if ext == "jpg" else "image/png")}
     os.makedirs(os.path.join(folder, "photos"), exist_ok=True)
@@ -267,12 +548,19 @@ def _sweep(folder, data, age=3600):
     photos = os.path.join(folder, "photos")
     if not os.path.isdir(photos):
         return
-    used = {u.rsplit("/", 1)[-1] for doc in data.values()
+    used = {_name(u) for doc in data.values()
             for p in doc.get("posts", []) + doc.get("private", []) for u in p.get("imgs", [])}
     for name in os.listdir(photos):
         path = os.path.join(photos, name)
         if PHOTO_NAME.match(name) and name not in used and time.time() - os.path.getmtime(path) > age:
             os.remove(path)
+
+
+def private_photo(path, folder=DATA):
+    """GET /api/pphoto/<이름>/<기한>/<서명> -> (내용, 종류) 또는 None. 서명한 주소는 글쓴이에게만 보낸다"""
+    name = _signed_name(path)
+    row = _private_get(folder, name) if name else None
+    return (base64.b64decode(row["data"]), row["mime"]) if row else None
 
 
 def photo(path, folder=DATA):

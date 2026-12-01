@@ -20,3 +20,7 @@ data/photos/
 .vercel
 .env*
 data/members.json
+
+data/private_photos/
+data/revoked.json
+data/storephotos.json

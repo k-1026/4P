@@ -53,15 +53,6 @@ class ReviewTest(unittest.TestCase):
         self.assertEqual(taste.score(p, "다른 면집", "면")["score"], 8)  # 다른 면집은 괜찮게
         self.assertIn("서비스(불친절하다) 때문에", taste.reason(p, "x", "면"))
 
-    def test_regular_bonus_by_stars(self):
-        """단골파: 가봤던 곳 별점 4점 이상 +3, 3점 이상 +1, 3점 미만 0, 안 가본 곳 -1"""
-        diary = [{"날짜": "2026-11-01 12:00", "가게": name, "별점": stars, "후기": ""}
-                 for name, stars in (("좋은집", 4), ("보통집", 3), ("별로집", 2))]
-        p = taste.build_profile(diary, {"좋은집": "분식", "보통집": "분식", "별로집": "분식"}, TODAY)
-        for store, expected in (("좋은집", 3), ("보통집", 1), ("별로집", 0), ("처음집", -1)):
-            self.assertEqual(taste.mbti_bonus(p, store, "AORP")[0], expected, store)
-        self.assertEqual(taste.score(p, "보통집", "분식", "AORP")["score"], 7)  # 3점 x2 + 1
-
     def test_stars_come_first(self):
         self.assertEqual(taste.adjusted_stars(5, -1), 4.5)  # 후기는 반 별만 움직인다
         self.assertEqual(taste.adjusted_stars(5, 1), 5)
@@ -159,10 +150,6 @@ class RebutTest(unittest.TestCase):
 
         r = taste.rebut(p, "날씨", "A 국밥집", "국밥·탕", "B 라멘집", "면")
         self.assertEqual(r["stance"], "동의")
-
-        r = taste.rebut(p, "거리", "B 라멘집", "면", "A 국밥집", "국밥·탕", hurry=True)
-        self.assertEqual(r["stance"], "동의")
-        self.assertIn("급하시면 B 라멘집도 괜찮아요. 다만", r["message"])
 
         r = taste.rebut(p, "예산", "D 돈까스집", "튀김·까스", "C 찌개집", "찌개")
         self.assertEqual(r["stance"], "판단 안 함")

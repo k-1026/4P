@@ -1,7 +1,7 @@
 """🧭 조율자: 대화의 중심. 에이전트에게 차례로 말을 시키고, 점수를 최종으로 내고, 사용자에게 결과를 알려 준다.
 
 흐름 (예시 ①~⑥과 같음)
-  ① 날씨·취향 등 첫 의견         ② 1km 안 후보 20곳(모자라면 1.5→2→3km로 넓힘) + 메뉴 공유 + 도보 시간
+  ① 날씨·취향 등 첫 의견         ② 1km 안 후보 20곳(추천 3곳을 못 채우면 1.5→2→3km로 넓힘) + 메뉴 공유 + 도보 시간
   ③ 탈락 조건 (혼밥·거리·가격)   ④ 1차 점수 (가중치)
   ⑤ 반론 1회                     ⑥ 최종 답
 아직 만들지 않은 에이전트는 빼고 계산하거나(기본), 가정 에이전트로 채운다(assume_missing=True).
@@ -11,16 +11,18 @@ import importlib
 from datetime import datetime
 
 import app_data
-import mbti
+import rank
+import verify_agent
 from taste import josa
 
 # (이름, 파일 이름, 점수를 내면 0보다 큰 값) — 실제 가중치는 아래 weights_for가 정한다. 메뉴는 점수 없이 정보만 공유해서 0
 PLAN = (("혼밥", "solo_agent", 35), ("거리", "distance_agent", 20), ("가격", "price_agent", 20),
         ("취향", "taste_agent", 15), ("날씨", "weather_agent", 10), ("메뉴", "menu_agent", 0))
-EMOJI = {"혼밥": "🪑", "거리": "🚶", "가격": "💰", "취향": "📒", "날씨": "🌡️", "메뉴": "📋", "조율자": "🧭"}
+EMOJI = {"혼밥": "🪑", "거리": "🚶", "가격": "💰", "취향": "📒", "날씨": "🌡️", "메뉴": "📋", "조율자": "🧭", "검증": "🔎"}
 RADIUS_M = 1000      # 후보는 1km 안
 CANDIDATES = 20      # 후보 수
-RADIUS_STEPS = (1000, 1500, 2000, 3000)  # 1km 안에 20곳이 안 되면 이 순서로 넓힌다
+RADIUS_STEPS = (1000, 1500, 2000, 3000)  # 1km 안에서 추천 WANT곳을 못 채우면 이 순서로 넓힌다
+WANT = 3             # 사용자에게 추천하는 수
 CLOSE_GAP = 0.5      # 1·2위 점수 차이가 이보다 작으면 "바뀔 수 있어요"
 PROPOSE_GAP = 1.0    # 1순위와 총점 차이가 이 안인 가게만 반론에서 내세울 수 있다
 OBJECT_RANKS = 10    # 아무도 제안하지 않으면 2~10순위 안에서 반론할 가게를 찾는다
@@ -41,17 +43,13 @@ def load_agents(plan=PLAN, importer=importlib.import_module):
     return agents, missing
 
 
-# 가중치는 총합 10: 거리 2점은 고정, 나머지 8점을 혼밥 MBTI 퍼센트에 비례해서 나눈다.
-#   날씨 = 날씨파 %, 혼밥 = 구석자리파 %           (입맛파·아무자리파일수록 작아진다)
-#   취향 = 탐험파·단골파 중 센 쪽 %, 가격 = 알뜰파·맛우선파 중 센 쪽 %
-# 퍼센트가 없으면 네 항목을 똑같이 나눈다. 안에서는 합 100(%)으로 계산하고 화면에만 10점으로 적는다.
+# 가중치는 총합 10. 중요 순위가 없으면 거리 2점은 고정, 나머지 8점을 네 항목이 똑같이 나눈다.
+# 안에서는 합 100(%)으로 계산하고 화면에만 10점으로 적는다.
 DISTANCE_POINTS = 2
 TOTAL_POINTS = 10
-MBTI_SHARE = {"날씨": lambda pct: pct["W"], "혼밥": lambda pct: pct["B"],
-              "취향": lambda pct: max(pct["N"], 1 - pct["N"]), "가격": lambda pct: max(pct["V"], 1 - pct["V"])}
 
 
-# 사용자가 네 가지의 중요 순위를 정하면 MBTI 퍼센트 대신 순위로 8점을 나눈다
+# 사용자가 네 가지의 중요 순위를 정하면 순위로 8점을 나눈다
 RANK_SHARE = (40, 30, 20, 10)                                  # 1위 ~ 4위 (%)
 RANK_SHARE_ALL = tuple(n * 100 / 15 for n in (5, 4, 3, 2, 1))   # 거리까지 순위를 정하면 33·27·20·13·7%
 AXIS_AGENT = {"W": "날씨", "B": "혼밥", "N": "취향", "V": "가격", "D": "거리"}
@@ -62,24 +60,22 @@ def rank_label(order):
     return " · ".join(f"{i}위 {AXIS_AGENT[x]}({share:.0f}%)" for i, (x, share) in enumerate(zip(order, shares), 1))
 
 
-def weights_for(agents, hurry, pct=None, order=None):
-    """점수를 내는 에이전트의 가중치 (합 100). 빠진 에이전트의 몫은 남은 MBTI 항목이 나눠 갖는다.
-    시간이 없으면 거리를 2배로 한 뒤 다시 합을 맞춘다."""
+def weights_for(agents, order=None):
+    """점수를 내는 에이전트의 가중치 (합 100). 빠진 에이전트의 몫은 남은 항목이 나눠 갖는다."""
     names = [a["name"] for a in agents
              if a["weight"] > 0 and hasattr(a.get("module"), "score") and not a.get("weightless")]
     if order and "D" in order:  # 거리도 순위에 넣은 경우: 다섯 항목 모두 순위대로 (빠진 항목의 몫은 비례해서 나눔)
         ranked_all = {AXIS_AGENT[x]: share for x, share in zip(order, RANK_SHARE_ALL)}
-        raw = {n: ranked_all.get(n, 0) * (2 if hurry and n == "거리" else 1) for n in names}
+        raw = {n: ranked_all.get(n, 0) for n in names}
         total = sum(raw.values())
         return {n: v * 100 / total for n, v in raw.items()} if total else {}
     others = [n for n in names if n != "거리"]
     ranked = {AXIS_AGENT[x]: share for x, share in zip(order or [], RANK_SHARE)}
-    shares = {n: ranked.get(n, 1) if ranked else MBTI_SHARE[n](pct) if pct and n in MBTI_SHARE else 1
-              for n in others}
+    shares = {n: ranked.get(n, 1) for n in others}
     if not sum(shares.values()):
         shares = {n: 1 for n in others}
     rest, whole = TOTAL_POINTS - (DISTANCE_POINTS if "거리" in names else 0), sum(shares.values())
-    raw = {n: DISTANCE_POINTS * (2 if hurry else 1) if n == "거리" else rest * shares[n] / whole for n in names}
+    raw = {n: DISTANCE_POINTS if n == "거리" else rest * shares[n] / whole for n in names}
     total = sum(raw.values())
     return {n: v * 100 / total for n, v in raw.items()} if total else {}
 
@@ -92,18 +88,8 @@ def points_label(weights):
 def precheck(ctx, missing=(), assumed=(), failed=()):
     """조율자가 시작하기 전에 부족한 것을 찾는다. [{"what": 무엇이, "then": 그래서 이번엔}]"""
     lacking = []
-    if mbti.parse_order(ctx.get("order")):
-        pass  # 순위를 정했으면 퍼센트가 없어도 가중치를 정할 수 있다
-    elif not mbti.parse(ctx.get("mbti")):
-        lacking.append({"what": "혼밥 MBTI가 없어요 (앱에서 혼밥 MBTI 테스트를 하면 돼요)",
-                        "then": "거리 2점, 나머지는 똑같이 나누고 MBTI 보정은 하지 않아요"})
-    else:
-        _, problem = mbti.parse_pct(ctx["mbti"], ctx.get("mbti_pct"))
-        if problem == "퍼센트 없음":
-            lacking.append({"what": "혼밥 MBTI 퍼센트가 없어요 (앱에서 '지금 보내기'를 다시 누르거나 직접 정해 주세요)",
-                            "then": "거리 2점, 나머지 8점은 네 항목이 똑같이 나눠요"})
-        elif problem:
-            lacking.append({"what": f"혼밥 MBTI 퍼센트가 이상해요: {problem}", "then": "거리 2점, 나머지 8점은 네 항목이 똑같이 나눠요"})
+    if not rank.parse_order(ctx.get("order")):
+        lacking.append({"what": "중요 순위가 없어요 (앱에서 순위를 정하면 돼요)", "then": "거리 2점, 나머지는 똑같이 나눠요"})
     if missing:
         lacking.append({"what": f"아직 없는 에이전트: {', '.join(missing)}", "then": "있는 에이전트끼리 비율을 나눠 계산해요"})
     if assumed:
@@ -118,15 +104,29 @@ def km(radius_m):
     return f"{radius_m / 1000:g}km"
 
 
-def pick_with_expansion(stores, area=0, count=CANDIDATES, steps=RADIUS_STEPS):
-    """1km 안에 count곳이 안 되면 범위를 steps 순서로 넓혀서 count곳을 채운다.
-    돌려주는 값: (후보, 쓴 범위 m, 1km 안에 있던 수). 끝까지 넓혀도 모자라면 있는 만큼."""
-    in_first = len(pick_candidates(stores, area, steps[0], count))
+def pick_with_expansion(stores, area=0, count=CANDIDATES, steps=RADIUS_STEPS, alive=len):
+    """1km 안에서 탈락하지 않을 가게가 WANT곳이 안 될 때만 범위를 steps 순서로 넓힌다 (2026-11-30 기준 8).
+    alive(후보) = 탈락하지 않을 수. 돌려주는 값: (후보, 쓴 범위 m, 1km 안의 탈락하지 않을 수)."""
+    in_first = None
     for radius in steps:
         got = pick_candidates(stores, area, radius, count)
-        if len(got) >= count:
+        left = alive(got) if got else 0
+        in_first = left if in_first is None else in_first
+        if left >= WANT or len(got) >= count:   # 가까운 count곳을 채웠으면 넓혀도 같은 가게들이다
             break
     return got, radius, in_first
+
+
+def survivors_of(ready, stores, ctx):
+    """이 후보들로 ②③을 미리 해 봤을 때 탈락하지 않는 수 (말하지 않고, 에이전트의 상태도 바꾸지 않는다)"""
+    for a in ready:
+        share = getattr(a["module"], "share", None)
+        if share:
+            stores, _ = share(a["state"], stores, ctx)
+    states = {a["name"]: (a["module"].candidates(a["state"], stores, ctx)[0] if hasattr(a["module"], "candidates")
+                          else a["state"]) for a in ready}
+    checks = [(a["module"].check, states[a["name"]]) for a in ready if hasattr(a["module"], "check")]
+    return sum(all(check(state, s, ctx)[0] for check, state in checks) for s in stores)
 
 
 def pick_candidates(stores, area=0, radius=RADIUS_M, count=CANDIDATES):
@@ -186,6 +186,23 @@ def objection(scorers, rows, weights):
     return {"agent": a, "proposed": row["store"], "current": top["store"], "message": message}
 
 
+def key_of(store):
+    """답에 쓰는 가게 표시: 번호. 번호가 없는 자료는 이름 (이름이 같은 다른 가게가 있어 번호가 먼저다)"""
+    return store["name"] if store.get("id") is None else store["id"]
+
+
+def answer_of(ctx, rows, stores):
+    """사용자의 답 'pick:번호' -> ("pick", 가게). 지금 묻는 가게(stores)에 대한 답이 아니면 (None, None).
+    예전 화면이 이름으로 보낸 답은 그 이름이 후보에 하나뿐일 때만 받는다"""
+    word, _, key = str(ctx.get("choice") or "").partition(":")
+    if word not in ("pick", "keep") or not key:
+        return None, None
+    found = [s for s in stores if str(key_of(s)) == key]
+    if not found and sum(row["store"]["name"] == key for row in rows) == 1:
+        found = [s for s in stores if s["name"] == key]
+    return (word, found[0]) if len(found) == 1 else (None, None)
+
+
 def ask_user(rows, proposal, answers, weights, say):
     """에이전트는 정하지 않는다. 반론한 에이전트가 사용자에게 장점을 말하고, 다른 에이전트는 그대로 두자고
     설득한 뒤, 반론 가게로 갈지 사용자에게 묻는다. 점수는 누구도 바꾸지 않는다. (사용자에게 보여 줄 질문, 말한 목록)"""
@@ -220,11 +237,13 @@ def ask_user(rows, proposal, answers, weights, say):
                  f"{top['scores'][n].get('why', '')}".strip(), "설득")
     say("조율자", f"{new_name}에 갈까요? 점수는 바꾸지 않아요 "
                  f"(지금 1순위 {old_name} {top['total']:g}점, {new_name} {pick['total']:g}점).")
+    key = key_of(pick["store"])
     return {"question": f"{new_name}에 갈까요?", "store": new_name, "current": old_name,
+            "store_id": pick["store"].get("id"), "current_id": top["store"].get("id"),
             "options": [
-                {"value": f"pick:{new_name}", "label": "네, 여기로 갈게요",
+                {"value": f"pick:{key}", "label": "네, 여기로 갈게요",
                  "detail": f"{new_name} {pick['total']:g}점을 오늘의 선택으로"},
-                {"value": f"keep:{new_name}", "label": "아니요, 그대로 둘게요",
+                {"value": f"keep:{key}", "label": "아니요, 그대로 둘게요",
                  "detail": f"1순위 {old_name} {top['total']:g}점 유지"}]}, talk
 
 
@@ -235,7 +254,7 @@ def who(name, assumed):
 def run(ctx=None, stores=None, agents=None, missing=None, assume_missing=False, assumed=None):
     """조율자 실행. 결과(dict)와 사람이 읽는 글(result['text']), 대화 기록(result['log'])을 돌려준다.
     assume_missing=True면 없는 에이전트를 '있다고 가정'한 임시 에이전트로 채운다."""
-    ctx = {"now": datetime.now(), "hurry": False, "budget": None, "area": 0, "mbti": None, **(ctx or {})}
+    ctx = {"now": datetime.now(), "budget": None, "area": 0, **(ctx or {})}
     if agents is None:
         agents, missing = load_agents()
     missing = list(missing or [])
@@ -250,12 +269,8 @@ def run(ctx=None, stores=None, agents=None, missing=None, assume_missing=False, 
             return {"ok": False, "text": text, "log": []}
         stores = app_data.stores(data)
         ctx.setdefault("diary", app_data.diary(data))
-        ctx["mbti"] = ctx["mbti"] or data.get("mbti")
-        if ctx.get("mbti_pct") is None and ctx["mbti"] == data.get("mbti"):
-            ctx["mbti_pct"] = data.get("mbti_pct")
-    ctx["pct"], _ = mbti.parse_pct(ctx["mbti"], ctx.get("mbti_pct")) if mbti.parse(ctx["mbti"]) else (None, "")
 
-    ctx["order"] = mbti.parse_order(ctx.get("order"))
+    ctx["order"] = rank.parse_order(ctx.get("order"))
     lines, log = [], []
     step = {"now": ""}
 
@@ -284,7 +299,7 @@ def run(ctx=None, stores=None, agents=None, missing=None, assume_missing=False, 
             failed.append(agent["name"])
         else:
             ready.append({**agent, "state": state})
-    for a in ready:  # 이번엔 점수로 가를 수 없다고 하는 에이전트 (가격: 맛우선파) -> 가중치를 나머지에 나눈다
+    for a in ready:  # 이번엔 점수로 가를 수 없다고 하는 에이전트 (취향: 일기도 고른 취향도 없음) -> 가중치를 나머지에 나눈다
         weightless = getattr(a["module"], "weightless", None)
         a["weightless"] = bool(weightless and weightless(a["state"], ctx))
     for a in ready:  # 날씨의 체감온도는 다른 에이전트도 쓴다 (거리: "4도인데 …")
@@ -293,16 +308,12 @@ def run(ctx=None, stores=None, agents=None, missing=None, assume_missing=False, 
 
     section("① 에이전트 의견")
     names = [a["name"] for a in ready]
-    who_line = (f"혼밥 MBTI는 {mbti.label(ctx['mbti'])}예요" if mbti.parse(ctx["mbti"])
-                else "혼밥 MBTI는 아직 없어요")
-    say("조율자", f"오늘 점심을 같이 정해 볼게요. {who_line}"
-                 + (", 시간이 없으시대요" if ctx["hurry"] else "") + f". 참여: {', '.join(names) or '없음'}. "
+    say("조율자", "오늘 점심을 같이 정해 볼게요."
+                 f" 참여: {', '.join(names) or '없음'}. "
                  "날씨와 취향부터 들어볼게요.")
     lacking = precheck(ctx, missing, assumed, failed)
     if ctx["order"]:
         say("조율자", f"정해 주신 중요 순위는 {rank_label(ctx['order'])}예요. 이 순위로 가중치를 정할게요.")
-    elif ctx["pct"]:
-        say("조율자", f"혼밥 MBTI 퍼센트는 {mbti.pct_label(ctx['pct'])}예요. 이 퍼센트로 가중치를 정할게요.")
     if lacking:
         say("조율자", "시작 전에 부족한 게 있어요. " + " ".join(f"{i}) {x['what']} → {x['then']}."
                                                      for i, x in enumerate(lacking, 1)))
@@ -317,25 +328,30 @@ def run(ctx=None, stores=None, agents=None, missing=None, assume_missing=False, 
 
     # ② 후보 → 메뉴 공유(share) → 후보를 받아 준비하는 에이전트(candidates: 거리는 도보 시간을 잰다)
     section("② 후보 선정")
-    for a in ready:  # 후보를 고르기 전에 가게를 빼는 에이전트 (메뉴: 1인 메뉴가 없는 2인분 가게)
+    given = [dict(store) for store in stores]   # 처음 받은 가게 자료의 사본 (검증이 대조한다)
+    screened = set()   # 후보를 고르기 전에 가게를 뺀 에이전트
+    for a in ready:  # 후보를 고르기 전에 가게를 빼는 에이전트 (메뉴: 1인 메뉴가 없는 2인분 가게, 가격: 예산을 넘는 가게)
         screen = getattr(a["module"], "before_candidates", None)
         if screen:
             stores, said = screen(a["state"], stores, ctx)
             if said:
+                screened.add(a["name"])
                 say(a["name"], said)
     wanted = f"{ctx['category']} 가게 중에서 " if ctx.get("category") else ""
     finder = "거리" if any(a["name"] == "거리" for a in ready) else "조율자"  # 후보를 찾았다고 말하는 에이전트
     if finder == "거리":
         say("조율자", f"거리 에이전트, 1km 안 {wanted}가까운 가게를 찾아 주세요.")
-    candidates, radius, in_first = pick_with_expansion(stores, ctx["area"])
+    candidates, radius, in_first = pick_with_expansion(
+        stores, ctx["area"], alive=lambda got: survivors_of(ready, got, ctx))
     ctx["radius_m"] = radius   # 거리 에이전트가 쓴 범위 (리포트에 남긴다)
-    kind = f"{ctx['category']} " if ctx.get("category") else ""
+    kind = ("예산에 맞는 " if "가격" in screened else "") + (f"{ctx['category']} " if ctx.get("category") else "")
     if not candidates:
         return end(f"{km(radius)} 안에도 {kind}후보가 없어요.", failed=failed)
     if radius > RADIUS_STEPS[0]:
-        say(finder, f"1km 안에는 {kind}가게가 {in_first}곳뿐이라 {km(radius)}까지 넓혀서 찾았어요.")
-    if len(candidates) < CANDIDATES:
-        say(finder, f"{km(radius)}까지 넓혀도 {kind}가게가 {len(candidates)}곳뿐이라 있는 곳만 볼게요.")
+        say(finder, f"1km 안에는 추천할 {kind}가게가 {in_first}곳뿐이라 {km(radius)}까지 넓혀서 찾았어요.")
+    left = survivors_of(ready, candidates, ctx)
+    if left < WANT:
+        say(finder, f"{km(radius)}까지 봐도 추천할 {kind}가게가 {left}곳뿐이라 있는 곳만 볼게요.")
     say(finder, f"{km(radius)} 안 {wanted}가까운 후보 {len(candidates)}곳을 찾아봤어요: {', '.join(s['name'] for s in candidates)}.")
     if any(hasattr(a["module"], "share") for a in ready):
         say("조율자", "메뉴 에이전트, 메뉴를 공유해 주세요.")
@@ -370,7 +386,7 @@ def run(ctx=None, stores=None, agents=None, missing=None, assume_missing=False, 
                 if not ok:
                     reasons.append(f"{a['name']}: {why}")
         (dropped if reasons else survivors).append((store, reasons))
-        table.append({"store": store["name"], "facts": facts, "dropped": reasons})
+        table.append({"id": store.get("id"), "store": store["name"], "facts": facts, "dropped": reasons})
         shown = " · ".join(f"{EMOJI.get(n, '')} {f}" for n, f in facts.items())
         result = "탈락 (" + " / ".join(reasons) + ")" if reasons else "통과"
         lines.append(f"{store['name']}: {shown} → {result}" if shown else f"{store['name']} → {result}")
@@ -380,8 +396,8 @@ def run(ctx=None, stores=None, agents=None, missing=None, assume_missing=False, 
 
     # ④ 1차 점수
     section("④ 1차 점수")
-    weights = weights_for(ready, ctx["hurry"], ctx["pct"], ctx["order"])
-    base = weights_for(ready, ctx["hurry"])  # MBTI 퍼센트가 없을 때의 값
+    weights = weights_for(ready, ctx["order"])
+    base = weights_for(ready)  # 순위가 없을 때의 값
     scorers = [a for a in ready if a["name"] in weights]
     rows = []
     for store in survivors:
@@ -391,8 +407,8 @@ def run(ctx=None, stores=None, agents=None, missing=None, assume_missing=False, 
     rows.sort(key=lambda row: -row["total"])
     say("조율자", f"점수를 합쳐 볼게요. 가중치(총합 {TOTAL_POINTS}) {points_label(weights)}."
                  + (" 거리까지 정해 주신 순위대로 나눴어요." if "D" in (ctx["order"] or []) else
-                    f" 거리는 정해 둔 몫이고, 나머지는 {'정해 주신 순위' if ctx['order'] else '혼밥 MBTI 퍼센트'}대로 나눴어요."
-                    if (ctx["order"] or ctx["pct"]) and "거리" in weights else ""))
+                    " 거리는 정해 둔 몫이고, 나머지는 정해 주신 순위대로 나눴어요."
+                    if ctx["order"] and "거리" in weights else ""))
     for row in rows:
         detail = " · ".join(f"{n} {s['score']:g}" for n, s in row["scores"].items())
         lines.append(f"{row['store']['name']}: {row['total']:g}점  ({detail})")
@@ -446,15 +462,14 @@ def run(ctx=None, stores=None, agents=None, missing=None, assume_missing=False, 
             change = answer.get("확실도_낮춤")  # 예: {"가게": "A 국밥집", "확실도": "중간"} — 점수는 그대로
             if change:
                 for row in rows:
-                    if row["store"]["name"] == change["가게"] and other["name"] in row["scores"]:
+                    if (row["store"].get("id"), row["store"]["name"]) == (change.get("번호"), change["가게"]) and other["name"] in row["scores"]:
                         row["scores"][other["name"]]["확실도"] = change["확실도"]
                         row.setdefault("낮아진확실도", []).append((other["name"], change))
         votes = [d["stance"] for d in debate[1:]]
         say("조율자", f"동의 {votes.count('동의')} · 반대 {votes.count('반대')} · 판단 안 함 {votes.count('판단 안 함')}.")
         choice, _ = ask_user(rows, proposal, [(d["agent"], d["stance"]) for d in debate[1:]], weights, say)
-        # 사용자의 답: 'pick:가게' 또는 'keep:가게'. 지금 묻는 가게에 대한 답일 때만 반영한다
-        if ctx.get("choice") in [o["value"] for o in choice["options"]]:
-            chosen = ctx["choice"].split(":", 1)[0]
+        chosen, _ = answer_of(ctx, rows, [proposed])   # 지금 묻는 가게에 대한 답일 때만 반영한다
+        if chosen:
             if chosen == "pick":    # 순서만 바꾼다. 점수는 그대로
                 rows.sort(key=lambda row: (row["store"] is not proposal["proposed"], -row["total"]))
                 say("조율자", f"고르신 대로 오늘은 {choice['store']}에 가요. 점수는 그대로예요.")
@@ -462,11 +477,12 @@ def run(ctx=None, stores=None, agents=None, missing=None, assume_missing=False, 
                 say("조율자", f"고르신 대로 점수는 그대로 둘게요. 1순위는 {josa(choice['current'], '이에요', '예요')}.")
     elif tie:
         choice = {"tie": True, "question": f"{len(tied)}곳이 동점이에요. 어디로 갈까요?", "total": top["total"],
-                  "options": [{"value": f"pick:{row['store']['name']}", "label": row["store"]["name"],
+                  "options": [{"value": f"pick:{key_of(row['store'])}", "id": row["store"].get("id"), "label": row["store"]["name"],
                                "detail": f"{row['total']:g}점"} for row in tied]}
-        picked = next((row for row in tied if ctx.get("choice") == f"pick:{row['store']['name']}"), None)
+        word, store = answer_of(ctx, rows, [row["store"] for row in tied])
+        picked = next((row for row in tied if row["store"] is store), None) if word == "pick" else None
         if picked:   # 순서만 바꾼다. 점수는 그대로
-            chosen, choice["store"] = "pick", picked["store"]["name"]
+            chosen, choice["store"], choice["store_id"] = "pick", picked["store"]["name"], picked["store"].get("id")
             rows.sort(key=lambda row: (row is not picked, -row["total"]))
             say("조율자", f"고르신 대로 오늘은 {choice['store']}에 가요. 점수는 그대로예요.")
     else:
@@ -477,7 +493,7 @@ def run(ctx=None, stores=None, agents=None, missing=None, assume_missing=False, 
     walker = next((a for a in ready if a["name"] == "거리" and hasattr(a["module"], "describe")), None)
     pricer = next((a for a in ready if a["name"] == "가격" and hasattr(a["module"], "describe")), None)
     final = []
-    shown = len(tied) if tie else 3   # 동점이면 1위와 점수가 같은 곳만
+    shown = max(len(tied), WANT)   # 1위 동점은 모두, 모자라면 다음 점수의 가게로 WANT곳을 채운다 (기준 10)
     for place, row in enumerate(rows[:shown], 1):
         walk = walker["module"].describe(walker["state"], row["store"], ctx) if walker else None
         price = pricer["module"].describe(pricer["state"], row["store"], ctx) if pricer else None
@@ -499,11 +515,12 @@ def run(ctx=None, stores=None, agents=None, missing=None, assume_missing=False, 
             notes.append(f"확실도 낮음: {', '.join(low)} 정보가 부족해요.")
         if chosen == "pick" and place == 1:
             notes.insert(0, "직접 고르신 곳이에요. 점수는 바꾸지 않았어요.")
-        rank = "공동 1위" if tie and chosen != "pick" and row["total"] == top["total"] else f"{place}순위"
-        head = f"{rank}: {label(row['store'], walk, price)} - {row['total']:g}점"
+        place_label = "공동 1위" if tie and chosen != "pick" and row["total"] == top["total"] else f"{place}순위"
+        head = f"{place_label}: {label(row['store'], walk, price)} - {row['total']:g}점"
         lines.append(head)
         lines += [f"  {note}" for note in notes]
-        final.append({"place": place, "head": head, "notes": notes})
+        final.append({"place": place, "head": head, "notes": notes,   # name·walk·price: 웹 화면이 가게를 찾고 보여 줄 때 쓴다
+                      "id": row["store"].get("id"), "name": row["store"]["name"], "walk": walk, "price": price})
 
     extra = []
     if chosen == "pick":
@@ -520,17 +537,14 @@ def run(ctx=None, stores=None, agents=None, missing=None, assume_missing=False, 
         extra.append(f"{len(tied)}곳의 점수가 같아요. 가까운 순으로 적었어요.")
     elif chosen != "pick" and len(rows) > 1 and rows[0]["total"] - rows[1]["total"] < CLOSE_GAP:
         extra.append(f"1·2위 점수 차이가 {rows[0]['total'] - rows[1]['total']:.2f}점이라, 조건이 바뀌면 순위가 바뀔 수 있어요.")
-    if chosen != "pick" and not ctx["hurry"] and "거리" in weights and len(rows) > 1:
-        urgent = weights_for(ready, True, ctx["pct"], ctx["order"])
-        again = max(rows, key=lambda row: sum(row["scores"][n]["score"] * urgent[n] / 100 for n in urgent))
-        if again is not rows[0]:
-            extra.append(f"\"시간이 없어요\"라고 하면 거리 비중이 올라가서 {josa(again['store']['name'], '이', '가')} 1순위가 돼요.")
     if assumed:
         extra.append(f"'(가정)'이 붙은 {', '.join(assumed)} 에이전트는 진짜가 아니라, 설명한 역할을 단순한 규칙으로 흉내 낸 임시 에이전트예요.")
     if missing:
         extra.append(f"아직 없는 에이전트: {', '.join(missing)} (있는 에이전트끼리 비율을 나눠 계산했어요)")
     if failed:
         extra.append(f"이번에 준비하지 못한 에이전트: {', '.join(failed)} (빼고 계산했어요)")
+    if len(final) < WANT:
+        extra.append(f"추천할 수 있는 곳이 {len(final)}곳뿐이에요 (후보 {len(candidates)}곳 중 {len(dropped)}곳 탈락).")
     if tie and chosen != "pick":
         say("조율자", f"오늘은 {len(tied)}곳이 공동 1위예요. 마음 가는 곳으로 가세요.")
     else:
@@ -540,17 +554,20 @@ def run(ctx=None, stores=None, agents=None, missing=None, assume_missing=False, 
     if extra:
         lines.append("\n참고")
         lines += [f"· {note}" for note in extra]
-    return {"ok": True, "text": "\n".join(lines), "log": log, "ranking": rows, "dropped": dropped,
+
+    # ⑦ 검증: 최종 답을 규칙 8가지로 점검한다. 승인·반려만 내고 점수와 순위는 고치지 않는다
+    section("⑦ 검증")
+    say("조율자", "검증 에이전트, 최종 답을 점검해 주세요.")
+    verdict = verify_agent.check(rows, dropped, final, weights, ctx, source=given, notes=extra, choice=choice, chosen=chosen)
+    say("검증", verify_agent.summary(verdict), "승인" if verdict["decision"] == "approve" else "반려")
+    return {"ok": True, "verify": verdict, "text": "\n".join(lines), "log": log, "ranking": rows, "dropped": dropped,
             "choice": choice, "chosen": chosen,
             "table": table, "debate": debate, "weights": weights, "missing": missing, "failed": failed,
-            "assumed": assumed, "final": final, "notes": extra, "mbti": ctx["mbti"], "pct": ctx["pct"],
+            "assumed": assumed, "final": final, "notes": extra,
             "base_weights": base, "lacking": lacking}
 
 
 if __name__ == "__main__":
     import sys
-    # python coordinator.py 가정  -> 없는 에이전트를 가정해서 채움 / 급함 -> 시간이 없어요
-    # python coordinator.py 50 75 60 70 -> 혼밥 MBTI 퍼센트(날씨파·구석자리파·탐험파·알뜰파 쪽 %)를 직접 정함
-    numbers = [float(a) for a in sys.argv[1:] if a.replace(".", "", 1).isdigit()]
-    ctx = {"hurry": "급함" in sys.argv, **({"mbti_pct": numbers} if numbers else {})}
-    print(run(ctx, assume_missing="가정" in sys.argv)["text"])
+    # python coordinator.py 가정  -> 없는 에이전트를 가정해서 채움
+    print(run(assume_missing="가정" in sys.argv)["text"])

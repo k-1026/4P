@@ -10,7 +10,7 @@ WALK_M_PER_MIN = 70      # 성인 평균 보행 속도
 DETOUR = 1.3             # 직선거리 대비 실제 길 우회 비율
 LOW_ACCURACY_M = 300     # 내 위치 오차가 이보다 크면 확실도 낮춤
 OBJECTION = {"far_min": 7, "closer_by_min": 4, "max_score_gap": 1.0, "cold_c": 5}
-REBUT = {"small_gap_min": 2, "small_gap_min_urgent": 1, "cold_c": 5}
+REBUT = {"small_gap_min": 2, "cold_c": 5}
 
 
 def _round(x):  # JS Math.round
@@ -36,7 +36,7 @@ def _is_temp(weather):
 
 
 def build_report(places, origin, options=None):
-    """후보의 도보 시간과 거리 점수. 가장 가까운 곳 10점, 1분마다 1점(급하면 2점)씩 깎는다."""
+    """후보의 도보 시간과 거리 점수. 가장 가까운 곳 10점, 1분마다 1점씩 깎는다."""
     options = options or {}
     accuracy = origin.get("accuracy_m")
     low_origin = accuracy is not None and accuracy > LOW_ACCURACY_M
@@ -52,12 +52,11 @@ def build_report(places, origin, options=None):
     candidates.sort(key=lambda c: math.inf if c["walk_min"] is None else c["walk_min"])
     timed = [c["walk_min"] for c in candidates if c["walk_min"] is not None]
     nearest = min(timed) if timed else None
-    per_min = 2 if options.get("urgent") else 1
     for c in candidates:
         c["distance_score"] = (None if c["walk_min"] is None
-                               else max(0, _round(10 - (c["walk_min"] - nearest) * per_min)))
+                               else max(0, _round(10 - (c["walk_min"] - nearest))))
     return {"agent": "distance", "ok": True, "origin": origin,
-            "criteria": {"radius_m": options.get("radius_m", RADIUS_M), "urgent": bool(options.get("urgent"))},
+            "criteria": {"radius_m": options.get("radius_m", RADIUS_M)},
             "candidates": candidates}
 
 
@@ -89,7 +88,7 @@ def objection(report, first_ranking=None, weather=None, **_):
     return {"agent": "distance", "target": top["id"], "prefer": alt["id"], "message": message}
 
 
-def rebut(report, sender, proposed, current, weather=None, urgent=None, **_):
+def rebut(report, sender, proposed, current, weather=None, **_):
     """다른 에이전트가 미는 가게와 지금 1순위를 도보 시간으로 비교한다. 점수는 바꾸지 않는다."""
     def find(key):
         if not report or not report.get("ok"):
@@ -102,8 +101,7 @@ def rebut(report, sender, proposed, current, weather=None, urgent=None, **_):
         missing = [label(x, key) for x, key in ((p, proposed), (c, current)) if not x or x["walk_min"] is None]
         return {"stance": "판단 안 함",
                 "message": f"{sender} 의견에 대해: {', '.join(missing)}의 도보 시간을 몰라서 거리로는 비교할 수 없어요."}
-    is_urgent = bool(urgent) if urgent is not None else bool(report["criteria"].get("urgent"))
-    small = REBUT["small_gap_min_urgent"] if is_urgent else REBUT["small_gap_min"]
+    small = REBUT["small_gap_min"]
     diff = p["walk_min"] - c["walk_min"]
     temp = _is_temp(weather)
     if abs(diff) < small:
@@ -114,8 +112,6 @@ def rebut(report, sender, proposed, current, weather=None, urgent=None, **_):
         text = f"{josa(p['name'], '은', '는')} {p['walk_label']}이라 {c['name']}보다 {diff}분 더 걸려요."
         if temp is not None and temp <= REBUT["cold_c"]:
             text += f" {_num(temp)}도라 오래 걷기엔 추워요."
-        if is_urgent:
-            text += " 시간이 없으시니 가까운 쪽이 나아요."
     else:
         stance = "동의"
         text = f"{josa(p['name'], '이', '가')} {c['name']}보다 {-diff}분 더 가까워요 ({p['walk_label']})."

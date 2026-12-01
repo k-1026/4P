@@ -6,7 +6,6 @@ import re
 from datetime import date, datetime
 
 import app_data
-import mbti
 
 FOLDER = os.path.dirname(os.path.abspath(__file__))
 DIARY = "혼밥일기.json"      # 사용자가 남긴 혼밥일기 (지금은 샘플)
@@ -45,10 +44,6 @@ UNSURE_AFTER = ("던데", "다고 해", "다고 들", "길래", "다는데", "�
 
 NO_RECORD = 6  # 그 가게도, 같은 음식 종류도 기록이 없을 때 주는 기본 점수
 REPEAT_PENALTY = {0: 3, 1: 3, 2: 1}  # 며칠 전에 같은 종류를 먹었나 -> 빼는 점수 (오늘·어제 -3, 그제 -1)
-# 혼밥 MBTI 보정: 탐험파는 안 가본 곳을, 단골파는 가봤던 곳(혼밥일기 별점 4점 이상)을 더 밀어 준다
-EXPLORER_NEW, EXPLORER_VISITED = 3, -2   # 탐험파: 안 가본 곳 +3, 가본 곳 -2
-REGULAR_VISITED, REGULAR_NEW = 3, -1     # 단골파: 가봤던 곳(별점 4점 이상) +3, 안 가본 곳 -1
-REGULAR_OK = 1                           # 단골파: 가봤던 곳(별점 3점 이상 4점 미만) +1, 3점 미만은 0
 REPEAT_WORDS = {0: "오늘 이미", 1: "어제", 2: "그제"}
 
 
@@ -162,8 +157,9 @@ def read_entry(entry):
 
 # 3. 취향 요약표 만들기 (매일 최신화할 때 쓴다)
 def build_profile(diary, stores, today):
-    """stores: 가게 이름 -> 음식 종류. 지금은 가게정보.csv, 메뉴 에이전트가 생기면 거기서 받는다."""
+    """stores: 가게 이름(앱은 가게 번호도) -> 음식 종류. 지금은 가게정보.csv, 메뉴 에이전트가 생기면 거기서 받는다."""
     kinds, shops, points, recent = {}, {}, {}, []
+    by_id = {}   # 가게 번호 -> 같은 표 (이름이 같은 다른 가게를 구별한다)
     bad_count, unknown = {}, []
     used = skipped = 0
     entries = []
@@ -177,7 +173,8 @@ def build_profile(diary, stores, today):
         if when > today:  # 미래 날짜는 쓰지 않는다
             continue
         used += 1
-        kind = stores.get(name, "기타")
+        number = entry.get("번호")
+        kind = stores.get(number) or stores.get(name, "기타")
         if name not in stores and name not in unknown:
             unknown.append(name)  # 음식 종류를 모르는 가게 (메뉴 에이전트에게 물어볼 목록)
         review = analyze_review(entry.get("후기"))
@@ -191,12 +188,15 @@ def build_profile(diary, stores, today):
         k["횟수"] += 1
         k["별점합"] += kind_value
 
-        s = shops.setdefault(name, {"종류": kind, "횟수": 0, "별점합": 0})
-        s["횟수"] += 1
-        s["별점합"] += value
-        s.update({"마지막날": when.isoformat(), "마지막별점": stars,
-                  "마지막후기": entry.get("후기", ""), "좋은말": good, "나쁜말": bad,
-                  "서비스불만": review["서비스불만"]})
+        for table, key in ((shops, name), (by_id, number)):
+            if key is None:
+                continue
+            s = table.setdefault(key, {"종류": kind, "횟수": 0, "별점합": 0})
+            s["횟수"] += 1
+            s["별점합"] += value
+            s.update({"마지막날": when.isoformat(), "마지막별점": stars,
+                      "마지막후기": entry.get("후기", ""), "좋은말": good, "나쁜말": bad,
+                      "서비스불만": review["서비스불만"]})
 
         for point in entry.get("혼밥포인트", []):
             points[point] = points.get(point, 0) + 1
@@ -207,7 +207,7 @@ def build_profile(diary, stores, today):
         if days in REPEAT_PENALTY:
             recent.append({"며칠전": days, "가게": name, "종류": kind})
 
-    for table in (kinds, shops):
+    for table in (kinds, shops, by_id):
         for item in table.values():
             item["평균별점"] = round(item.pop("별점합") / item["횟수"], 1)
 
@@ -219,7 +219,7 @@ def build_profile(diary, stores, today):
     often = [point for point, count in sorted(points.items(), key=lambda p: -p[1])
              if count >= 3 and count * 2 >= used]
     return {"버전": VERSION, "만든날": today.isoformat(), "기록수": used, "읽지못한일기": skipped,
-            "종류를모르는가게": unknown, "종류별": kinds, "가게별": shops,
+            "종류를모르는가게": unknown, "종류별": kinds, "가게별": shops, "번호별": by_id,
             "좋아하는종류": liked, "덜좋아하는종류": disliked, "최근": recent,
             "자주고른포인트": {point: points[point] for point in often},
             "자주나온불만": [word for word, count in bad_count.items() if count >= 2]}
@@ -307,29 +307,9 @@ def unknown_note(profile):
     return f"{names}의 음식 종류를 몰라서 겹치는지 확인하지 못했어요."
 
 
-# 혼밥 MBTI의 탐험파/단골파 (점수는 위 EXPLORER_*, REGULAR_*)
-#   탐험파: 안 가본 곳 +3 · 가본 곳 -2
-#   단골파: 혼밥일기에서 가봤고 별점 4점 이상인 곳 +3 · 3점 이상 +1 · 3점 미만 0 · 안 가본 곳 -1
-def mbti_bonus(profile, store, code):
-    shop = profile["가게별"].get(store)
-    if mbti.has(code, "탐험파"):
-        if shop:
-            return EXPLORER_VISITED, f"탐험파라 가본 곳은 {EXPLORER_VISITED}점"
-        return EXPLORER_NEW, f"탐험파라 안 가본 곳은 +{EXPLORER_NEW}점"
-    if mbti.has(code, "단골파"):
-        if shop and shop["평균별점"] >= 4:
-            return REGULAR_VISITED, f"단골파라 가봤던 곳(별점 {shop['평균별점']:g}점)은 +{REGULAR_VISITED}점"
-        if shop and shop["평균별점"] >= 3:
-            return REGULAR_OK, f"단골파라 가봤던 곳(별점 {shop['평균별점']:g}점)은 +{REGULAR_OK}점"
-        if not shop:
-            return REGULAR_NEW, f"단골파라 안 가본 곳은 {REGULAR_NEW}점"
-    return 0, ""
-
-
 # 6. 가게의 취향 점수 (0~10). 퍼센트를 곱해 합치는 일은 조율자가 한다
-def score(profile, store, food_type, code=None):
-    """가게에 간 기록이 있으면 그 별점, 없으면 같은 종류의 평균 별점을 쓴다 (별점 x 2).
-    code는 혼밥 MBTI (없으면 MBTI 보정 없음)."""
+def score(profile, store, food_type):
+    """가게에 간 기록이 있으면 그 별점, 없으면 같은 종류의 평균 별점을 쓴다 (별점 x 2)."""
     shop = profile["가게별"].get(store)
     kind = profile["종류별"].get(food_type) if food_type != "기타" else None
     if shop:
@@ -341,10 +321,8 @@ def score(profile, store, food_type, code=None):
     if sure == "높음" and unknown_recent(profile):  # 최근에 겹쳤을 수도 있으니 낮춘다
         sure = "중간"
     days = _repeat(profile, food_type)
-    bonus, why = mbti_bonus(profile, store, code)
-    points = min(10, max(0, base - REPEAT_PENALTY.get(days, 0) + bonus))
-    return {"agent": "취향", "score": round(points, 1), "confirmed": sure != "낮음", "확실도": sure,
-            "mbti": why}
+    points = min(10, max(0, base - REPEAT_PENALTY.get(days, 0)))
+    return {"agent": "취향", "score": round(points, 1), "confirmed": sure != "낮음", "확실도": sure}
 
 
 # 반론에 쓰는 근거 한 문장 (강한 근거부터: 연속 먹기 > 가게 기록 > 종류 기록 > 기록 없음)
@@ -373,8 +351,8 @@ def reason(profile, store, food_type):
 
 
 # 7. 다른 에이전트의 말에 답하기: 이 가게가 취향에 맞는지만 판단한다
-def reply(profile, sender, store, food_type, code=None):
-    result = score(profile, store, food_type, code)
+def reply(profile, sender, store, food_type):
+    result = score(profile, store, food_type)
     repeated = _repeat(profile, food_type) is not None
     if repeated or (result["confirmed"] and result["score"] < 5):
         fits = False
@@ -383,19 +361,16 @@ def reply(profile, sender, store, food_type, code=None):
     else:
         fits = True
     note = unknown_note(profile)
-    if result.get("mbti"):
-        note = (note + " " if note else "") + f"({result['mbti']})"
     message = (f"{sender} 의견 확인했어요. {reason(profile, store, food_type)}"
                f"{' ' + note if note else ''} (확실도 {result['확실도']})")
     return {"agent": "취향", "to": sender, "store": store, "fits": fits, "message": message}
 
 
 # 8. 반론하기: 상대가 미는 가게와 지금 1순위 가게를 취향 점수로 비교한다
-def rebut(profile, sender, proposed, proposed_type, current, current_type, hurry=False, code=None):
-    """proposed는 상대가 미는 가게, current는 지금 1순위 가게.
-    hurry=True(사용자가 '시간이 없어요')면 반대하지 않고 참고할 점만 말한다."""
-    new = score(profile, proposed, proposed_type, code)
-    old = score(profile, current, current_type, code)
+def rebut(profile, sender, proposed, proposed_type, current, current_type):
+    """proposed는 상대가 미는 가게, current는 지금 1순위 가게."""
+    new = score(profile, proposed, proposed_type)
+    old = score(profile, current, current_type)
     why_new = reason(profile, proposed, proposed_type)
     why_old = reason(profile, current, current_type)
     repeated = _repeat(profile, proposed_type) is not None
@@ -403,10 +378,6 @@ def rebut(profile, sender, proposed, proposed_type, current, current_type, hurry
 
     if not new["confirmed"] and not old["confirmed"]:
         stance, text, sure = "판단 안 함", "두 곳 다 기록이 없어서 취향으로는 비교할 수 없어요.", "낮음"
-    elif hurry:
-        stance = "동의"
-        note = f" 다만 {why_new}" if repeated or new["score"] < old["score"] else ""
-        text = f"급하시면 {proposed}도 괜찮아요.{note}"
     elif abs(new["score"] - old["score"]) < 2 and not repeated:
         stance, text = "판단 안 함", f"취향으로는 {josa(proposed, '과', '와')} {current}의 차이가 작아요."
     elif new["score"] < old["score"]:

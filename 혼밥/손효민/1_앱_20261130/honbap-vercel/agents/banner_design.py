@@ -17,6 +17,7 @@ import urllib.request
 
 import auth
 import gemini_chat
+import llm
 
 MAX_PAGE = 600_000
 MAX_IMAGE = 1_500_000   # 이보다 큰 이미지는 건너뛴다
@@ -183,29 +184,19 @@ def handle(body, send=gemini_chat._send, download=_download, check=check_url, fe
             note = "사이트 내용을 읽지 못해서 설명만으로 만들었어요."
         elif not images:
             note = "사이트에서 쓸 수 있는 이미지를 찾지 못해 글과 색으로만 만들었어요."
-    key = os.environ.get("GEMINI_API_KEY", "").strip()
-    if not key or not key.isascii():
-        return {"ok": False, "text": "제미나이 키가 아직 설정되지 않았어요."}
+    if not llm.ready():
+        return {"ok": False, "text": f"{llm.name()} 키(또는 모델 이름)가 아직 설정되지 않았어요."}
     info = gemini_chat.usage()
     if info["limit"] is not None and info["used"] >= info["limit"]:
-        return {"ok": False, "text": "오늘 제미나이 무료 한도를 다 썼어요."}
-    payload = {"systemInstruction": {"parts": [{"text": SYSTEM}]},
-               "contents": [{"role": "user", "parts": [{"text": f"요청: {wish or '없음'}\n사이트 정보: {site or '없음'}"}] + [
-                   part for i, (kind, raw) in enumerate(images) for part in (
-                       {"text": f"이미지 {i}"},
-                       {"inlineData": {"mimeType": kind, "data": base64.b64encode(raw).decode("ascii")}})]}],
-               "generationConfig": {"maxOutputTokens": 900, "responseMimeType": "application/json"}}
-    request = urllib.request.Request(
-        gemini_chat.URL.format(model=info["model"]), data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json", "x-goog-api-key": key})
+        return {"ok": False, "text": "오늘 AI 사용 한도를 다 썼어요."}
     gemini_chat._used["count"] += 1
     try:
-        data = send(request)
-        text = "".join(p.get("text", "") for p in data["candidates"][0]["content"]["parts"]).strip()
+        ask = {"role": "user", "text": f"요청: {wish or '없음'}\n사이트 정보: {site or '없음'}", "images": images}
+        text = llm.chat(SYSTEM, [ask], max_tokens=900, as_json=True, send=send)["text"]
         designs = clean_designs(json.loads(text.removeprefix("```json").removesuffix("```").strip()), len(images))
     except urllib.error.HTTPError as error:
-        return {"ok": False, "text": "제미나이 무료 한도를 넘었어요." if error.code == 429
-                else f"제미나이가 요청을 받지 않았어요 (오류 {error.code})."}
+        return {"ok": False, "text": "AI 사용 한도를 넘었어요." if error.code == 429
+                else f"AI가 요청을 받지 않았어요 (오류 {error.code})."}
     except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError):
         return {"ok": False, "text": "디자인을 만들지 못했어요. 다시 눌러 주세요."}
     if not designs:
