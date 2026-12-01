@@ -49,13 +49,18 @@ class PasswordTest(unittest.TestCase):
         for bad in ("short", "aaaaaaaaaa", "a" + auth.PW_DOMAIN, None, "x" * 200):
             self.assertFalse(self.login(password=bad, signup=True)["ok"], bad)
 
-    def test_same_email_as_admin_or_google_user_gets_no_access(self):
+    def test_admin_email_cannot_just_sign_up_with_a_password(self):
+        """메일을 보낼 수 없으면(이 시험 환경) 관리자 이메일은 비밀번호만으로 가입할 수 없다 — 아무나 관리자 행세 못 하게"""
         got = self.login("boss", signup=True)
-        self.assertEqual((got["ok"], got["admin"]), (True, False))
-        self.assertFalse(auth.is_admin({"token": got["token"]}))
+        self.assertFalse(got["ok"])
+        self.assertNotIn("admin", got)
+        self.assertNotIn(auth._hash("boss" + auth.PW_DOMAIN + auth.PW), auth.profiles(self.users))
+
+    def test_password_account_identity_differs_from_google_account(self):
+        got = self.login("a", signup=True)
         who = auth.email_of({"token": got["token"]})
-        self.assertNotEqual(d.uid_of(who), d.uid_of("boss" + auth.PW_DOMAIN))
-        self.assertEqual(auth.me({"token": got["token"]})["email"], "boss" + auth.PW_DOMAIN)
+        self.assertNotEqual(d.uid_of(who), d.uid_of("a" + auth.PW_DOMAIN))
+        self.assertEqual(auth.me({"token": got["token"]})["email"], "a" + auth.PW_DOMAIN)
 
     def test_five_wrong_tries_lock_the_account_for_a_while(self):
         self.login(signup=True)
@@ -177,6 +182,77 @@ class ResetTest(unittest.TestCase):
             auth.confirm_reset({"email": "a" + auth.PW_DOMAIN, "token": token, "password": "brand-new-pass-1"},
                                path=self.users)
             self.assertIsNone(auth.email_of({"token": old}))
+
+
+class AdminSignupTest(unittest.TestCase):
+    """관리자 이메일로 가입할 때만 거치는 코드 확인 (일반 이메일은 지금도 코드 없이 바로 가입된다)"""
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.dir = folder.name
+        self.users = os.path.join(self.dir, "users.json")
+        self.boss = "boss" + auth.PW_DOMAIN
+        for patcher in (mock.patch.dict(os.environ, {"ADMIN_EMAILS": self.boss, "SESSION_SECRET": "s" * 32,
+                                                     "SMTP_USER": "bot", "SMTP_PASS": "k",
+                                                     "SUPABASE_URL": "", "SUPABASE_SERVICE_KEY": ""}),
+                        mock.patch.object(auth, "PW_ROUNDS", 1000)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        auth._sessions.clear()
+        self.sent = []
+
+    def login(self, email, password=GOOD, **more):
+        def deliver(to, subject, body):
+            self.sent.append((to, subject, body))
+        with mock.patch.object(auth, "_deliver", deliver):
+            return auth.login({"email": email, "password": password, **more}, path=self.users)
+
+    def code_sent(self):
+        self.assertEqual(len(self.sent), 1)
+        return next(line.strip() for line in self.sent[0][2].split("\n") if line.strip().isdigit())
+
+    def test_ordinary_email_signs_up_without_any_code(self):
+        got = self.login("a" + auth.PW_DOMAIN, signup=True)
+        self.assertEqual((got["ok"], got["admin"]), (True, False))
+        self.assertEqual(self.sent, [])
+
+    def test_admin_email_needs_the_mailed_code(self):
+        first = self.login(self.boss, signup=True)
+        self.assertEqual((first["ok"], first.get("code")), (False, "verify_admin"))
+        self.assertEqual(len(self.sent), 1)
+        self.assertIn(self.boss, self.sent[0][0])
+        code = self.code_sent()
+        self.assertFalse(self.login(self.boss, signup=True, code="000000")["ok"])    # 틀린 코드
+        got = self.login(self.boss, signup=True, code=code)
+        self.assertEqual((got["ok"], got["admin"]), (True, True))
+        self.assertTrue(auth.is_admin({"token": got["token"]}))
+        self.assertEqual(auth.me({"token": got["token"]}), {"ok": True, "email": self.boss, "admin": True})
+
+    def test_code_cannot_be_reused_and_expires(self):
+        self.login(self.boss, signup=True)
+        code = self.code_sent()
+        self.login(self.boss, signup=True, code=code)                 # 성공 (계정 생성됨)
+        self.sent.clear()
+        second = self.login(self.boss + "x", signup=True, code=code)  # 이미 지워진 코드, 다른 이메일 모양도 아님
+        self.assertFalse(second["ok"])
+
+    def test_admin_without_smtp_configured_is_refused_not_silently_downgraded(self):
+        with mock.patch.dict(os.environ, {"SMTP_USER": "", "SMTP_PASS": ""}):
+            got = self.login(self.boss, signup=True)
+        self.assertFalse(got["ok"])
+        self.assertNotIn("admin", got)
+        self.assertEqual(self.sent, [])
+
+    def test_admin_account_quota_is_unlimited_and_excluded_from_member_list(self):
+        import quota
+        self.login(self.boss, signup=True)
+        code = self.code_sent()
+        got = self.login(self.boss, signup=True, code=code)
+        self.assertEqual(quota._info(auth.email_of({"token": got["token"]}), {"used": {}}),
+                         {"limit": None, "left": None})
+        listing = d.members({"token": got["token"]})
+        self.assertTrue(listing["ok"])
+        self.assertNotIn(self.boss, [m["email"] for m in listing["members"]])   # 이제 관리자라 사용자 목록에 안 보임
 
 
 if __name__ == "__main__":

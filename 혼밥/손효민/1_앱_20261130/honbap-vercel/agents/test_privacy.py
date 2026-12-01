@@ -212,5 +212,76 @@ class Cloud(unittest.TestCase):
         self.assertNotIn("pphoto:" + name, self.rows)
 
 
+class WithdrawRetentionTest(Local):
+    """탈퇴 (2026-12-01 팀 결정 B): 공개·이웃 공개 일기는 가게·날짜·별점·태그만 새 번호로 남기고, 그 밖은 모두 지운다"""
+    def ghost_doc(self):
+        data = d._read(self.dir)
+        found = [doc for uid, doc in data.items() if uid not in (self.a, self.b, d.uid_of("boss@example.com"))]
+        self.assertLessEqual(len(found), 1)
+        return found[0] if found else None
+
+    def test_public_post_survives_anonymized_private_post_does_not(self):
+        url, hidden = self.upload(), self.upload(private=True)
+        self.save([self.post("pub", url, 1)])
+        self.private([self.post("me-only", hidden, 2, use=True)])
+        d.withdraw({"token": "a", "confirm": True}, self.dir, self.users)
+        ghost = self.ghost_doc()
+        self.assertIsNotNone(ghost)
+        kept = ghost["posts"][0]
+        self.assertEqual((kept["rid"], kept["rate"], kept["points"]), (7, 4, ["🪑 1인석 있음"]))
+        self.assertEqual((kept["text"], kept["img"], kept["imgs"]), ("", None, []))
+        self.assertNotIn(self.a, d._read(self.dir))
+        self.assertFalse(self.public_file(url.rsplit("/", 1)[-1]))
+        self.assertIsNone(d.private_photo(hidden, self.dir))
+
+    def test_ghost_post_is_never_shown_to_anyone_but_still_counted(self):
+        self.save([self.post("pub", self.upload(), 1)])
+        d.withdraw({"token": "a", "confirm": True}, self.dir, self.users)
+        seen = self.load("b")["users"]
+        ghost_uid = next(uid for uid in seen if uid not in (self.b, d.uid_of("boss@example.com")))
+        self.assertEqual(seen[ghost_uid]["nick"], "")
+        self.assertTrue(seen[ghost_uid]["posts"][0].get("ghost"))        # 화면이 canSee에서 걸러낸다
+        self.assertEqual(d.seat_stores(self.dir), {7})                   # 1인석 집계에는 그대로 쓰인다
+
+    def test_no_public_posts_means_no_ghost_record(self):
+        self.private([self.post("me-only", self.upload(private=True), use=True)])
+        d.withdraw({"token": "a", "confirm": True}, self.dir, self.users)
+        self.assertIsNone(self.ghost_doc())
+
+    def test_others_comments_likes_and_friendship_are_removed(self):
+        self.save([self.post("pub", self.upload())])
+        key = self.a + ":pub"
+        d.save({"token": "b", "doc": {"friends": [self.a], "likes": [key], "shares": [key],
+                                      "comments": [{"id": "c1", "post": key, "text": "좋아요", "ts": 1}]}}, self.dir)
+        d.withdraw({"token": "a", "confirm": True}, self.dir, self.users)
+        bdoc = d._read(self.dir)[self.b]
+        self.assertEqual((bdoc["friends"], bdoc["likes"], bdoc["shares"], bdoc["comments"]), ([], [], [], []))
+
+    def test_ai_usage_is_cleared(self):
+        import quota
+        usage_path = os.path.join(self.dir, "usage.json")
+        with open(usage_path, "w", encoding="utf-8") as file:
+            json.dump({"day": quota.gemini_chat.quota_day().isoformat(),
+                      "used": {auth._hash("a@example.com"): 3, "agents-" + auth._hash("a@example.com"): 2}}, file)
+        self.save([self.post("pub", self.upload())])
+        d.withdraw({"token": "a", "confirm": True}, self.dir, self.users)
+        quota.forget("a@example.com", usage_path)
+        with open(usage_path, encoding="utf-8") as file:
+            self.assertEqual(json.load(file)["used"], {})
+
+    def test_photo_deletion_failure_stops_the_withdraw(self):
+        self.save([self.post("pub", self.upload())])
+        with mock.patch("os.remove", side_effect=PermissionError):
+            result = d.withdraw({"token": "a", "confirm": True}, self.dir, self.users)
+        self.assertFalse(result["ok"])
+        self.assertIn(self.a, d._read(self.dir))                         # 끝까지 안 가서 그대로 남아 있다
+
+    def test_rejoining_starts_blank_not_linked_to_the_old_ghost(self):
+        self.save([self.post("pub", self.upload())])
+        d.withdraw({"token": "a", "confirm": True}, self.dir, self.users)
+        auth._sessions["a2"] = "a@example.com"             # 같은 이메일로 다시 로그인(여기선 토큰만 새로 발급한 걸로 흉내)
+        self.assertEqual(self.load("a2")["users"].get(self.a, {}).get("posts", []), [])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -21,6 +21,7 @@ import threading
 import time
 
 import auth
+import quota
 import store
 
 DATA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")
@@ -118,6 +119,27 @@ def _drop_public(folder, name):
             os.remove(os.path.join(folder, "photos", name))
     except OSError:
         pass                  # 이미 없거나 지우지 못해도 일기 저장은 계속
+
+
+def _drop_public_strict(folder, name):
+    """탈퇴 전용: 못 지우면(이미 없는 경우 말고) 그대로 올려서 탈퇴를 멈추게 한다"""
+    try:
+        if _cloud(folder):
+            store.delete_photo(name)
+        else:
+            os.remove(os.path.join(folder, "photos", name))
+    except FileNotFoundError:
+        pass
+
+
+def _drop_private_strict(folder, name):
+    try:
+        if _cloud(folder):
+            store.delete("pphoto:" + name)
+        else:
+            os.remove(_private_file(folder, name))
+    except FileNotFoundError:
+        pass
 
 
 def _drop_private(folder, name):
@@ -237,6 +259,18 @@ def _write(folder, data):
     with open(path + ".tmp", "w", encoding="utf-8") as file:
         json.dump(data, file, ensure_ascii=False)
     os.replace(path + ".tmp", path)
+
+
+def _save_all(folder, data, touched):
+    """여러 계정의 문서를 한 번에 저장한다 (touched: 바뀐 계정 번호. data에 없으면 지운다). 탈퇴처럼 한 번에 여럿이 바뀔 때 쓴다"""
+    if _cloud(folder):
+        for uid in touched:
+            if uid in data:
+                store.put("diary:" + uid, data[uid])
+            else:
+                store.delete("diary:" + uid)
+    else:
+        _write(folder, data)
 
 
 def _put(folder, data, uid):
@@ -385,7 +419,7 @@ def _signed_posts(posts):
 
 def total_users(path=auth.USERS):
     """앱에 로그인한 사람 수 (숫자만. 관리자 '사용자 수'와 같이 관리자 계정은 뺀다)"""
-    staff = {auth._hash(e) for e in auth.admins()}
+    staff = {auth._hash(e) for e in auth.admins()} | {auth._hash(e + auth.PW) for e in auth.admins()}
     return sum(key not in staff for key in auth.profiles(path))
 
 
@@ -464,44 +498,89 @@ def remove(body, folder=DATA):
 
 
 def withdraw(body, folder=DATA, path=auth.USERS):
-    """탈퇴: 내 일기·사진·사용자 기록을 지우고 모든 기기의 로그인을 끝낸다. 되돌릴 수 없다"""
+    """탈퇴 (2026-12-01 팀 결정 B, 이재훈 답장 참고). 공개·이웃 공개로 쓴 일기는 가게 번호·날짜·별점·태그만
+    아무와도 안 이어지는 새 무작위 번호로 남겨, 아무에게도 보이지 않고(화면의 canSee가 가린다) 혼밥 순위와
+    1인석 개수에만 쓰인다. 나만 보기 일기·글·사진·댓글·공감·남의 이웃 목록에 있는 내 번호·오늘의 AI 사용 기록은
+    모두 지운다. 사진을 먼저 지우고, 못 지우면 탈퇴를 끝내지 않아 다시 시도할 수 있게 한다. 되돌릴 수 없다"""
     me, write = _who(body)
     email = auth.email_of(body)
     if not write:
         return {"ok": False, "text": "다시 로그인해 주세요."}
     if body.get("confirm") is not True:
         return {"ok": False, "text": "탈퇴 확인이 필요해요."}
-    auth.revoke_all(email)       # 먼저 끝내야 다른 기기가 지운 일기를 다시 올리지 못한다
     with _lock:
         data = _read(folder)
-        mine = data.pop(me, None)
-        if mine:
-            before = _photo_names(mine)
-            if _cloud(folder):
-                store.delete("diary:" + me)
-            else:
-                _write(folder, data)
-            _drop_unused(folder, data, before)
+        mine = data.get(me)
+        if mine is None:
+            auth.revoke_all(email)
+            auth.forget(email, path)
+            quota.forget(email)
+            return {"ok": True}
+        before = _photo_names(mine)
+        kept = [{"rid": p["rid"], "rate": p["rate"], "ts": p.get("ts", 0), "points": p.get("points", [])}
+                for p in mine.get("posts", [])]   # 공개·이웃 공개 일기만 (나만 보기는 private에 있어 여기 안 옴 → 지워짐)
+        try:
+            for name in before:
+                if PHOTO_NAME.match(name):
+                    _drop_public_strict(folder, name)
+                    _drop_private_strict(folder, name)
+        except OSError:
+            return {"ok": False, "text": "사진을 지우지 못했어요. 잠시 후 다시 시도해 주세요."}
+        touched = {me}
+        del data[me]
+        for uid, doc in data.items():
+            changed = False
+            if me in doc.get("friends", []):
+                doc["friends"] = [f for f in doc["friends"] if f != me]
+                changed = True
+            for field in ("likes", "shares"):
+                left = [k for k in doc.get(field, []) if not str(k).startswith(me + ":")]
+                if len(left) != len(doc.get(field, [])):
+                    doc[field] = left
+                    changed = True
+            left_c = [c for c in doc.get("comments", []) if not str(c.get("post", "")).startswith(me + ":")]
+            if len(left_c) != len(doc.get("comments", [])):
+                doc["comments"] = left_c
+                changed = True
+            if changed:
+                touched.add(uid)
+        if kept:
+            ghost = "g" + secrets.token_hex(20)   # 어떤 계정과도 이어지지 않는 새 번호
+            data[ghost] = {"nick": "", "av": "", "photo": None, "visits": [], "friends": [],
+                           "posts": [{"id": secrets.token_hex(8), "rid": p["rid"], "rate": p["rate"], "ts": p["ts"],
+                                     "text": "", "img": None, "imgs": [], "points": p["points"],
+                                     "vis": "all", "mod": 0, "use": False, "ghost": True} for p in kept],
+                           "likes": [], "shares": [], "comments": []}
+            touched.add(ghost)
+        _save_all(folder, data, touched)
+    auth.revoke_all(email)
     auth.forget(email, path)
+    quota.forget(email)
     return {"ok": True}
 
 
 def members(body, folder=DATA, path=auth.USERS):
-    """관리자만: 누가 들어왔는지 (이메일, 구글 이름, 닉네임, 공유한 일기 수, 마지막 로그인). 관리자 계정은 뺀다"""
+    """관리자만: 누가 들어왔는지 (이메일, 구글 이름, 닉네임, 공유한 일기 수, 마지막 로그인, 오늘 남은 AI 사용량). 관리자 계정은 뺀다"""
     if not auth.is_admin(body):
         return {"ok": False, "text": "관리자만 볼 수 있어요."}
     with _lock:
         data = _read(folder)
+    usage = quota._load(quota.PATH)
+    agent_limit = int(os.environ.get("AGENT_USER_LIMIT", "").strip() or "10")
     out = []
-    staff = {auth._hash(e) for e in auth.admins()}
+    staff = {auth._hash(e) for e in auth.admins()} | {auth._hash(e + auth.PW) for e in auth.admins()}
     for key, p in auth.profiles(path).items():
         if key in staff:
             continue
         p = p if isinstance(p, dict) else {}   # 예전 기록은 이메일 없이 남아 있다 (닉네임·일기로만 보임)
         doc = data.get("u" + key[:20], {})
-        out.append({"email": auth.shown(p.get("email")), "name": p.get("name") or ("이메일 가입" if str(p.get("email")).endswith(auth.PW) else ""), "seen": p.get("seen") or 0,
+        email = p.get("email") or ""
+        ai = quota._info(email, usage) if email else {"limit": None, "left": None}
+        out.append({"email": auth.shown(email), "name": p.get("name") or ("이메일 가입" if email.endswith(auth.PW) else ""), "seen": p.get("seen") or 0,
                     "first": p.get("first") or 0, "count": p.get("count") or 0,
-                    "nick": doc.get("nick") or "", "posts": len(doc.get("posts", []))})
+                    "nick": doc.get("nick") or "", "posts": len(doc.get("posts", [])),
+                    "ai_limit": ai.get("limit"), "ai_left": ai.get("left"),
+                    "agent_limit": agent_limit, "agent_left": max(0, agent_limit - usage["used"].get("agents-" + key, 0))})
     out.sort(key=lambda m: -m["seen"])
     return {"ok": True, "members": out}
 

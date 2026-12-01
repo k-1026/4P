@@ -40,6 +40,7 @@ PW_DAILY = 50                      # 하루에 새로 가입할 수 있는 수 (
 RESET_MIN = 30                     # 비밀번호 재설정 링크가 유효한 분
 RESET_COOLDOWN = 120                # 같은 계정이 다시 요청할 수 있을 때까지(초)
 RESET_DAILY = 5                     # 계정당 하루 재설정 요청 수
+ADMIN_CODE_MIN = 10                 # 관리자 이메일 가입 확인 코드가 유효한 분
 
 
 def shown(email):
@@ -284,6 +285,8 @@ def _password_login(body, path):
             return {"ok": False, "code": "already_signed_up", "text": "이미 가입한 이메일이에요. 로그인해 주세요."}
         if password.lower() == email or len(set(password)) < 4:
             return no("너무 쉬운 비밀번호예요. 다른 것을 써 주세요.")
+        if email in admins():   # 관리자 이메일: 비밀번호만으로는 안 되고, 그 메일함으로 받은 코드가 있어야 한다
+            return _admin_signup(email, password, who, key, str(body.get("code") or "").strip(), path)
         if not _signup_room(path):
             return no("오늘 가입할 수 있는 수를 넘었어요. 내일 다시 해 주세요.")
         salt = secrets.token_hex(16)
@@ -303,7 +306,43 @@ def _password_login(body, path):
         if saved.get("fails") or saved.get("until"):
             _pw_put(key, {**saved, "fails": 0, "until": 0}, path)
     _remember(who, path)
-    return {"ok": True, "token": _issue(who), "email": email, "admin": False}
+    return {"ok": True, "token": _issue(who), "email": email, "admin": email in admins()}
+
+
+def _admin_code_room(acct, path):
+    row = _pw_get("adminreq:" + acct, path) or {}
+    if row.get("until", 0) > time.time():
+        return False
+    _pw_put("adminreq:" + acct, {"until": time.time() + RESET_COOLDOWN}, path)
+    return True
+
+
+def _admin_signup(email, password, who, acct, code, path):
+    """관리자 이메일로 가입할 때만 거친다: 그 지메일로 받은 6자리 코드를 넣어야 계정이 만들어진다.
+    (비밀번호만으로 관리자 이메일 주소를 적으면 누구나 관리자가 될 수 있으니, 메일함 주인인지 먼저 확인한다)"""
+    denied = {"ok": False, "code": "verify_admin", "text": "관리자 이메일이에요. 메일로 보낸 인증 코드 6자리를 넣어 주세요."}
+    if not reset_ready():
+        return {"ok": False, "text": "관리자 이메일은 본인 확인 메일이 필요한데, 아직 그 설정이 안 됐어요. 구글 로그인으로 들어와 주세요."}
+    if code:
+        pending = _pw_get("pwadmin:" + acct, path)
+        if not pending or pending["until"] < time.time() or not hmac.compare_digest(code, pending.get("code", "")):
+            return denied
+        _pw_put("pwadmin:" + acct, None, path)
+        salt = secrets.token_hex(16)
+        _pw_put(acct, {"salt": salt, "hash": _digest(password, salt), "fails": 0, "until": 0}, path)
+        _remember(who, path)
+        return {"ok": True, "token": _issue(who), "email": email, "admin": True}
+    if not _admin_code_room(acct, path):
+        return denied
+    new_code = f"{secrets.randbelow(1_000_000):06d}"
+    _pw_put("pwadmin:" + acct, {"code": new_code, "until": time.time() + ADMIN_CODE_MIN * 60}, path)
+    try:
+        _deliver(email, "혼밥친구 관리자 확인 코드",
+                 f"관리자 계정으로 가입하려면 앱에 이 코드를 넣어 주세요 ({ADMIN_CODE_MIN}분 안에만 써요).\n\n{new_code}\n\n"
+                 "본인이 요청하지 않았다면 이 메일은 무시해 주세요.")
+    except (smtplib.SMTPException, OSError):
+        return {"ok": False, "text": "코드를 보내지 못했어요. 잠시 후 다시 시도해 주세요."}
+    return denied
 
 
 def _smtp_env():
@@ -428,12 +467,12 @@ def email_of(body):
 
 
 def is_admin(body):
-    return (email_of(body) or "") in admins()
+    return shown(email_of(body) or "") in admins()
 
 
 def me(body):
     email = email_of(body)
-    return {"ok": True, "email": shown(email), "admin": email in admins()} if email else {"ok": False, "text": "다시 로그인해 주세요."}
+    return {"ok": True, "email": shown(email), "admin": shown(email) in admins()} if email else {"ok": False, "text": "다시 로그인해 주세요."}
 
 
 def logout(body):
@@ -452,6 +491,6 @@ def stats(body, path=USERS):
     """관리자만: 지금까지 들어온 사용자 수 (관리자 계정은 빼고 센다)"""
     if not is_admin(body):
         return {"ok": False, "text": "관리자만 볼 수 있어요."}
-    staff = {_hash(e) for e in admins()}
+    staff = {_hash(e) for e in admins()} | {_hash(e + PW) for e in admins()}
     seen = store.items("user:") if store.cloud() else _seen(path)
     return {"ok": True, "users": sum(h not in staff for h in seen)}

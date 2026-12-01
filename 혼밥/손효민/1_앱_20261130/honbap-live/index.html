@@ -903,7 +903,7 @@ function norm(p,u,uid,extra){ // 다른 사람이 쓴 값은 신뢰하지 않음
 function allPosts(){
   if(SH.on){
     const out=[];
-    Object.entries(SH.users).forEach(([uid,u])=>{if(uid===SH.me||!u)return;(Array.isArray(u.posts)?u.posts:[]).forEach(p=>{const n=norm(p,u,uid,{mine:false,pub:true});n&&out.push(n)})});
+    Object.entries(SH.users).forEach(([uid,u])=>{if(uid===SH.me||!u)return;(Array.isArray(u.posts)?u.posts:[]).forEach(p=>{const n=norm(p,u,uid,{mine:false,pub:true,ghost:!!p.ghost});n&&out.push(n)})});
     const m=myDoc();
     m.posts.forEach(p=>{const n=norm(p,m,SH.me,{mine:true,pub:true,lvl:myLevel()});n&&out.push(n)});
     SH.priv.forEach(p=>{const n=norm(p,m,SH.me,{mine:true,pub:false,vis:'me',lvl:myLevel()});n&&out.push(n)});
@@ -925,6 +925,7 @@ function followers(){
 function nbName(k){if(k.startsWith('ex:'))return k.slice(3);const u=SH.users[k];return u&&u.nick?String(u.nick).slice(0,12):'혼밥러'}
 // 이웃 공유 글을 볼 수 있는지: 글쓴이가 나를 이웃으로 추가했어야 해요
 function canSee(p){
+  if(p.ghost)return false;   // 탈퇴한 사람의 익명 기록: 순위·1인석에만 쓰이고 어떤 피드에도 안 보임
   if(p.mine||p.vis==='all')return true;
   if(p.vis!=='friends')return false;
   if(p.example)return S.friends.includes('ex:'+p.nick);
@@ -1438,6 +1439,7 @@ function pwForm(cfg){
   <input type="email" id="pwEmail" placeholder="지메일 주소 (@gmail.com)" autocomplete="username" aria-label="지메일 주소">
   <input type="password" id="pwPass" placeholder="이 앱 비밀번호 (8자 이상, 새로 만들기)" autocomplete="new-password" aria-label="비밀번호" maxlength="128">
   <input type="password" id="pwPass2" placeholder="비밀번호 한 번 더" autocomplete="new-password" aria-label="비밀번호 확인" maxlength="128">
+  <input type="text" id="pwCode" placeholder="메일로 받은 인증 코드 6자리" inputmode="numeric" maxlength="6" aria-label="인증 코드" hidden>
   <button type="button" class="cta" id="pwGo">가입하고 시작하기</button>
   <button type="button" class="help" id="pwMode">이미 가입했어요 · 로그인</button>
   ${cfg.reset?'<button type="button" class="help" id="pwForgot" hidden>비밀번호를 잊으셨어요?</button>':''}
@@ -1455,8 +1457,9 @@ function bindPw(cfg){
   if(!$('#pwGo'))return;
   let signup=true,busy=false;
   const say=t=>{const m=$('#gateMsg');if(m)m.textContent=t};
+  let needCode=false;
   const setMode=s=>{
-    signup=s;
+    signup=s;needCode=false;$('#pwCode').hidden=true;$('#pwCode').value='';
     $('#pwPass2').hidden=!signup;
     $('#pwPass').autocomplete=signup?'new-password':'current-password';
     $('#pwPass').placeholder=signup?'이 앱 비밀번호 (8자 이상, 새로 만들기)':'이 앱 비밀번호';
@@ -1466,21 +1469,25 @@ function bindPw(cfg){
   };
   const go=async()=>{
     if(busy)return;
-    const email=$('#pwEmail').value.trim(),password=$('#pwPass').value;
+    const email=$('#pwEmail').value.trim(),password=$('#pwPass').value,code=$('#pwCode').value.trim();
     if(!/@gmail\.com$/i.test(email)||password.length<8){say('@gmail.com 주소와 8자 이상의 비밀번호를 적어 주세요.');return}
-    if(signup&&password!==$('#pwPass2').value){say('비밀번호 두 개가 서로 달라요.');return}
+    if(signup&&!needCode&&password!==$('#pwPass2').value){say('비밀번호 두 개가 서로 달라요.');return}
+    if(needCode&&!code){say('받은 인증 코드 6자리를 넣어 주세요.');return}
     busy=true;$('#pwGo').disabled=true;say('');
-    let r=await tryLogin({email,password,signup});
+    let r=await tryLogin({email,password,signup,...(needCode?{code}:{})});
     if(r&&!r.ok&&signup&&r.code==='already_signed_up'){   // 이미 있는 이메일이면 바로 로그인 화면으로 바꿔서 같은 비밀번호로 시도
       setMode(false);say('이미 가입된 이메일이에요. 로그인할게요…');
       r=await tryLogin({email,password,signup:false});
+    }
+    if(r&&!r.ok&&r.code==='verify_admin'){
+      needCode=true;$('#pwCode').hidden=false;$('#pwPass2').hidden=true;$('#pwGo').textContent='인증 코드 확인';
     }
     if(r&&!r.ok)say(r.text);
     busy=false;if($('#pwGo'))$('#pwGo').disabled=false;
   };
   $('#pwMode').onclick=()=>{setMode(!signup);say('')};
   $('#pwGo').onclick=go;
-  ['#pwEmail','#pwPass','#pwPass2'].forEach(id=>$(id).onkeydown=e=>{if(e.key==='Enter')go()});
+  ['#pwEmail','#pwPass','#pwPass2','#pwCode'].forEach(id=>$(id).onkeydown=e=>{if(e.key==='Enter')go()});
   if($('#pwForgot'))$('#pwForgot').onclick=forgotPassword;
   setMode(true);
 }
@@ -1512,7 +1519,7 @@ async function startAuth(){
       keepAuth(null)}
   }catch(e){$('#authGate')?.remove();return}   // 로그인 서버가 없는 주소(화면만 연 미리보기)는 그대로 둔다
   if(cfg.google_client_id){
-    gate('<p>구글 계정으로 시작해요</p><div id="gbtn"></div>'+(cfg.password?pwForm(cfg):'')+'<p id="gateMsg" role="alert"></p><small>로그인하면 이메일·이름·닉네임·일기·사진을 저장하고, 관리자가 이메일·이름·닉네임을 확인할 수 있어요. 나만 보기 일기의 별점·태그는 이름 없이 모아 써요. 추천 설명과 채팅 답을 쓰려고 입력한 말, 고른 조건, 가게 정보를 AI(LLM) 회사에 보내요. 마이에서 탈퇴하면 지워져요.</small>');
+    gate('<p>구글 계정으로 시작해요</p><div id="gbtn"></div>'+(cfg.password?pwForm(cfg):'')+'<p id="gateMsg" role="alert"></p><small>로그인하면 이메일·이름·닉네임·일기·사진을 저장하고, 관리자가 이메일·이름·닉네임을 확인할 수 있어요. 나만 보기 일기의 별점·태그는 이름 없이 모아 써요. 추천 설명과 채팅 답을 쓰려고 입력한 말, 고른 조건, 가게 정보를 AI(LLM) 회사에 보내요. 마이에서 탈퇴하면 지워져요(공개·이웃 공개 일기의 가게·날짜·별점·태그는 이름 없이 남아 순위에만 쓰여요).</small>');
     const sc=document.createElement('script');sc.src='https://accounts.google.com/gsi/client';sc.async=true;
     sc.onload=()=>{google.accounts.id.initialize({client_id:cfg.google_client_id,callback:res=>tryLogin({credential:res.credential})});
       google.accounts.id.renderButton($('#gbtn'),{theme:'outline',size:'large',text:'continue_with',locale:'ko',width:260})};
@@ -1529,7 +1536,7 @@ async function startAuth(){
   }else gate('<p>구글 로그인이 아직 설정되지 않았어요.</p>');
 }
 function withdraw(){
-  askConfirm('회원 탈퇴','내 일기·사진·댓글·좋아요·이웃 목록과 로그인 기록이 <b>모두 지워지고 되돌릴 수 없어요.</b>','탈퇴',async()=>{
+  askConfirm('정말 탈퇴할까요?','계정, 프로필, 찜, 이웃, 댓글, 나만 보기 일기, 사진은 <b>모두 지워지고 되돌릴 수 없어요.</b><br>모두·이웃에게 공개한 일기의 가게·날짜·별점·태그는 누구 것인지 알 수 없게 남아 혼밥일기 순위와 1인석 정보에만 쓰여요.','탈퇴',async()=>{
     let r;try{r=await post('/api/withdraw',{token:AUTH&&AUTH.token,confirm:true})}catch(e){r=null}
     if(!r||!r.ok){snack((r&&r.text)||'탈퇴하지 못했어요. 잠시 뒤 다시 해 주세요');return}
     try{localStorage.removeItem('honbap3')}catch(e){}
@@ -1576,7 +1583,12 @@ async function memberList(){
   sheet('사용자 목록','<div class="vhint" style="margin-top:0">불러오는 중…</div>');
   let r;try{r=await post('/api/members',{token:AUTH&&AUTH.token})}catch(e){r={ok:false,text:'서버에 연결하지 못했어요.'}}
   if(!r.ok){$('#sheetBody').innerHTML=`<div class="vhint" style="margin-top:0">${esc(r.text||'불러오지 못했어요.')}</div>`;return}
-  const rows=r.members.map(m=>`<div class="m"><b>${esc(m.nick||m.name||'혼밥러')}</b>${m.nick&&m.name?` (${esc(m.name)})`:''}<small>${m.email?esc(m.email):'이메일은 다음 로그인 때 보여요'}</small><small>공유한 일기 ${+m.posts||0}개${m.seen?` · 마지막 로그인 ${ago(m.seen*1000)}`:''}</small>${m.count?`<small>${m.first?`처음 ${new Date(m.first*1000).toLocaleDateString('ko-KR')} · `:''}로그인 ${+m.count}번</small>`:''}</div>`).join('');
+  const aiLine=m=>{
+    const ai=m.ai_limit==null?'관리자(제한 없음)':`${(m.ai_limit-(m.ai_left??m.ai_limit))}/${m.ai_limit} 사용 · 남음 ${m.ai_left}`;
+    const agent=m.agent_limit!=null?` · 밥톨이 설명 ${(m.agent_limit-(m.agent_left??m.agent_limit))}/${m.agent_limit}`:'';
+    return `<small>오늘 AI ${ai}${agent}</small>`;
+  };
+  const rows=r.members.map(m=>`<div class="m"><b>${esc(m.nick||m.name||'혼밥러')}</b>${m.nick&&m.name?` (${esc(m.name)})`:''}<small>${m.email?esc(m.email):'이메일은 다음 로그인 때 보여요'}</small><small>공유한 일기 ${+m.posts||0}개${m.seen?` · 마지막 로그인 ${ago(m.seen*1000)}`:''}</small>${m.count?`<small>${m.first?`처음 ${new Date(m.first*1000).toLocaleDateString('ko-KR')} · `:''}로그인 ${+m.count}번</small>`:''}${aiLine(m)}</div>`).join('');
   $('#sheetBody').innerHTML=`<div style="padding:4px 16px 16px"><div class="mlist">${rows||'<div class="vhint" style="margin-top:0">아직 확인할 수 있는 사용자가 없어요.</div>'}</div>
     <div class="vhint">관리자 계정은 빼고 보여요. 이메일은 앱 운영 외에는 쓰지 마세요.</div></div>`;
 }

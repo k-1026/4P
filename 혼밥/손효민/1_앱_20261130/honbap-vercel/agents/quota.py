@@ -59,15 +59,28 @@ def _limit(email):
 
 
 def _info(email, data):
-    if email in auth.admins():
+    if auth.shown(email) in auth.admins():
         return {"limit": None, "left": None}
     limit = _limit(email)
     return {"limit": limit, "left": max(0, limit - data["used"].get(_key(email), 0)), "reset_in": reset_in()}
 
 
+def forget(email, path=PATH):
+    """탈퇴: 오늘 그 사람의 사용 기록(채팅·추천 설명 둘 다)을 지운다"""
+    day = gemini_chat.quota_day().isoformat()
+    for key in (_key(email), "agents-" + _key(email)):
+        if store.cloud() and path == PATH:
+            store.delete(f"usage:{day}:{key}")
+        else:
+            data = _load(path)
+            if data["used"].pop(key, None) is not None:
+                with open(path, "w", encoding="utf-8") as file:
+                    json.dump(data, file)
+
+
 def take_agents(email, path=PATH):
     """추천 이유를 쓰는 서브에이전트를 이번에 돌려도 되는지. 되면 한 번 센다 (AGENT_USER_LIMIT, 기본 10 · 관리자는 제한 없음)"""
-    if email in auth.admins():
+    if auth.shown(email) in auth.admins():
         return True
     value = os.environ.get("AGENT_USER_LIMIT", "").strip()
     limit = int(value) if value.isdigit() else 10
