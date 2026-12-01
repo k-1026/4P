@@ -19,3 +19,4 @@ data/members.json
 data/private_photos/
 data/revoked.json
 data/storephotos.json
+data/passwords.json

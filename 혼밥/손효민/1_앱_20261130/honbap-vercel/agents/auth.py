@@ -222,7 +222,7 @@ def email_of(body):
     if not _secret():
         return _sessions.get(token)
     data = _payload(token)
-    if not data:
+    if not data or data["e"].endswith("@pw.local"):   # 없앤 이메일·비밀번호 로그인의 표
         return None
     gone = _revoked(data["e"])
     if data["j"] in gone.get("tokens", {}) or data.get("i", 0) <= gone.get("before", 0):

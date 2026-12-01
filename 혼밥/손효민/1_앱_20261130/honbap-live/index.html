@@ -1446,7 +1446,7 @@ async function startAuth(){
     sc.onerror=()=>{$('#gateMsg').textContent='구글 로그인을 불러오지 못했어요.'};
     document.head.appendChild(sc);
   }else if(cfg.test_mode){
-    gate(`<p>구글 계정 이메일로 시작해요</p><input type="email" id="gateEmail" placeholder="이메일 주소" autocomplete="email" aria-label="이메일 주소">
+    gate(`<p>PC 시험용 입장</p><input type="email" id="gateEmail" placeholder="시험할 이메일" autocomplete="email" aria-label="이메일 주소">
       <button type="button" class="cta" id="gateGo">들어가기</button><p id="gateMsg" role="alert"></p>
       <small>시험 모드: 아직 구글에 연결하지 않아 본인 확인을 하지 않아요. 이 PC에서만 열려요.</small>`);
     const go2=()=>tryLogin({email:$('#gateEmail').value});
