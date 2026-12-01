@@ -85,7 +85,7 @@ def _private_get(folder, name):
 
 def _private_put(folder, name, uid, raw):
     row = {"uid": uid, "data": base64.b64encode(raw).decode("ascii"),
-           "mime": "image/jpeg" if name.endswith(".jpg") else "image/png"}
+           "mime": "image/jpeg" if name.endswith(".jpg") else "image/png", "ts": time.time()}
     if _cloud(folder):
         store.put("pphoto:" + name, row)
         return

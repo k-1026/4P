@@ -3,6 +3,7 @@ import base64
 import json
 import os
 import tempfile
+import time
 import unittest
 import urllib.parse
 from unittest import mock
@@ -302,6 +303,7 @@ class OrphanPhotoTest(Cloud):
         old, new = "a" * 32 + ".jpg", "b" * 32 + ".jpg"
         self.photos[old] = self.photos[new] = b"x"
         self.rows["pphoto:" + "c" * 32 + ".png"] = {"uid": "u", "data": "", "mime": "image/png"}
+        self.rows["pphoto:" + "d" * 32 + ".png"] = {"uid": "u", "data": "", "mime": "image/png", "ts": time.time()}
         listing = [{"name": used, "id": 1, "created_at": "2026-01-01T00:00:00Z"},
                    {"name": old, "id": 2, "created_at": "2026-01-01T00:00:00Z"},
                    {"name": new, "id": 3, "created_at": "2999-01-01T00:00:00Z"}]   # 방금 올린 것

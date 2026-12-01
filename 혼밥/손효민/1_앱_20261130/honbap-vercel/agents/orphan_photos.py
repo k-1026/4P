@@ -43,7 +43,12 @@ def find(now=None):
         when = _when(row["created_at"])
         if diaries.PHOTO_NAME.match(row["name"]) and row["name"] not in used and when and now - when > FRESH:
             public.append(row["name"])
-    private = [n for n in store.keys("pphoto:") if diaries.PHOTO_NAME.match(n) and n not in used]
+    private = []
+    for name in store.keys("pphoto:"):
+        if diaries.PHOTO_NAME.match(name) and name not in used:
+            row = store.get("pphoto:" + name) or {}       # 방금 올린 나만 보기 사진은 아직 일기 저장 전일 수 있다
+            if now.timestamp() - (row.get("ts") or 0) > FRESH.total_seconds():
+                private.append(name)
     return sorted(public), sorted(private), len(used)
 
 
