@@ -1483,11 +1483,7 @@ async function startAuth(){
     document.head.appendChild(sc);
     bindPw();
   }else if(cfg.test_mode){
-    gate(`<p>PC 시험용 입장</p><input type="email" id="gateEmail" placeholder="시험할 이메일" autocomplete="email" aria-label="이메일 주소">
-      <button type="button" class="cta" id="gateGo">들어가기</button>${cfg.password?pwForm:''}<p id="gateMsg" role="alert"></p>
-      <small>시험 모드: 아직 구글에 연결하지 않아 본인 확인을 하지 않아요. 이 PC에서만 열려요.</small>`);
-    const go2=()=>tryLogin({email:$('#gateEmail').value});
-    $('#gateGo').onclick=go2;$('#gateEmail').onkeydown=e=>{if(e.key==='Enter')go2()};
+    gate((cfg.password?pwForm:'<p>구글 로그인이 아직 설정되지 않았어요.</p>')+'<p id="gateMsg" role="alert"></p>');
     bindPw();
   }else if(cfg.guest){
     gate(`<p>로그인 없이 둘러볼 수 있어요</p><button type="button" class="cta" id="gateGuest">손님으로 둘러보기</button><p id="gateMsg" role="alert"></p>
