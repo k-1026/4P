@@ -427,9 +427,41 @@ def meal_count(doc):
                 for p in doc.get("posts", []) + doc.get("private", [])})
 
 
+TOTALS_UID = "gtotals"   # 탈퇴한 사람들의 가게별 합계를 모은 문서 하나 (B′+, 12-01). 날짜·번호·글 없음
+
+
 def _is_ghost(doc):
-    """탈퇴한 사람의 기록(withdraw가 만든 문서). 글마다 ghost 표시가 있다 (사용자가 저장하는 글에는 붙지 않음)"""
-    return any(isinstance(p, dict) and p.get("ghost") for p in doc.get("posts", []))
+    """탈퇴한 사람의 기록: 가게별 합계 문서(totals), 또는 예전 방식(B)의 이름 없는 일기(글마다 ghost 표시)"""
+    return isinstance(doc.get("totals"), dict) or any(isinstance(p, dict) and p.get("ghost") for p in doc.get("posts", []))
+
+
+def _counted(doc):
+    """합계에 넣을 일기: 모두·이웃 공개, 그리고 '이름 없이 모아 쓰기'(use)를 켠 나만 보기. 예전 방식 ghost 일기도"""
+    return [p for p in doc.get("posts", []) if isinstance(p, dict)] + \
+           [p for p in doc.get("private", []) if isinstance(p, dict) and p.get("use")]
+
+
+def _add_totals(totals, posts):
+    """posts의 별점·태그를 가게별 합계에 더한다. 한 가게에서 한 사람은 사람 수(writers)·1인석(seat)을 한 번만"""
+    seen = set()
+    for p in posts:
+        try:
+            rid = str(int(p["rid"]))
+        except (KeyError, TypeError, ValueError):
+            continue
+        row = totals.setdefault(rid, {"n": 0, "sum": 0, "tags": {}, "writers": 0, "seat": 0})
+        rate = p.get("rate")
+        if isinstance(rate, (int, float)) and not isinstance(rate, bool) and 1 <= rate <= 5:
+            row["n"] += 1
+            row["sum"] += rate
+        for tag in set(t for t in p.get("points", []) if isinstance(t, str)):
+            row["tags"][tag] = row["tags"].get(tag, 0) + 1
+        if rid not in seen:
+            seen.add(rid)
+            row["writers"] += 1
+        if any("1인석 있음" in t for t in p.get("points", []) if isinstance(t, str)) and (rid, "seat") not in seen:
+            seen.add((rid, "seat"))
+            row["seat"] += 1
 
 
 def view(data, me):
@@ -464,6 +496,14 @@ def anonymous(data):
     (탈퇴한 사람의 기록은 글 한 편씩 보내지 않고 여기 합계로만 쓴다 — 가게 평균 별점과 태그 수가 그대로 유지된다)"""
     out = {}
     for doc in data.values():
+        if isinstance(doc.get("totals"), dict):          # 탈퇴한 사람들의 가게별 합계 (B′+)
+            for rid, t in doc["totals"].items():
+                row = out.setdefault(str(rid), {"n": 0, "sum": 0, "tags": {}})
+                row["n"] += int(t.get("n", 0))
+                row["sum"] += int(t.get("sum", 0))
+                for tag, k in (t.get("tags") or {}).items():
+                    row["tags"][tag] = row["tags"].get(tag, 0) + int(k)
+            continue
         ghost = [p for p in doc.get("posts", []) if isinstance(p, dict) and p.get("ghost")]
         for p in doc.get("private", []) + ghost:
             if not (p.get("use") or p.get("ghost")):
@@ -581,9 +621,9 @@ def remove(body, folder=DATA):
 
 
 def withdraw(body, folder=DATA, path=auth.USERS):
-    """탈퇴 (2026-12-01 팀 결정 B, 이재훈 답장 참고). 공개·이웃 공개로 쓴 일기는 가게 번호·날짜·별점·태그만
-    아무와도 안 이어지는 새 무작위 번호로 남겨, 아무에게도 보이지 않고(화면의 canSee가 가린다) 혼밥 순위와
-    1인석 개수에만 쓰인다. 나만 보기 일기·글·사진·댓글·공감·남의 이웃 목록에 있는 내 번호·오늘의 AI 사용 기록은
+    """탈퇴 (2026-12-01 팀 결정 B′+). 일기는 나만 보기까지 모두 지운다. 모두·이웃 공개 일기와 '이름 없이 모아 쓰기'를
+    켠 나만 보기 일기의 별점·태그는 지우기 전에 가게별 합계(TOTALS_UID, 날짜·번호·글 없음)에만 더해 평균 별점·태그 수·
+    1인석에 쓰고, 혼밥일기 순위에는 쓰지 않는다. 글·사진·댓글·공감·남의 이웃 목록에 있는 내 번호·오늘의 AI 사용 기록은
     모두 지운다. 사진을 먼저 지우고, 못 지우면 탈퇴를 끝내지 않아 다시 시도할 수 있게 한다. 되돌릴 수 없다"""
     me, write = _who(body)
     email = auth.email_of(body)
@@ -629,8 +669,7 @@ def _erase(email, folder, path):
             quota.forget(email)
             return {"ok": True}
         before = _photo_names(mine)
-        kept = [{"rid": p["rid"], "rate": p["rate"], "ts": p.get("ts", 0), "points": p.get("points", [])}
-                for p in mine.get("posts", [])]   # 공개·이웃 공개 일기만 (나만 보기는 private에 있어 여기 안 옴 → 지워짐)
+        counted = _counted(mine)   # 모두·이웃 공개 + 모아 쓰기를 켠 나만 보기
         try:
             for name in before:
                 if PHOTO_NAME.match(name):
@@ -656,14 +695,19 @@ def _erase(email, folder, path):
                 changed = True
             if changed:
                 touched.add(uid)
-        if kept:
-            ghost = "g" + secrets.token_hex(20)   # 어떤 계정과도 이어지지 않는 새 번호
-            data[ghost] = {"nick": "", "av": "", "photo": None, "visits": [], "friends": [],
-                           "posts": [{"id": secrets.token_hex(8), "rid": p["rid"], "rate": p["rate"], "ts": p["ts"],
-                                     "text": "", "img": None, "imgs": [], "points": p["points"],
-                                     "vis": "all", "mod": 0, "use": False, "ghost": True} for p in kept],
-                           "likes": [], "shares": [], "comments": []}
-            touched.add(ghost)
+        # 가게별 합계 한 문서에 더한다. 예전 방식(B)으로 남은 이름 없는 일기도 이때 합계로 옮기고 지운다 (날짜가 남지 않게)
+        totals = data.get(TOTALS_UID, {}).get("totals")
+        totals = dict(totals) if isinstance(totals, dict) else {}
+        _add_totals(totals, counted)
+        for uid in [u for u, doc in data.items()
+                    if u != TOTALS_UID and any(isinstance(p, dict) and p.get("ghost") for p in doc.get("posts", []))]:
+            for p in data[uid]["posts"]:
+                _add_totals(totals, [p])          # 예전 ghost 일기는 한 편이 한 사람으로 들어가 있어 한 편씩 더한다
+            del data[uid]
+            touched.add(uid)
+        if totals:
+            data[TOTALS_UID] = {"totals": totals}
+            touched.add(TOTALS_UID)
         _save_all(folder, data, touched)
     auth.revoke_all(email)
     auth.forget(email, path)
@@ -705,9 +749,14 @@ def seat_stores(folder=DATA):
             data = _read(folder)
     except (OSError, ValueError):
         return set()
-    return {p["rid"] for doc in data.values()
-            for p in doc.get("posts", []) + [q for q in doc.get("private", []) if q.get("use")]
-            if any("1인석 있음" in str(t) for t in p.get("points", []))}
+    out = {p["rid"] for doc in data.values()
+           for p in doc.get("posts", []) + [q for q in doc.get("private", []) if q.get("use")]
+           if any("1인석 있음" in str(t) for t in p.get("points", []))}
+    for doc in data.values():                     # 탈퇴한 사람들의 합계 (B′+)
+        for rid, t in (doc.get("totals") or {}).items() if isinstance(doc.get("totals"), dict) else ():
+            if int(t.get("seat", 0)) > 0:
+                out.add(int(rid))
+    return out
 
 
 def upload(body, folder=DATA):

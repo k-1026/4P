@@ -312,16 +312,17 @@ class PerPostStorageTest(Cloud):
             d.save({"token": token, "doc": {"posts": [self.post("p1", 1)]}})
         self.assertEqual(self.keys(uid), ["p1", "p9"])
 
-    def test_withdraw_removes_every_row_and_keeps_only_a_ghost(self):
+    def test_withdraw_removes_every_row_and_keeps_only_store_totals(self):
+        """B′+: 한 편씩 남기지 않고, 가게별 합계 한 줄만 (나만 보기는 모아 쓰기를 켠 것만 셈)"""
         token, uid = auth._issue("a@example.com"), d.uid_of("a@example.com")
         d.save({"token": token, "doc": {"posts": [self.post("p1", 1, vis="all")]}})
         d.save_private({"token": token, "posts": [self.post("s1", 2)]})
         self.assertTrue(d.withdraw({"token": token, "confirm": True})["ok"])
         self.assertEqual(self.keys(uid), [])
         self.assertNotIn("diary:" + uid, self.rows)
-        ghosts = [v for k, v in self.rows.items() if k.startswith("dpost:g")]
-        self.assertEqual(len(ghosts), 1)
-        self.assertTrue(ghosts[0]["p"]["ghost"])
+        self.assertEqual([k for k in self.rows if k.startswith("dpost:g")], [])          # 날짜가 붙은 일기는 하나도 안 남음
+        self.assertEqual(self.rows["diary:" + d.TOTALS_UID]["totals"],
+                         {"1": {"n": 1, "sum": 5, "tags": {}, "writers": 1, "seat": 0}})
 
 
 class OrphanPhotoTest(Cloud):
@@ -351,23 +352,21 @@ class OrphanPhotoTest(Cloud):
 
 
 class WithdrawRetentionTest(Local):
-    """탈퇴 (2026-12-01 팀 결정 B): 공개·이웃 공개 일기는 가게·날짜·별점·태그만 새 번호로 남기고, 그 밖은 모두 지운다"""
+    """탈퇴 (2026-12-01 팀 결정 B′+): 일기는 모두 지우고, 별점·태그는 날짜 없이 가게별 합계에만 더한다"""
     def ghost_doc(self):
         data = d._read(self.dir)
         found = [doc for uid, doc in data.items() if uid not in (self.a, self.b, d.uid_of("boss@example.com"))]
         self.assertLessEqual(len(found), 1)
         return found[0] if found else None
 
-    def test_public_post_survives_anonymized_private_post_does_not(self):
+    def test_withdraw_keeps_only_store_totals_with_opted_in_private(self):
+        """B′+: 모든 일기를 지우고 가게별 숫자만. 공개 1편 + 모아 쓰기를 켠 나만 보기 1편 → 한 사람"""
         url, hidden = self.upload(), self.upload(private=True)
         self.save([self.post("pub", url, 1)])
         self.private([self.post("me-only", hidden, 2, use=True)])
         d.withdraw({"token": "a", "confirm": True}, self.dir, self.users)
         ghost = self.ghost_doc()
-        self.assertIsNotNone(ghost)
-        kept = ghost["posts"][0]
-        self.assertEqual((kept["rid"], kept["rate"], kept["points"]), (7, 4, ["🪑 1인석 있음"]))
-        self.assertEqual((kept["text"], kept["img"], kept["imgs"]), ("", None, []))
+        self.assertEqual(ghost, {"totals": {"7": {"n": 2, "sum": 8, "tags": {"🪑 1인석 있음": 2}, "writers": 1, "seat": 1}}})
         self.assertNotIn(self.a, d._read(self.dir))
         self.assertFalse(self.public_file(url.rsplit("/", 1)[-1]))
         self.assertIsNone(d.private_photo(hidden, self.dir))
@@ -376,11 +375,10 @@ class WithdrawRetentionTest(Local):
         """서버 응답에 탈퇴한 사람의 기록이 아예 없어야 한다 (12-01 M1: 화면이 가려도 응답에 있으면 보임)"""
         self.save([self.post("pub", self.upload(), 1)])
         d.withdraw({"token": "a", "confirm": True}, self.dir, self.users)
-        ghost_uids = [uid for uid, doc in d._read(self.dir).items() if any(p.get("ghost") for p in doc.get("posts", []))]
-        self.assertEqual(len(ghost_uids), 1)                             # 기록 자체는 저장소에 남아 있다
+        self.assertIn(d.TOTALS_UID, d._read(self.dir))                    # 합계 문서만 저장소에 남는다
         got = self.load("b")
-        self.assertNotIn(ghost_uids[0], got["users"])
-        self.assertNotIn("ghost", json.dumps(got, ensure_ascii=False))   # 시각·글 번호 등 어떤 조각도 가지 않는다
+        self.assertNotIn(d.TOTALS_UID, got["users"])
+        self.assertNotIn("totals", json.dumps(got, ensure_ascii=False))  # 합계 문서 자체는 보내지 않는다
         self.assertEqual(got["anon"]["7"], {"n": 1, "sum": 4, "tags": {"🪑 1인석 있음": 1}})   # 합계 숫자로만 쓰인다
         self.assertEqual(d.seat_stores(self.dir), {7})                   # 1인석 집계에는 그대로 쓰인다
 
@@ -392,19 +390,43 @@ class WithdrawRetentionTest(Local):
         before = [p for uid, doc in seen["users"].items() if uid != seen["me"] for p in doc.get("posts", [])]
         self.assertEqual(len(before), 1)                                 # 탈퇴 전: 이웃 b는 본다
         d.withdraw({"token": "a", "confirm": True}, self.dir, self.users)
-        ghost_uid = next(uid for uid, doc in d._read(self.dir).items() if any(p.get("ghost") for p in doc.get("posts", [])))
         for token in ("b", "boss"):                                      # 이웃이던 사람, 관리자
             got = self.load(token)
             self.assertTrue(got["ok"], token)
-            self.assertNotIn(ghost_uid, got["users"], token)
-            self.assertNotIn("ghost", json.dumps(got, ensure_ascii=False), token)
+            self.assertNotIn(d.TOTALS_UID, got["users"], token)
+            self.assertNotIn(self.a, got["users"], token)
             others = [doc for uid, doc in got["users"].items() if uid != got["me"]]
             self.assertEqual([p for doc in others for p in doc.get("posts", [])], [], token)
 
-    def test_no_public_posts_means_no_ghost_record(self):
-        self.private([self.post("me-only", self.upload(private=True), use=True)])
+    def test_private_without_opt_in_leaves_nothing(self):
+        """모아 쓰기를 켜지 않은 나만 보기만 있으면 숫자에도 넣지 않고 지운다"""
+        self.private([self.post("me-only", self.upload(private=True))])
         d.withdraw({"token": "a", "confirm": True}, self.dir, self.users)
         self.assertIsNone(self.ghost_doc())
+
+    def test_old_ghost_posts_are_folded_into_totals_and_removed(self):
+        """예전 방식(B)으로 남은 날짜 붙은 일기는 다음 탈퇴 때 합계로 옮기고 지운다"""
+        data = d._read(self.dir)
+        data["g" + "1" * 40] = {"posts": [{"id": "x", "rid": 9, "rate": 2, "ts": 123, "points": ["🤫 조용함"],
+                                          "text": "", "img": None, "imgs": [], "vis": "all", "ghost": True}]}
+        d._write(self.dir, data)
+        self.assertEqual(self.load("b")["anon"]["9"], {"n": 1, "sum": 2, "tags": {"🤫 조용함": 1}})   # 옮기기 전에도 숫자는 같음
+        self.save([self.post("pub", self.upload(), 1)])
+        d.withdraw({"token": "a", "confirm": True}, self.dir, self.users)
+        left = d._read(self.dir)
+        self.assertNotIn("g" + "1" * 40, left)
+        self.assertNotIn('"ts": 123', json.dumps(left))
+        self.assertEqual(left[d.TOTALS_UID]["totals"]["9"], {"n": 1, "sum": 2, "tags": {"🤫 조용함": 1}, "writers": 1, "seat": 0})
+        self.assertEqual(self.load("b")["anon"]["9"], {"n": 1, "sum": 2, "tags": {"🤫 조용함": 1}})   # 옮긴 뒤에도 같음
+
+    def test_second_withdrawal_adds_to_totals(self):
+        self.save([self.post("pub", self.upload(), 1)])
+        d.withdraw({"token": "a", "confirm": True}, self.dir, self.users)
+        self.save([self.post("b-pub", self.upload("b"), 1)], token="b")
+        d.withdraw({"token": "b", "confirm": True}, self.dir, self.users)
+        self.assertEqual(d._read(self.dir)[d.TOTALS_UID]["totals"]["7"],
+                         {"n": 2, "sum": 8, "tags": {"🪑 1인석 있음": 2}, "writers": 2, "seat": 2})
+        self.assertEqual(d.seat_stores(self.dir), {7})
 
     def test_others_comments_likes_and_friendship_are_removed(self):
         self.save([self.post("pub", self.upload())])
