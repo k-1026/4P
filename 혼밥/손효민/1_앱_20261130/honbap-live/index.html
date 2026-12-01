@@ -1,6 +1,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>혼밥친구</title>
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#b8430f">
+<link rel="icon" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/icons/icon-512.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="혼밥친구">
 <style>
   :root{
     --brand:#b8430f; --brand-dark:#8f3208; --brand-soft:#fdeee4;
@@ -2354,6 +2362,7 @@ window.handleCrew=handleCrew;
 chat.innerHTML='';
 crewSay('조율자','안녕하세요! 저는 점심 상의를 이끄는 <b>반짝이</b>예요. 날씨·거리·취향·혼밥·가격·메뉴 밥톨이들과 오늘 점심을 상의해서 골라 드릴게요.');
 startAuth();
+if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
 if(!tastePick)askPref();else if(hasRank())askCategory();else askRank();
 })();
 </script>

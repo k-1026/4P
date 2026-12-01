@@ -1,9 +1,20 @@
-"""배포 전에 실행: 지금 화면(honbap-live/index.html)을 public 폴더로 복사한다.  python prepare_deploy.py"""
+"""배포 전에 실행: 지금 화면(honbap-live/index.html)과 PWA 파일(manifest.json·sw.js·아이콘)을 public 폴더로 복사한다.
+python prepare_deploy.py"""
 import os
 import shutil
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-source = os.path.join(os.path.dirname(HERE), "honbap-live", "index.html")
-target = os.path.join(HERE, "public", "index.html")
+LIVE = os.path.join(os.path.dirname(HERE), "honbap-live")
+PUBLIC = os.path.join(HERE, "public")
+
+source = os.path.join(LIVE, "index.html")
+target = os.path.join(PUBLIC, "index.html")
 shutil.copyfile(source, target)
 print("복사했어요:", target, f"{os.path.getsize(target):,} bytes")
+
+for name in ("manifest.json", "sw.js"):
+    shutil.copyfile(os.path.join(LIVE, name), os.path.join(PUBLIC, name))
+os.makedirs(os.path.join(PUBLIC, "icons"), exist_ok=True)
+for name in os.listdir(os.path.join(LIVE, "icons")):
+    shutil.copyfile(os.path.join(LIVE, "icons", name), os.path.join(PUBLIC, "icons", name))
+print("PWA 파일도 복사했어요: manifest.json, sw.js, icons/")

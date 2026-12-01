@@ -45,6 +45,7 @@ import weather_agent
 PORT = 8770
 HERE = os.path.dirname(os.path.abspath(__file__))
 APP_HTML = os.path.join(os.path.dirname(HERE), "public", "index.html")
+PWA_ICONS = {"icon-192.png", "icon-512.png", "icon-maskable-512.png"}
 MAX_BODY = 300000  # 혼밥일기(사진 없이) 포함
 # 내 PC(localhost)와 cloudflared 빠른 터널 주소만 받는다
 HOST_OK = re.compile(r"^(localhost|127\.0\.0\.1)(:\d+)?$|^[a-z0-9-]+\.trycloudflare\.com$")
@@ -229,6 +230,15 @@ class Handler(BaseHTTPRequestHandler):
         if path in ("/", "/index.html"):
             with open(APP_HTML, "rb") as file:
                 self.send(200, file.read(), "text/html; charset=utf-8")
+        elif path == "/manifest.json":   # 앱으로 설치할 때 쓰는 이름·아이콘·색 (PWA)
+            with open(os.path.join(os.path.dirname(APP_HTML), "manifest.json"), "rb") as file:
+                self.send(200, file.read(), "application/manifest+json; charset=utf-8")
+        elif path == "/sw.js":
+            with open(os.path.join(os.path.dirname(APP_HTML), "sw.js"), "rb") as file:
+                self.send(200, file.read(), "application/javascript; charset=utf-8")
+        elif path.startswith("/icons/") and path[len("/icons/"):] in PWA_ICONS:
+            with open(os.path.join(os.path.dirname(APP_HTML), "icons", path[len("/icons/"):]), "rb") as file:
+                self.send(200, file.read(), "image/png")
         elif path.startswith("/api/pphoto/") and diaries.private_photo(path):
             self.send(200, *diaries.private_photo(path))
         elif path.startswith("/photos/") and diaries.photo(path):
