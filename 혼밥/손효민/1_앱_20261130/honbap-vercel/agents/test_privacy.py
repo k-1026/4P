@@ -344,6 +344,7 @@ class OrphanPhotoTest(Cloud):
             self.assertFalse(orphan_photos.handle({"token": auth._issue("x@example.com")})["ok"])
             got = orphan_photos.handle({"token": token})
             self.assertEqual((got["public"], got["private"]), ([old], ["c" * 32 + ".png"]))
+            self.assertEqual(got["public_urls"], [store.photo_base() + old])   # 나만 보기 사진 주소는 보내지 않음
             done = orphan_photos.handle({"token": token, "delete": True, "names": [old, used]})
         self.assertEqual(done["deleted"], [old])
         self.assertEqual((old in self.photos, used in self.photos, new in self.photos), (False, True, True))

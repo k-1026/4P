@@ -61,7 +61,8 @@ def handle(body):
         return {"ok": False, "text": "배포 저장소에서만 써요."}
     public, private, used = find()
     if body.get("delete") is not True:
-        return {"ok": True, "used": used, "public": public, "private": private}
+        return {"ok": True, "used": used, "public": public, "private": private,
+                "public_urls": [store.photo_base() + n for n in public]}   # 공개 사진만 미리보기 (나만 보기 사진은 보내지 않음)
     wanted = {str(n) for n in body.get("names") or []}
     gone = []
     for name in public:
