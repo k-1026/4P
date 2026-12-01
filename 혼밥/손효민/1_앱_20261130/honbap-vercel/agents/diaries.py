@@ -22,6 +22,7 @@ import re
 import secrets
 import threading
 import time
+import urllib.error
 
 import auth
 import quota
@@ -124,8 +125,22 @@ def _drop_public(folder, name):
         pass                  # 이미 없거나 지우지 못해도 일기 저장은 계속
 
 
+def _already_gone(error):
+    """저장함이 '그런 사진 없음'이라고 답했는지. Supabase는 404 또는 400 + not_found 로 알려 준다"""
+    if not isinstance(error, urllib.error.HTTPError):
+        return False
+    if error.code == 404:
+        return True
+    try:
+        text = error.read().decode("utf-8", "replace").lower()
+    except Exception:
+        return False
+    return error.code == 400 and ("not_found" in text or "not found" in text)
+
+
 def _drop_public_strict(folder, name):
-    """탈퇴 전용: 못 지우면(이미 없는 경우 말고) 그대로 올려서 탈퇴를 멈추게 한다"""
+    """탈퇴 전용: 못 지우면(이미 없는 경우 말고) 그대로 올려서 탈퇴를 멈추게 한다.
+    일기에는 있는데 저장함에서 이미 사라진 사진 때문에 탈퇴가 영영 막히지 않게, '없음' 답은 지운 것으로 친다"""
     try:
         if _cloud(folder):
             store.delete_photo(name)
@@ -133,6 +148,9 @@ def _drop_public_strict(folder, name):
             os.remove(os.path.join(folder, "photos", name))
     except FileNotFoundError:
         pass
+    except urllib.error.HTTPError as error:
+        if not _already_gone(error):
+            raise
 
 
 def _drop_private_strict(folder, name):

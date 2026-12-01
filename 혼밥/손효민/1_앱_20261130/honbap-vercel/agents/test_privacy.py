@@ -1,10 +1,12 @@
 """나만 보기·두 기기 저장·사진 삭제·로그아웃·탈퇴·추천 로그인 시험 (인터넷 없이): python test_privacy.py"""
 import base64
 import json
+import io
 import os
 import tempfile
 import time
 import unittest
+import urllib.error
 import urllib.parse
 from unittest import mock
 
@@ -224,6 +226,37 @@ class Cloud(unittest.TestCase):
         self.assertEqual((name in self.photos, "pphoto:" + name in self.rows), (False, True))
         d.save_private({"token": token, "posts": [], "gone": ["p1"]})
         self.assertNotIn("pphoto:" + name, self.rows)
+
+
+class WithdrawMissingPhotoTest(Cloud):
+    def save_with_photo(self, email="a@example.com"):
+        token = auth._issue(email)
+        url = d.upload({"token": token, "data": JPG})["url"]
+        d.save({"token": token, "doc": {"posts": [{"id": "p1", "rid": 1, "rate": 5, "ts": 1, "mod": 1,
+                                                   "text": "국물이 진해서 정말 맛있게 먹었어요", "imgs": [url]}]}})
+        return token
+
+    def fail(self, code, text):
+        def delete_photo(name, send=None):
+            raise urllib.error.HTTPError("u", code, "x", {}, io.BytesIO(text.encode()))
+        return mock.patch.object(store, "delete_photo", delete_photo)
+
+    def test_photo_already_missing_in_the_store_does_not_block_withdraw(self):
+        cases = (("a@example.com", 404, ""),
+                 ("b@example.com", 400, '{"statusCode":"404","error":"not_found","message":"Object not found"}'))
+        for email, code, text in cases:
+            token = self.save_with_photo(email)
+            with self.fail(code, text):
+                self.assertTrue(d.withdraw({"token": token, "confirm": True})["ok"], code)
+            self.assertNotIn("diary:" + d.uid_of(email), self.rows)
+
+    def test_real_store_failure_still_stops_withdraw(self):
+        token = self.save_with_photo()
+        with self.fail(500, "server error"):
+            got = d.withdraw({"token": token, "confirm": True})
+        self.assertFalse(got["ok"])
+        self.assertIn("사진을 지우지 못했어요", got["text"])
+        self.assertIn(f"dpost:{d.uid_of('a@example.com')}:p1", self.rows)
 
 
 class PerPostStorageTest(Cloud):
