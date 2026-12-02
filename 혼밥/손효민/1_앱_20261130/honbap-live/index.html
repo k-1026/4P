@@ -891,8 +891,14 @@ function menuArt(r){
     grill:()=>e(160,96,104,44,'#4a4240')+many([80,94,108],y=>line(`M82 ${y} H238`,'#6d625e',3))+many([[104,76,-12],[146,92,8],[188,74,16]],([x,y,a])=>rect(x,y,44,20,'#a2492b',8,a)+line(`M${x+10} ${y+4} l8 12 M${x+24} ${y+4} l8 12`,'#6d2a17',3))+greens([[134,70],[212,104]])};
   return `<svg viewBox="0 0 320 150" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${esc(r.menu||r.name)} 그림">${(D[artKind(r)]||D.set)()}</svg>`;
 }
+// 가게 사진이 2장 이상이면 3초마다 다음 사진으로 (화면에 있는 슬라이드만, 누르면 바로 다음 장)
+let slideTimer=null;
+function slideNext(el){const im=[...el.querySelectorAll('.slide-in img')],dt=[...el.querySelectorAll('.slide-dots i')];if(im.length<2)return;let k=im.findIndex(x=>x.classList.contains('on'));k=(k+1)%im.length;im.forEach((x,i)=>x.classList.toggle('on',i===k));dt.forEach((x,i)=>x.classList.toggle('on',i===k))}
+function startSlides(){if(slideTimer)return;slideTimer=setInterval(()=>{const all=document.querySelectorAll('[data-slide]');if(!all.length){clearInterval(slideTimer);slideTimer=null;return}if(document.hidden)return;all.forEach(slideNext)},3000)}
+document.addEventListener('click',e=>{const el=e.target.closest&&e.target.closest('[data-slide]');if(el)slideNext(el)});
 function storeHero(r){
   const photos=((SH.storePhotos||{})[r.id]||[]).filter(okImg),[c1,c2]=r.bg.split(',');
+  if(photos.length>1){startSlides();return `<div class="slide" data-slide><div class="slide-in">${photos.map((u,i)=>`<img class="${i?'':'on'}" src="${esc(u)}" alt="${esc(r.name)} 사진 ${i+1}">`).join('')}</div><div class="slide-dots">${photos.map((_,i)=>`<i class="${i?'':'on'}"></i>`).join('')}</div></div><div class="shotcap">📷 혼밥러가 가게 사진으로 쓰는 데 동의한 사진 · 관리자 확인 ${photos.length}장 · 3초마다 바뀌어요</div>`;}
   if(photos.length)return `<div class="shots">${photos.map(u=>`<img src="${esc(u)}" alt="${esc(r.name)} 사진">`).join('')}</div><div class="shotcap">📷 혼밥러가 가게 사진으로 쓰는 데 동의한 사진 · 관리자 확인 ${photos.length}장</div>`;
   return `<div class="dphoto art" style="background:linear-gradient(135deg,${c1},${c2})">${menuArt(r)}</div><div class="shotcap">🎨 대표메뉴 <b>${esc(r.menu||'')}</b> 그림이에요 (실제 사진 아님)</div>`;
 }
@@ -2188,7 +2194,7 @@ function renderMy(){
     <div class="dex">${BOBNAME.map((nm,i)=>`<div class="dx ${i<l?'got':i===l?'nx':'lk'}${i===l-1?' now':''}" title="Lv.${i+1} ${nm}"><img src="${BOBIMG[i+1]}" alt=""><span>${i<=l?nm:'Lv.'+(i+1)}</span></div>`).join('')}</div>
     <p class="dex-note">혼밥일기를 쓰면 다음 친구를 만나요 · 사진 1장 이상, 같은 가게는 하루 한 번만 세요</p>
     <div class="mc-h" style="margin-top:14px"><span>최근 다녀온 곳</span><small>총 ${n}번</small></div>
-    ${recent.length?`<div class="vis">${recent.map(v=>{const r=byId(v.rid);return r?`<button type="button" onclick="detail(${r.id})"><span class="vis-ic">${r.ic}</span><span class="vis-t"><b>${r.name}${branch(r.id)}</b><small>${esc(r.dong||'')}${r.dong?' · ':''}${ago(v.ts)}</small></span><i>›</i></button>`:''}).join('')}</div>`:'<div class="vhint" style="margin:0">아직 다녀온 곳이 없어요. AI 추천에서 가게를 골라 보세요.</div>'}`;
+    ${recent.length?`<div class="vis">${recent.map(v=>{const r=byId(v.rid);return r?`<button type="button" onclick="detail(${r.id})">${(()=>{const u=visPhoto(r.id,v.ts);return u?`<span class="vis-ic ph"><img src="${esc(u)}" alt="${esc(r.name)} 사진" loading="lazy"></span>`:`<span class="vis-ic">${r.ic}</span>`})()}<span class="vis-t"><b>${r.name}${branch(r.id)}</b><small>${esc(r.dong||'')}${r.dong?' · ':''}${ago(v.ts)}</small></span><i>›</i></button>`:''}).join('')}</div>`:'<div class="vhint" style="margin:0">아직 다녀온 곳이 없어요. AI 추천에서 가게를 골라 보세요.</div>'}`;
   $('#myAccount').innerHTML=`<div class="mc-h"><span>👤 계정</span><small>${isAdmin()?'관리자':'사용자'}</small></div>
     <div class="vhint" style="margin-top:0">${AUTH?esc(AUTH.email):'로그인하지 않았어요'}</div>
     ${AUTH?`<div class="ustat">오늘 남은 AI <b data-gemleft>-</b></div>`:''}
@@ -2200,6 +2206,8 @@ function renderMy(){
 }
 
 // 추천을 받을 때 함께 보낼 내 혼밥일기 (공유 글 + 나만 보기 글)
+// 최근 다녀온 곳 썸네일: 그 가게에 쓴 내 혼밥일기 사진 (다녀간 때와 가장 가까운 일기)
+function visPhoto(rid,ts){let best=null,gap=Infinity;for(const p of myPostsForAgent()){if(p.rid!==rid)continue;const im=postImgs(p);if(!im.length)continue;const g=Math.abs((p.ts||0)-(ts||0));if(g<gap){gap=g;best=im[0]}}return best}
 function myPostsForAgent(){return SH.on?[...myDoc().posts,...SH.priv]:S.posts}
 
 const AVS=['🙂','😎','🐱','🐶','🦊','🐻','🐰','🍙','🌱','🧑‍💼'];
@@ -3287,5 +3295,7 @@ body{background:#f4f1ed}
 .cta.ghost{background:#fff;color:var(--brand);border:1.5px solid var(--brand)}
 .next{background:var(--brand)}
 .opt.on{background:var(--brand);border-color:var(--brand)}
+.vis-ic.ph{background:#f6f1ec!important;overflow:hidden;padding:0}.vis-ic.ph img{width:100%;height:100%;object-fit:cover;display:block}
+.slide{position:relative;margin:0 16px 4px;cursor:pointer}.slide-in{position:relative;height:200px;border-radius:16px;overflow:hidden;background:#f6f1ec}.slide-in img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .6s ease}.slide-in img.on{opacity:1}.slide-dots{position:absolute;left:0;right:0;bottom:10px;display:flex;justify-content:center;gap:5px}.slide-dots i{width:6px;height:6px;border-radius:99px;background:rgba(255,255,255,.6);transition:width .3s}.slide-dots i.on{width:16px;background:#fff}
 </style>
 
