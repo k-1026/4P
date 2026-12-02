@@ -2931,7 +2931,7 @@ function anchor(){const a=AREAS[S.area];return me&&meters(me,a)<3000?me:a}
 // 조건에 맞는 가게: 가까운 순 (광고는 순서를 바꾸지 않고 adSlot에 따로 보인다. 2026-11-30 팀 기준)
 function filtered(){
   const c=anchor(),max=PRICE_CHIPS[pickBand][1];
-  return here().filter(r=>matches(r)&&(pickCat==='전체'||catOf(r)===pickCat)&&(!pickBand||(r.price!=null&&r.price<=max)))
+  return here().filter(r=>matches(r)&&(mapTab!=='saved'||S.saved.includes(r.id))&&(pickCat==='전체'||catOf(r)===pickCat)&&(!pickBand||(r.price!=null&&r.price<=max)))
     .map(r=>({...r,dist:Math.round(meters(c,r))}))
     .sort((x,y)=>x.dist-y.dist);
 }
@@ -2947,9 +2947,33 @@ function drawFilters(){
   box.querySelectorAll('[data-cat]').forEach(b=>b.onclick=()=>{pickCat=b.dataset.cat;again()});
   box.querySelectorAll('[data-band]').forEach(b=>b.onclick=()=>{pickBand=+b.dataset.band;again()});
 }
-function listItem(r){
-  return `<div class="mitem">${row(r)}</div>`;
+// 12-02 지도 목록 카드: 번호 · 업종 · 동네·거리 · 평점(혼밥일기 별점, 없으면 혼밥 좋아요) · 메뉴 · 가격 · 사진 줄
+let mapTab='near',rateOf={};
+const SVGI=(d)=>`<svg class="mc-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const I_FORK=SVGI('<path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M17 3c-2 1.5-2.5 4-2.5 7h2.5v11"/>'),I_PIN=SVGI('<path d="M12 21s-6-5.6-6-11a6 6 0 0 1 12 0c0 5.4-6 11-6 11z"/><circle cx="12" cy="10" r="2.2"/>');
+function calcRates(){rateOf={};try{allPosts().forEach(p=>{if(!p.rid||!(p.rate>0))return;const o=rateOf[p.rid]||(rateOf[p.rid]={s:0,n:0});o.s+=+p.rate;o.n++})}catch(e){}}
+function priceText(r){
+  const ps=(r.menus||[]).map(m=>m.price).filter(x=>x>0);
+  if(ps.length>1){const lo=Math.min(...ps),hi=Math.max(...ps);if(hi>lo)return `${won(lo)} – ${won(hi)}`}
+  return r.price?won(r.price):'<span class="mc-q">가격 확인 필요</span>';
 }
+function listItem(r,i){
+  const rt=rateOf[r.id],ph=((SH.storePhotos||{})[r.id]||[]).filter(okImg).slice(0,8);
+  const menus=(r.menus&&r.menus.length?r.menus.map(m=>m.name):[r.menu]).filter(Boolean).join(', ');
+  const saved=S.saved.includes(r.id);
+  const [c1,c2]=String(r.bg||'#fff1e6,#ffd9bd').split(',');
+  const thumb=ph.length>1?'':ph.length?`<div class="mc-th"><img src="${esc(ph[0])}" alt="${esc(r.name)} 사진" loading="lazy"></div>`:`<div class="mc-th art" style="background:linear-gradient(135deg,${c1},${c2||c1})" title="대표메뉴 그림">${menuArt(r)}</div>`;
+  return `<div class="mcard" onclick="detail(${r.id})"><div class="mc-row"><div class="mc-body">
+    <div class="mc-top"><b class="mc-n">${i+1}. ${esc(r.name)}${branch(r.id)}</b><button type="button" class="mc-h${saved?' on':''}" data-h="${r.id}" aria-label="찜" onclick="event.stopPropagation();toggleSave(${r.id});this.classList.toggle('on',S.saved.includes(${r.id}))">${saved?'♥':'♡'}</button></div>
+    <div class="mc-meta"><span>${I_FORK}${esc(catOf(r)==='기타'?r.cat:catOf(r))}</span><span>${I_PIN}${esc(r.dong||'')} <em>${r.dist}m</em></span></div>
+    <div class="mc-kv"><span>평점</span><div>${rt?`<b class="mc-pill">${(rt.s/rt.n).toFixed(1)}</b><small>혼밥일기 ${rt.n}개</small>`:r.cnt?`<b class="mc-pill soft">혼밥 좋아요 ${r.cnt.toLocaleString()}</b>`:'<small>아직 평가가 없어요</small>'}</div>
+      <span>메뉴</span><div class="mc-ell">${esc(menus)}</div>
+      <span>가격</span><div>${priceText(r)}</div></div>
+    </div>${thumb}</div>
+    ${ph.length>1?`<div class="mc-ph">${ph.map(u=>`<img src="${esc(u)}" alt="${esc(r.name)} 사진" loading="lazy">`).join('')}</div>`:''}
+  </div>`;
+}
+function mapTabsHTML(){const n=S.saved.length;return `<div class="mtabs"><button type="button" class="${mapTab==='near'?'on':''}" data-mt="near">주변 가게</button><button type="button" class="${mapTab==='saved'?'on':''}" data-mt="saved">내가 찜한${n?` ${n}`:''}</button></div>`}
 // n번째 배너 자리(가게 10×n곳 다음): n번째 배너가 있을 때만 보인다. 없으면 자리도 만들지 않음
 const banner=n=>{const b=BANNERS.filter(x=>x.app!==false)[n-1];return b?bannerHTML(b,true):''};
 // 목록 위 광고 칸: 지금 조건에 맞는 광고 가게 1곳. 여럿이면 1분마다 돌아간다 (서버 ad_slot.turn과 같은 식). 없으면 칸도 없다
@@ -2960,10 +2984,11 @@ function adSlot(list){
 let moreSeen=null;
 function drawList(list){
   const where=anchor()===me?'내 위치':`${AREAS[S.area].name} 가운데`;
-  const items=list.slice(0,shown).map((r,i)=>listItem(r)+((i+1)%BANNER_EVERY===0?banner((i+1)/BANNER_EVERY):'')).join('');
-  $('#mapList').innerHTML=(isAdmin()?`<div class="adminbar">🛠 관리자 모드 · 사용자 <b data-usercount>${userCount??'-'}</b>명<br>가게를 누르면 광고를 설정할 수 있어요<br><button type="button" class="fb" onclick="bannerSettings()">📣 광고 배너 설정</button></div>`:'')+
-    `<p class="knear">${list.length?`${query?`검색 결과 · `:''}${where}에서 가까운 순 ${list.length}곳 · 지도에는 ${Math.min(list.length,PIN_MAX)}곳까지 표시`:query?`'${esc($('#mapQ').value.trim())}'에 맞는 가게가 없어요.${pickCat!=='전체'||pickBand?' 업종·가격을 전체로 바꿔 보세요.':''}`:'조건에 맞는 가게가 없어요.'}</p>`+adSlot(list)+items+
+  calcRates();const items=list.slice(0,shown).map((r,i)=>listItem(r,i)+((i+1)%BANNER_EVERY===0?banner((i+1)/BANNER_EVERY):'')).join('');
+  $('#mapList').innerHTML=mapTabsHTML()+(isAdmin()?`<div class="adminbar">🛠 관리자 모드 · 사용자 <b data-usercount>${userCount??'-'}</b>명<br>가게를 누르면 광고를 설정할 수 있어요<br><button type="button" class="fb" onclick="bannerSettings()">📣 광고 배너 설정</button></div>`:'')+
+    `<p class="knear">${list.length?`${query?`검색 결과 · `:''}${where}에서 가까운 순 ${list.length}곳 · 지도에는 ${Math.min(list.length,PIN_MAX)}곳까지 표시`:query?`'${esc($('#mapQ').value.trim())}'에 맞는 가게가 없어요.${pickCat!=='전체'||pickBand?' 업종·가격을 전체로 바꿔 보세요.':''}`:(mapTab==='saved'?'아직 찜한 가게가 없어요. 가게 카드의 ♡를 눌러 보세요.':'조건에 맞는 가게가 없어요.')}</p>`+adSlot(list)+items+
     (list.length>shown?'<button type="button" class="svmore" id="mapMore">더 보기 ▾</button>':'');
+  document.querySelectorAll('#mapList [data-mt]').forEach(b=>b.onclick=()=>{mapTab=b.dataset.mt;shown=PAGE;drawStores();try{fit()}catch(e){}});
   const more=$('#mapMore');
   moreSeen?.disconnect();
   if(!more)return;
@@ -2983,7 +3008,8 @@ function drawStores(){
 }
 // 지도에는 광고를 표시하지 않는다 (광고 가게도 보통 핀과 같고, 우선순위도 주지 않음). 광고는 아래 목록에만
 function pinStore(r){
-  return overlay(latlng(r),`<div class="kpin mini">${r.ic}</div>`,()=>detail(r.id));   // 한 번 누르면 바로 가게 정보
+  const nm=String(r.name||'').split(' ')[0];const short=nm.length>8?nm.slice(0,8)+'…':nm;
+  return overlay(latlng(r),`<div class="kpin named" title="${esc(r.name)}">${r.ic} <span>${esc(short)}</span></div>`,()=>detail(r.id));   // 한 번 누르면 바로 가게 정보
 }
 // 지금 화면에 보이는 가게 중 화면 가운데에서 가까운 곳만 PIN_MAX개까지
 const pins=new Map();   // 가게 번호 -> 핀
@@ -3297,5 +3323,32 @@ body{background:#f4f1ed}
 .opt.on{background:var(--brand);border-color:var(--brand)}
 .vis-ic.ph{background:#f6f1ec!important;overflow:hidden;padding:0}.vis-ic.ph img{width:100%;height:100%;object-fit:cover;display:block}
 .slide{position:relative;margin:0 16px 4px;cursor:pointer}.slide-in{position:relative;height:200px;border-radius:16px;overflow:hidden;background:#f6f1ec}.slide-in img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .6s ease}.slide-in img.on{opacity:1}.slide-dots{position:absolute;left:0;right:0;bottom:10px;display:flex;justify-content:center;gap:5px}.slide-dots i{width:6px;height:6px;border-radius:99px;background:rgba(255,255,255,.6);transition:width .3s}.slide-dots i.on{width:16px;background:#fff}
+/* 지도 목록 카드 (12-02) */
+.mtabs{display:flex;gap:4px;margin:12px 16px 8px;padding:4px;border-radius:14px;background:#f3eee9}
+.mtabs button{flex:1;border:0;background:none;border-radius:11px;padding:9px 0;font:inherit;font-size:14px;font-weight:700;color:#a99d93;cursor:pointer}
+.mtabs button.on{background:#fff;color:var(--brand);box-shadow:0 1px 4px rgba(60,30,10,.08)}
+.mcard{margin:0 16px;padding:16px 0 18px;border-bottom:1px solid var(--line);cursor:pointer}
+.mcard:last-of-type{border-bottom:0}
+.mc-top{display:flex;align-items:center;gap:8px}.mc-n{flex:1;font-size:17px;font-weight:800;letter-spacing:-.3px;color:var(--text)}
+.mc-h{border:0;background:none;font-size:20px;line-height:1;color:#cbbfb5;cursor:pointer;padding:2px 4px}.mc-h.on{color:#ff4b3a}
+.mc-meta{display:flex;flex-wrap:wrap;gap:4px 14px;margin:8px 0 6px;font-size:13px;color:var(--text)}
+.mc-meta span{display:inline-flex;align-items:center;gap:4px}.mc-meta em{font-style:normal;color:var(--sub)}
+.mc-i{width:15px;height:15px;color:#a99d93;flex:none}
+.mc-kv{display:grid;grid-template-columns:34px 1fr;gap:6px 8px;align-items:center;font-size:13px}
+.mc-kv>span{color:var(--sub);font-size:12.5px}
+.mc-kv small{color:var(--sub);font-size:12px;margin-left:6px}
+.mc-pill{display:inline-block;background:var(--brand);color:#fff;border-radius:999px;padding:2px 10px;font-size:13px;font-weight:800}
+.mc-pill.soft{background:var(--brand-soft);color:var(--brand-dark);font-weight:700;font-size:12px}
+.mc-ell{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.mc-q{color:var(--brand);font-weight:700}
+.mc-ph{display:flex;gap:6px;overflow-x:auto;margin:12px -16px 0 0;padding-right:16px;scrollbar-width:none}
+.mc-ph::-webkit-scrollbar{display:none}
+.mc-ph img{flex:0 0 31%;aspect-ratio:3/4;object-fit:cover;border-radius:12px;background:#f6f1ec}
+#mapList .knear{margin:4px 16px 4px}
+.mc-row{display:flex;gap:12px;align-items:flex-start}.mc-body{flex:1;min-width:0}
+.mc-th{flex:none;width:92px;height:92px;border-radius:14px;overflow:hidden;background:#f6f1ec;margin-top:2px}
+.mc-th img{width:100%;height:100%;object-fit:cover;display:block}
+.mc-th.art{display:grid;place-items:center}.mc-th.art svg{width:120%;height:auto;margin-left:-10%}
+.kpin.named{display:inline-flex;align-items:center;gap:3px;padding:3px 9px 3px 6px;font-size:12px;line-height:1.4}.kpin.named .ic{width:14px;height:14px;margin:0;stroke-width:2.1}
 </style>
 
