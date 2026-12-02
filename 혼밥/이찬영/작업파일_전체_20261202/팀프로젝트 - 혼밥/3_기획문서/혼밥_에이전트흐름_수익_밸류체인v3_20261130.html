@@ -1,0 +1,371 @@
+<title>혼밥의 발견 v3 흐름과 수익</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=IBM+Plex+Sans+KR:wght@400;500;700&family=IBM+Plex+Mono:wght@500&display=swap">
+<style>
+/* Layout: 한 줄 읽기 폭의 문서 + 넓은 도면(가로 스크롤). 색은 팀 밸류체인 범례(팀 틸 · 기회 라임 · 병목 주황 · 비용 코랄)를 그대로 쓴다 */
+:root{
+  --bg:#F4F6F3; --surface:#FFFFFF; --fg:#18221F; --fg2:#45524D; --muted:#66736E; --line:#CBD3CE;
+  --team:#1E9E8F; --team-bg:#E0F4F1;
+  --new:#5E9A1C; --new-bg:#EEF7E2;
+  --bot:#C98400; --bot-bg:#FEF3DC;
+  --cost:#D9542F; --cost-bg:#FCEBE5;
+  --money:#2F5BD3;
+  --display:"Do Hyeon","IBM Plex Sans KR",system-ui,sans-serif;
+  --body:"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#121816; --surface:#1A2220; --fg:#E6ECE9; --fg2:#B5C1BC; --muted:#8E9B96; --line:#33413C;
+  --team:#3CC3B2; --team-bg:#14302C; --new:#9BD24B; --new-bg:#1F2C12; --bot:#F0B03A; --bot-bg:#33270F;
+  --cost:#F07A58; --cost-bg:#3A1E16; --money:#7FA2FF; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#121816; --surface:#1A2220; --fg:#E6ECE9; --fg2:#B5C1BC; --muted:#8E9B96; --line:#33413C;
+  --team:#3CC3B2; --team-bg:#14302C; --new:#9BD24B; --new-bg:#1F2C12; --bot:#F0B03A; --bot-bg:#33270F;
+  --cost:#F07A58; --cost-bg:#3A1E16; --money:#7FA2FF; color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:var(--body);font-size:15px;line-height:1.65}
+.wrap{max-width:1080px;margin:0 auto;padding-block:40px 72px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;gap:56px}
+header{display:grid;gap:10px}
+.eyebrow{font-family:var(--mono);font-size:12px;letter-spacing:.08em;color:var(--muted);text-transform:uppercase}
+h1{font-family:var(--display);font-weight:400;font-size:clamp(30px,5vw,44px);line-height:1.15;margin:0;text-wrap:balance}
+h2{font-family:var(--display);font-weight:400;font-size:28px;line-height:1.2;margin:0;text-wrap:balance}
+h3{font-size:16px;margin:0}
+p{margin:0;max-width:68ch}
+.lede{font-size:17px;color:var(--fg2)}
+section{display:grid;gap:18px;min-width:0}
+.sec-head{display:grid;gap:6px}
+.num{font-family:var(--mono);font-size:12px;color:var(--team)}
+figure{margin:0;display:grid;gap:10px;min-width:0}
+.scroll{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px}
+.scroll svg{display:block;max-width:none;height:auto}
+figcaption{font-size:13px;color:var(--muted);max-width:80ch}
+code,.mono{font-family:var(--mono);font-size:.88em}
+/* svg 공통 */
+svg text{font-family:var(--body)}
+.n rect,.n polygon{fill:var(--surface);stroke:var(--line);stroke-width:1.3}
+.n.team rect{fill:var(--team-bg);stroke:var(--team)}
+.n.new rect,.n.new polygon{fill:var(--new-bg);stroke:var(--new);stroke-width:1.8}
+.n.bot rect{fill:var(--bot-bg);stroke:var(--bot)}
+.n.cost rect{fill:var(--cost-bg);stroke:var(--cost)}
+.n.out rect{stroke-dasharray:5 4;fill:none}
+.hd polygon{fill:var(--fg);}
+.hd text{fill:var(--bg);font-weight:700;font-size:13px}
+.t{font-weight:700;font-size:12.5px;fill:var(--fg)}
+.s{font-size:11.5px;fill:var(--muted)}
+.lb{font-size:11.5px;fill:var(--fg2)}
+.lb.m{fill:var(--money);font-weight:500}
+.lb.g{fill:var(--team);font-weight:500}
+.lb.n{fill:var(--new);font-weight:700}
+.tag{font-family:var(--mono);font-size:10px;font-weight:500;fill:var(--new)}
+.e{stroke:var(--fg2);fill:none;stroke-width:1.4}
+.e.dash{stroke-dasharray:5 4}
+.e.g{stroke:var(--team);stroke-width:2}
+.e.n{stroke:var(--new);stroke-width:2.2}
+.e.m{stroke:var(--money);stroke-width:2.4}
+.mk{fill:var(--fg2)} .mk.g{fill:var(--team)} .mk.n{fill:var(--new)} .mk.m{fill:var(--money)}
+.seg0{fill:var(--team)} .seg1{fill:var(--team);opacity:.8} .seg2{fill:var(--team);opacity:.6} .seg3{fill:var(--team);opacity:.42} .seg4{fill:var(--team);opacity:.26}
+.segt{font-size:11.5px;font-weight:700;fill:#fff}
+.segt.d{fill:var(--fg)}
+.band{font-family:var(--mono);font-size:11px;letter-spacing:.06em;fill:var(--muted)}
+.sep{stroke:var(--line);stroke-dasharray:2 4}
+/* 바뀐 점 */
+.diff{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.diff article{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:grid;gap:6px;align-content:start;min-width:0}
+.diff h3{font-size:14px;display:flex;gap:8px;align-items:baseline}
+.diff h3 .mono{color:var(--muted);font-weight:400;font-size:11.5px}
+.was{color:var(--muted);text-decoration:line-through;text-decoration-color:var(--cost);font-size:13.5px}
+.now{font-size:13.5px}
+/* 범례 */
+.legend{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:12.5px;color:var(--fg2)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.sw{width:18px;height:12px;border-radius:3px;border:1.5px solid;display:inline-block}
+.sw.team{background:var(--team-bg);border-color:var(--team)} .sw.new{background:var(--new-bg);border-color:var(--new)}
+.sw.bot{background:var(--bot-bg);border-color:var(--bot)} .sw.cost{background:var(--cost-bg);border-color:var(--cost)}
+.sw.out{border-style:dashed;border-color:var(--fg2)}
+.ln{width:22px;height:0;border-top:2.4px solid var(--money);display:inline-block}
+.ln.g{border-top-color:var(--team)} .ln.n{border-top-color:var(--new)}
+/* 충돌 경고 */
+.callout{border-left:4px solid var(--cost);background:var(--cost-bg);padding:16px 18px;border-radius:0 10px 10px 0;display:grid;gap:8px}
+.callout h3{font-size:15px}
+/* 표 */
+.tbl{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;min-width:860px;font-size:13.5px}
+th,td{text-align:left;vertical-align:top;padding:11px 13px;border-bottom:1px solid var(--line)}
+th{font-size:12px;color:var(--muted);font-weight:500;background:var(--bg)}
+tr:last-child td{border-bottom:0}
+td:first-child{font-weight:700;white-space:nowrap}
+.pill{display:inline-block;font-size:11.5px;font-weight:700;padding:1px 8px;border-radius:99px;white-space:nowrap}
+.p1{background:var(--new-bg);color:var(--new);border:1px solid var(--new)}
+.p2{background:var(--team-bg);color:var(--team);border:1px solid var(--team)}
+.p3{background:var(--bot-bg);color:var(--bot);border:1px solid var(--bot)}
+ul{margin:0;padding-left:20px;display:grid;gap:4px;max-width:72ch}
+.foot{font-size:12.5px;color:var(--muted);display:grid;gap:4px}
+</style>
+
+<div class="wrap">
+<header>
+  <div class="eyebrow">혼밥의 발견 · 대구 동성로 391곳 · 2026-11-30 기준</div>
+  <h1>혼밥 MBTI를 뺀 뒤의 에이전트 흐름, 수익, 밸류체인 v3</h1>
+  <p class="lede">11-30 작업에서 혼밥 MBTI가 빠지고, 사용자가 직접 정하는 중요 순위 다섯 개가 그 자리를 맡았습니다.
+  추천은 화면 두 갈래(서버 상의 · 화면 안 규칙)로 나뉘고, 혼밥일기가 다음 추천으로 돌아갑니다.
+  이 구조에서 새로 열리는 수익 네 가지와 서비스 밸류체인 v3를 정리했습니다.</p>
+</header>
+
+<!-- 1. 바뀐 점 -->
+<section>
+  <div class="sec-head"><span class="num">1 · 무엇이 바뀌었나</span><h2>에이전트 변경 (11-30)</h2>
+  <p>근거는 <code>1_앱/agents</code>의 커밋 전 변경분입니다(<code>mbti.py</code> 삭제, <code>rank.py</code> 추가).</p></div>
+  <div class="diff">
+    <article><h3>🧭 조율자 <span class="mono">coordinator.py</span></h3>
+      <div class="was">가중치를 혼밥 MBTI 퍼센트(날씨파 · 아늑파 · 탐험파 · 가성비파)에 비례해 나눔</div>
+      <div class="now">사용자가 정한 다섯 항목 순위로 나눔: 1위 33% · 2위 27% · 3위 20% · 4위 13% · 5위 7%. 순위가 없으면 거리 2점 + 나머지 8점 균등, 화면에 "중요 순위가 없어요"를 알림</div></article>
+    <article><h3>💰 가격 <span class="mono">price_agent.py</span></h3>
+      <div class="was">가성비파 1만 원 상한 · 플렉스파는 가격으로 안 가름(가중치 0)</div>
+      <div class="now">상한은 말한 예산, 없으면 13,000원. 예산의 80% 이하 10점 · 그 위 5점. 예산이 없으면 1만 원 이하 8 · 1.2만 원 이하 6 · 그 위 4</div></article>
+    <article><h3>🪑 혼밥 (시험용) <span class="mono">mock_agents.py</span></h3>
+      <div class="was">1인석 미확인이면 아늑파 3점 · 그 외 6점</div>
+      <div class="now">1인석 확인 10점, 미확인 6점으로 고정. 실제 혼밥 에이전트(solo_agent.py)는 원래 MBTI를 쓰지 않았음</div></article>
+    <article><h3>📒 취향 <span class="mono">taste.py</span></h3>
+      <div class="was">탐험파: 안 가 본 곳 +3 · 단골파: 별점 4점 이상 가 본 곳 +3</div>
+      <div class="now">MBTI 보너스 삭제. 혼밥일기 기록만 읽음. "안 가 본 곳 · 단골"은 화면 안 규칙이 맡음</div></article>
+    <article><h3>📱 서버 입구 <span class="mono">phone_app.py</span></h3>
+      <div class="was"><code>mbti</code> · <code>mbti_pct</code> · <code>mbti_order</code></div>
+      <div class="now"><code>order</code>(예전 이름 <code>mbti_order</code>도 받음). <code>/discover/</code> 화면을 같은 서버가 내보냄, 기본 포트 8771</div></article>
+  </div>
+</section>
+
+<!-- 2. 유저플로우 -->
+<section>
+  <div class="sec-head"><span class="num">2 · 유저플로우</span><h2>질문 하나가 결과까지 가는 길</h2>
+  <p>밥친구 챗봇은 질문을 보고 세 갈래로 나눕니다.
+  서버가 아는 조건(예산 · 업종)은 조율자에게 묻고, 서버가 모르는 조건(안 가 본 곳 · 단골 · 메뉴 이름 · 1인석)은 화면 안 규칙이 고릅니다.
+  서버가 답하지 못해도 화면 안 규칙으로 넘어갑니다.</p></div>
+  <figure>
+    <div class="scroll">
+    <svg viewBox="0 0 1240 470" width="1240" role="img" aria-label="질문 입력에서 세 갈래로 나뉘어 서버 조율자 또는 화면 안 규칙을 거쳐 결과 카드로 가고, 혼밥일기가 다음 추천으로 돌아가는 흐름">
+      <defs>
+        <marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mk" d="M0,0L10,5L0,10z"/></marker>
+        <marker id="g1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mk g" d="M0,0L10,5L0,10z"/></marker>
+      </defs>
+      <!-- 입력 -->
+      <g class="n"><rect x="20" y="200" width="150" height="60" rx="8"/><text class="t" x="95" y="225" text-anchor="middle">질문 입력</text><text class="s" x="95" y="245" text-anchor="middle">홈 검색 · 밥친구 챗봇</text></g>
+      <g class="n"><polygon points="250,186 294,230 250,274 206,230"/><text class="t" x="250" y="234" text-anchor="middle">어떤 질문?</text></g>
+      <line class="e" x1="170" y1="230" x2="204" y2="230" marker-end="url(#a1)"/>
+      <!-- 갈래 A -->
+      <path class="e" d="M250,186V68H348" marker-end="url(#a1)"/><text class="lb" x="258" y="120">일반 · 예산 · 업종</text>
+      <g class="n"><rect x="350" y="40" width="200" height="56" rx="8"/><text class="t" x="450" y="63" text-anchor="middle">예산 · 업종 · 일반 추천</text><text class="s" x="450" y="82" text-anchor="middle">예: 1만원 이하 따뜻한 국물</text></g>
+      <line class="e" x1="550" y1="68" x2="768" y2="126" marker-end="url(#a1)"/><text class="lb" x="590" y="64" style="font-family:var(--mono);font-size:10.5px">POST /api/recommend</text>
+      <!-- 갈래 B: 상의 -->
+      <line class="e" x1="294" y1="230" x2="348" y2="230" marker-end="url(#a1)"/><text class="lb" x="321" y="221" text-anchor="middle">상의</text>
+      <text class="lb" x="350" y="196">"밥톨이들과 상의하기"</text>
+      <g class="n new"><rect x="350" y="205" width="86" height="50" rx="8"/><text class="t" x="393" y="228" text-anchor="middle">순위 5개</text><text class="tag" x="393" y="245" text-anchor="middle">NEW</text></g>
+      <g class="n"><rect x="446" y="205" width="86" height="50" rx="8"/><text class="t" x="489" y="234" text-anchor="middle">업종</text></g>
+      <g class="n"><rect x="542" y="205" width="86" height="50" rx="8"/><text class="t" x="585" y="234" text-anchor="middle">예산</text></g>
+      <g class="n"><rect x="638" y="205" width="86" height="50" rx="8"/><text class="t" x="681" y="228" text-anchor="middle">위치</text><text class="s" x="681" y="245" text-anchor="middle">저장 안 함</text></g>
+      <text class="lb" x="441" y="234" text-anchor="middle">›</text><text class="lb" x="537" y="234" text-anchor="middle">›</text><text class="lb" x="633" y="234" text-anchor="middle">›</text>
+      <line class="e" x1="724" y1="226" x2="768" y2="164" marker-end="url(#a1)"/>
+      <!-- 서버 -->
+      <g class="n team"><rect x="770" y="110" width="200" height="64" rx="8"/><text class="t" x="870" y="136" text-anchor="middle">서버 · 조율자</text><text class="s" x="870" y="156" text-anchor="middle">에이전트 6 상의 → 검증</text></g>
+      <g class="n"><rect x="770" y="14" width="200" height="44" rx="8"/><text class="t" x="870" y="33" text-anchor="middle">사용자가 고름</text><text class="s" x="870" y="50" text-anchor="middle">반론 가게 점수를 높일까?</text></g>
+      <line class="e" x1="850" y1="110" x2="850" y2="60" marker-end="url(#a1)"/><line class="e" x1="890" y1="60" x2="890" y2="108" marker-end="url(#a1)"/>
+      <text class="lb" x="842" y="90" text-anchor="end">⑤ 반론 1회</text>
+      <!-- 결과 -->
+      <line class="e" x1="970" y1="142" x2="1018" y2="142" marker-end="url(#a1)"/>
+      <g class="n"><rect x="1020" y="110" width="200" height="64" rx="8"/><text class="t" x="1120" y="136" text-anchor="middle">추천 결과 3곳</text><text class="s" x="1120" y="156" text-anchor="middle">점수표 · 검증 승인/반려</text></g>
+      <line class="e" x1="1120" y1="174" x2="1120" y2="393" marker-end="url(#a1)"/>
+      <g class="n"><rect x="1020" y="395" width="200" height="56" rx="8"/><text class="t" x="1120" y="418" text-anchor="middle">지도 · 찜 · 먹었어요</text><text class="s" x="1120" y="437" text-anchor="middle">결과 카드에서 바로</text></g>
+      <!-- 갈래 C -->
+      <path class="e" d="M250,274V423H348" marker-end="url(#a1)"/><text class="lb" x="258" y="350">기록 · 메뉴 · 좌석</text>
+      <g class="n"><rect x="350" y="395" width="230" height="56" rx="8"/><text class="t" x="465" y="418" text-anchor="middle">서버가 모르는 조건</text><text class="s" x="465" y="437" text-anchor="middle">안 가 본 곳 · 단골 · 메뉴명 · 1인석</text></g>
+      <line class="e" x1="580" y1="423" x2="618" y2="423" marker-end="url(#a1)"/>
+      <g class="n"><rect x="620" y="395" width="170" height="56" rx="8"/><text class="t" x="705" y="418" text-anchor="middle">화면 안 규칙</text><text class="s" x="705" y="437" text-anchor="middle">혼밥 DB + 내 혼밥일기</text></g>
+      <line class="e dash" x1="792" y1="176" x2="716" y2="392" marker-end="url(#a1)"/><text class="lb" x="740" y="300" text-anchor="end">서버 실패 시</text>
+      <line class="e" x1="790" y1="423" x2="1018" y2="423" marker-end="url(#a1)"/><text class="lb" x="905" y="415" text-anchor="middle">같은 결과 카드</text>
+      <!-- 혼밥일기 고리 -->
+      <line class="e g" x1="1052" y1="393" x2="1004" y2="329" marker-end="url(#g1)"/>
+      <g class="n team"><rect x="820" y="270" width="180" height="56" rx="8"/><text class="t" x="910" y="293" text-anchor="middle">혼밥일기</text><text class="s" x="910" y="312" text-anchor="middle">1인석 있음 · 별점 · 쓴 돈</text></g>
+      <line class="e g" x1="880" y1="270" x2="880" y2="177" marker-end="url(#g1)"/>
+      <text class="lb g" x="888" y="226">다음 추천: 1인석 +2점 · 취향</text>
+    </svg>
+    </div>
+    <figcaption>MBTI 검사 단계는 없어졌습니다. 상의 갈래의 첫 칸이 "중요 순위 5개"이고, 위치는 이번 추천에만 쓰고 저장하지 않습니다. 초록 화살표가 혼밥일기에서 서버로 돌아가는 고리입니다.</figcaption>
+  </figure>
+
+  <figure>
+    <div class="scroll">
+    <svg viewBox="0 0 1250 300" width="1250" role="img" aria-label="조율자 일곱 단계. 사용자 순위가 4단계 가중치로 들어가고, 5단계 반론은 사용자가 정하며, 7단계 검증은 승인과 반려만 낸다">
+      <defs>
+        <marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mk" d="M0,0L10,5L0,10z"/></marker>
+        <marker id="n2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mk n" d="M0,0L10,5L0,10z"/></marker>
+      </defs>
+      <text class="band" x="20" y="14">중요 순위 → 가중치 (10점을 5·4·3·2·1 ÷ 15로 나눔, 막대 길이 = 비율)</text>
+      <rect class="seg0" x="20" y="22" width="200" height="26"/><text class="segt" x="30" y="40">1위 33%</text>
+      <rect class="seg1" x="220" y="22" width="160" height="26"/><text class="segt" x="230" y="40">2위 27%</text>
+      <rect class="seg2" x="380" y="22" width="120" height="26"/><text class="segt" x="390" y="40">3위 20%</text>
+      <rect class="seg3" x="500" y="22" width="80" height="26"/><text class="segt d" x="508" y="40">4위 13%</text>
+      <rect class="seg4" x="580" y="22" width="40" height="26"/><text class="segt d" x="586" y="40">7%</text>
+      <text class="lb" x="640" y="32">항목: 날씨 W · 자리 B · 새로움 N · 가격 V · 거리 D</text>
+      <text class="lb" x="640" y="48">순위가 없으면 거리 2점 고정 + 나머지 8점 균등</text>
+      <line class="e n" x1="600" y1="50" x2="600" y2="108" marker-end="url(#n2)"/><text class="lb n" x="608" y="84">가중치</text>
+      <!-- 7단계 -->
+      <g class="n"><rect x="20" y="110" width="160" height="80" rx="8"/><text class="t" x="100" y="138" text-anchor="middle">① 첫 의견</text><text class="s" x="100" y="158" text-anchor="middle">날씨 · 취향</text></g>
+      <g class="n"><rect x="195" y="110" width="160" height="80" rx="8"/><text class="t" x="275" y="138" text-anchor="middle">② 후보 20곳</text><text class="s" x="275" y="158" text-anchor="middle">1km 안 · 메뉴 공유</text><text class="s" x="275" y="175" text-anchor="middle">도보 시간</text></g>
+      <g class="n"><rect x="370" y="110" width="160" height="80" rx="8"/><text class="t" x="450" y="138" text-anchor="middle">③ 탈락 확인</text><text class="s" x="450" y="158" text-anchor="middle">예산 초과 · 1인분 안 됨</text><text class="s" x="450" y="175" text-anchor="middle">혼밥 · 거리 · 가격</text></g>
+      <g class="n new"><rect x="545" y="110" width="160" height="80" rx="8"/><text class="t" x="625" y="138" text-anchor="middle">④ 1차 점수</text><text class="s" x="625" y="158" text-anchor="middle">점수 × 내 순위 가중치</text><text class="tag" x="625" y="176" text-anchor="middle">MBTI → 순위</text></g>
+      <g class="n"><rect x="720" y="110" width="160" height="80" rx="8"/><text class="t" x="800" y="138" text-anchor="middle">⑤ 상의</text><text class="s" x="800" y="158" text-anchor="middle">반론 1회 · 설득</text><text class="s" x="800" y="175" text-anchor="middle">에이전트는 판정 안 함</text></g>
+      <g class="n"><rect x="895" y="110" width="160" height="80" rx="8"/><text class="t" x="975" y="138" text-anchor="middle">⑥ 최종 답</text><text class="s" x="975" y="158" text-anchor="middle">3곳 · 확실도 낮음 고지</text></g>
+      <g class="n team"><rect x="1070" y="110" width="160" height="80" rx="8"/><text class="t" x="1150" y="138" text-anchor="middle">⑦ 검증</text><text class="s" x="1150" y="158" text-anchor="middle">R1~R8 · AI 안 씀</text><text class="s" x="1150" y="175" text-anchor="middle">승인 또는 반려</text></g>
+      <line class="e" x1="180" y1="150" x2="193" y2="150" marker-end="url(#a2)"/><line class="e" x1="355" y1="150" x2="368" y2="150" marker-end="url(#a2)"/>
+      <line class="e" x1="530" y1="150" x2="543" y2="150" marker-end="url(#a2)"/><line class="e" x1="705" y1="150" x2="718" y2="150" marker-end="url(#a2)"/>
+      <line class="e" x1="880" y1="150" x2="893" y2="150" marker-end="url(#a2)"/><line class="e" x1="1055" y1="150" x2="1068" y2="150" marker-end="url(#a2)"/>
+      <!-- 사용자 -->
+      <g class="n"><rect x="720" y="236" width="160" height="48" rx="8"/><text class="t" x="800" y="256" text-anchor="middle">사용자</text><text class="s" x="800" y="273" text-anchor="middle">점수 높이기 / 그대로</text></g>
+      <line class="e" x1="780" y1="190" x2="780" y2="234" marker-end="url(#a2)"/><line class="e" x1="820" y1="236" x2="820" y2="192" marker-end="url(#a2)"/>
+      <text class="lb" x="1150" y="216" text-anchor="middle">반려면 걸린 규칙만 알림</text>
+      <text class="lb" x="1150" y="234" text-anchor="middle">(다시 계획하기는 없음)</text>
+      <text class="lb" x="450" y="216" text-anchor="middle">가격 상한: 말한 예산, 없으면 13,000원</text>
+      <text class="lb" x="450" y="234" text-anchor="middle">취향: 탐험파 · 단골파 보너스 삭제</text>
+    </svg>
+    </div>
+    <figcaption>서버 안의 일곱 단계입니다. 사용자의 손이 닿는 곳은 두 군데로, 처음의 중요 순위(④ 가중치)와 ⑤의 반론 선택입니다. 검증은 점수를 고치지 않고 R6에서 "총점 = Σ(점수 × 가중치) ÷ 100"을 0.01점까지 대조합니다.</figcaption>
+  </figure>
+</section>
+
+<!-- 3. 수익 -->
+<section>
+  <div class="sec-head"><span class="num">3 · 수익구조</span><h2>새로 생긴 가능성 네 가지</h2>
+  <p>지금 정해 둔 수익은 ① 가게에게 돈을 받고 추천 우선순위 올려 주기, ② 광고 배너입니다(수익 시뮬레이션 11-26).
+  이번 변경으로 이 중 ①은 그대로 두기 어려워졌고, 대신 쓸 수 있는 자리가 생겼습니다.</p></div>
+
+  <div class="callout">
+    <h3>유료 우선순위는 검증 에이전트와 부딪힙니다</h3>
+    <p>검증 R6은 총점이 에이전트 점수와 사용자 순위 가중치로만 계산됐는지 0.01점까지 봅니다.
+    돈을 낸 가게 점수를 올리면 R6에서 반려되거나, 반려를 피하려고 가중치에 숨은 항목을 넣어야 합니다.
+    후자는 화면의 "보여 드리는 숫자는 모두 실제로 모은 자료에서 나와요"와 맞지 않고, 사용자가 순위를 직접 정하는 지금 구조에서는 더 쉽게 드러납니다.</p>
+    <p><b>제안:</b> 돈은 점수 밖 "광고" 칸에서만 받습니다.
+    검증에 R9 "광고 가게는 점수표에 영향이 없고, 광고라고 표시했다"를 더하면 검증 통과 표시 자체가 신뢰 자산이 됩니다.</p>
+  </div>
+
+  <div class="tbl"><table>
+    <thead><tr><th>새 수익</th><th>누가 무엇에 돈을 내나</th><th>지금 앱에 이미 있는 근거</th><th>더 필요한 것</th><th>우선</th></tr></thead>
+    <tbody>
+      <tr><td>① 맥락 광고 칸</td>
+        <td>식당 → 우리. 추천 결과 아래 점수 밖 칸에 노출. 이번 요청의 순위 · 예산 · 업종에 맞는 가게만 보임 (예: 가격 1위 + 8천 원 → 8천 원 이하 1인 메뉴 광고)</td>
+        <td>순위 5개 · 예산 · 업종이 요청마다 서버로 옴. 저장하지 않아도 그 자리에서 고를 수 있음. 기존 결정 "광고 노출 가게는 1인분 가능 판정된 곳만"(SV12)과 맞음</td>
+        <td>광고 칸 화면, 검증 R9. 단가는 비교 근거만 있음: 네이버 플레이스 클릭당 50~5,000원, 카카오 1,000회 노출당 500원 [U]</td>
+        <td><span class="pill p1">먼저</span></td></tr>
+      <tr><td>② 1인분 · 1인석 인증</td>
+        <td>식당 → 우리. 사장님이 1인분 메뉴 · 1인석 · 1인 가격을 직접 등록하고, 검수를 통과하면 지도 · 목록에 인증 표시. 기본 등록은 무료, 인증 표시 · 메뉴 사진 갱신은 월 구독 [U]</td>
+        <td>관리자 화면에 "가게 등록 요청 받기"와 근거 검수 대기열이 있음. 근거 782건 중 762건이 검토전(1인 메뉴 근거는 391건 중 371건), 1인석 확인 0곳</td>
+        <td>사장님 등록 화면, 등록 의향 확인(사장님 인터뷰 3명 이상, 밸류체인 v2의 [U] 항목)</td>
+        <td><span class="pill p2">다음</span></td></tr>
+      <tr><td>③ 혼밥 수요 리포트</td>
+        <td>식당 · 중구청 · 상권 기관 → 우리. "동성로 혼밥 손님은 가격을 몇 위로 두나", 예산 분포, 많이 고른 업종, 일기 태그(조용함 · 콘센트 · 키오스크 · 빨리 나옴)를 묶은 월간 리포트</td>
+        <td>순위는 MBTI보다 해석이 쉬운 직접 응답임. 혼밥일기 태그 8종이 이미 있음</td>
+        <td>추천 로그 서버 저장(지금은 없음), 이용자 동의, 적은 인원은 묶지 않는 익명 집계 기준</td>
+        <td><span class="pill p3">나중</span></td></tr>
+      <tr><td>④ 쿠폰 성과 수수료</td>
+        <td>식당 → 우리. 앱 쿠폰을 쓰고 혼밥일기 "여기서 먹었어요"를 남긴 방문 한 건마다 수수료 [U]</td>
+        <td>일기에 가게 · 쓴 돈 · 날짜가 남음. "이번 달 목표 8번"과 레벨이 재방문 동기를 줌</td>
+        <td>방문 확인 방법(일기는 자기 신고라 영수증 확인 등 필요), 서버 저장, 로그인</td>
+        <td><span class="pill p3">나중</span></td></tr>
+    </tbody>
+  </table></div>
+  <ul>
+    <li>①은 기존 결정(광고)을 고치는 것이라 바로 시작할 수 있고, 사용자 정보를 저장하지 않아도 됩니다.</li>
+    <li>②는 돈보다 데이터가 먼저입니다. 1인석 0곳과 검토전 762건을 사장님이 채우면 혼밥 점수의 1인석 2점이 처음으로 DB에서 붙습니다.</li>
+    <li>③과 ④는 둘 다 "혼밥일기 · 추천 로그를 서버에 저장한다"는 한 가지 결정에 걸려 있습니다. 지금 일기는 그 사람 브라우저에만 있습니다.</li>
+  </ul>
+</section>
+
+<!-- 4. 밸류체인 v3 -->
+<section>
+  <div class="sec-head"><span class="num">4 · 밸류체인 맵 v3</span><h2>혼밥의 발견 서비스 체인</h2>
+  <p>v2(11-29) 단계와 색을 그대로 쓰고, 11-30 변경과 위 수익 제안을 라임색 상자로 더했습니다.
+  가장 큰 차이는 아래 라임 화살표입니다. 산업 체인 v2에서 "단절"로 그렸던 5단계 → 1단계 피드백을 수요 리포트가 잇습니다.</p></div>
+  <div class="legend">
+    <span><i class="sw team"></i>팀 자산 (있음)</span><span><i class="sw new"></i>v3 새로 · 제안</span>
+    <span><i class="sw bot"></i>병목</span><span><i class="sw cost"></i>비용</span><span><i class="sw out"></i>서비스 밖</span>
+    <span><i class="ln"></i>돈</span><span><i class="ln g"></i>데이터 고리 (있음)</span><span><i class="ln n"></i>데이터 고리 (제안)</span>
+  </div>
+  <figure>
+    <div class="scroll">
+    <svg viewBox="0 0 1180 690" width="1180" role="img" aria-label="밸류체인 v3. 다섯 단계 위에 일과 데이터, 아래에 돈 흐름. 혼밥일기는 추천으로, 수요 리포트는 식당 사장님으로 돌아가고, 식당은 광고 · 인증 · 쿠폰 세 갈래로 우리 서비스에 돈을 낸다">
+      <defs>
+        <marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mk" d="M0,0L10,5L0,10z"/></marker>
+        <marker id="g3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mk g" d="M0,0L10,5L0,10z"/></marker>
+        <marker id="n3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mk n" d="M0,0L10,5L0,10z"/></marker>
+        <marker id="m3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mk m" d="M0,0L10,5L0,10z"/></marker>
+      </defs>
+      <!-- 단계 머리 -->
+      <g class="hd"><polygon points="10,12 224,12 234,30 224,48 10,48"/><text x="117" y="35" text-anchor="middle">1 식당 정보 모으기</text></g>
+      <g class="hd"><polygon points="244,12 458,12 468,30 458,48 244,48 254,30"/><text x="356" y="35" text-anchor="middle">2 1인분 판정</text></g>
+      <g class="hd"><polygon points="478,12 692,12 702,30 692,48 478,48 488,30"/><text x="590" y="35" text-anchor="middle">3 거르기 · 추천</text></g>
+      <g class="hd"><polygon points="712,12 926,12 936,30 926,48 712,48 722,30" style="opacity:.55"/><text x="824" y="35" text-anchor="middle">4 방문 · 결제 (서비스 밖)</text></g>
+      <g class="hd"><polygon points="946,12 1170,12 1170,48 946,48 956,30"/><text x="1058" y="35" text-anchor="middle">5 후기 · 피드백</text></g>
+      <!-- 1 -->
+      <g class="n team"><rect x="22" y="64" width="200" height="52" rx="7"/><text class="t" x="122" y="85" text-anchor="middle">혼밥 DB 동성로</text><text class="s" x="122" y="103" text-anchor="middle">인허가 1,134 → 391곳</text></g>
+      <g class="n team"><rect x="22" y="126" width="200" height="52" rx="7"/><text class="t" x="122" y="147" text-anchor="middle">매주 갱신</text><text class="s" x="122" y="165" text-anchor="middle">새 가게 · 폐업 · 후기 다시</text></g>
+      <g class="n new"><rect x="22" y="188" width="200" height="52" rx="7"/><text class="t" x="122" y="209" text-anchor="middle">사장님 직접 등록</text><text class="s" x="122" y="227" text-anchor="middle">1인분 · 1인석 · 1인 가격</text></g>
+      <!-- 2 -->
+      <g class="n bot"><rect x="256" y="64" width="200" height="52" rx="7"/><text class="t" x="356" y="85" text-anchor="middle">1인 메뉴 근거 391건</text><text class="s" x="356" y="103" text-anchor="middle">사람확인 20 · 검토전 371</text></g>
+      <g class="n team"><rect x="256" y="126" width="200" height="52" rx="7"/><text class="t" x="356" y="147" text-anchor="middle">관리자 근거 검수</text><text class="s" x="356" y="165" text-anchor="middle">대기열 · 판단 · 출처</text></g>
+      <g class="n new"><rect x="256" y="188" width="200" height="52" rx="7"/><text class="t" x="356" y="209" text-anchor="middle">1인분 · 1인석 인증</text><text class="s" x="356" y="227" text-anchor="middle">검수 통과 가게에 표시</text></g>
+      <line class="e n" x1="222" y1="214" x2="254" y2="214" marker-end="url(#n3)"/><text class="lb n" x="238" y="207" text-anchor="middle" style="font-size:10.5px">제보</text>
+      <!-- 3 -->
+      <g class="n new"><rect x="490" y="64" width="200" height="52" rx="7"/><text class="t" x="590" y="85" text-anchor="middle">중요 순위 5개</text><text class="s" x="590" y="103" text-anchor="middle">MBTI 대신 · 11-30</text></g>
+      <g class="n team"><rect x="490" y="126" width="200" height="52" rx="7"/><text class="t" x="590" y="147" text-anchor="middle">조율자 + 에이전트 6</text><text class="s" x="590" y="165" text-anchor="middle">반론은 사용자가 정함</text></g>
+      <g class="n team"><rect x="490" y="188" width="200" height="52" rx="7"/><text class="t" x="590" y="209" text-anchor="middle">검증 R1~R8 (+R9 제안)</text><text class="s" x="590" y="227" text-anchor="middle">승인 · 반려, 점수 안 고침</text></g>
+      <g class="n new"><rect x="490" y="250" width="200" height="52" rx="7"/><text class="t" x="590" y="271" text-anchor="middle">광고 칸 (점수 밖)</text><text class="s" x="590" y="289" text-anchor="middle">이번 순위 · 예산에 맞춤</text></g>
+      <path class="e n" d="M490,90H473V276H488" marker-end="url(#n3)"/>
+      <!-- 4 -->
+      <g class="n out"><rect x="724" y="64" width="200" height="52" rx="7"/><text class="t" x="824" y="85" text-anchor="middle">식당에서 먹고 결제</text><text class="s" x="824" y="103" text-anchor="middle">서비스 밖</text></g>
+      <g class="n new"><rect x="724" y="126" width="200" height="52" rx="7"/><text class="t" x="824" y="147" text-anchor="middle">제휴 쿠폰 사용</text><text class="s" x="824" y="165" text-anchor="middle">혼밥일기로 방문 표시</text></g>
+      <g class="n bot"><rect x="724" y="188" width="200" height="52" rx="7"/><text class="t" x="824" y="209" text-anchor="middle">점심 피크 테이블 회전</text><text class="s" x="824" y="227" text-anchor="middle">사례</text></g>
+      <!-- 5 -->
+      <g class="n team"><rect x="958" y="64" width="200" height="52" rx="7"/><text class="t" x="1058" y="85" text-anchor="middle">레벨 · 이번 달 목표</text><text class="s" x="1058" y="103" text-anchor="middle">새내기 밥알 → 혼밥 마스터</text></g>
+      <g class="n team"><rect x="958" y="126" width="200" height="52" rx="7"/><text class="t" x="1058" y="147" text-anchor="middle">혼밥일기</text><text class="s" x="1058" y="165" text-anchor="middle">1인석 있음 · 태그 · 쓴 돈</text></g>
+      <g class="n new"><rect x="958" y="188" width="200" height="52" rx="7"/><text class="t" x="1058" y="209" text-anchor="middle">혼밥 수요 리포트</text><text class="s" x="1058" y="227" text-anchor="middle">순위 · 예산 · 태그 익명 집계</text></g>
+      <!-- 고리 -->
+      <path class="e g" d="M958,152H941V330H707V152H692" marker-end="url(#g3)"/>
+      <text class="lb g" x="824" y="323" text-anchor="middle">1인석 +2점 · 취향 → 다음 추천</text>
+      <path class="e n" d="M1058,240V370H122V242" marker-end="url(#n3)"/>
+      <text class="lb n" x="590" y="363" text-anchor="middle">리포트 → 1인 메뉴 기획 (5 → 1 단절을 잇는다)</text>
+      <!-- 돈 띠 -->
+      <line class="sep" x1="10" y1="400" x2="1170" y2="400"/>
+      <text class="band" x="10" y="428">돈 흐름 · 금액은 모두 [U]</text>
+      <text class="lb" x="470" y="456" style="fill:var(--muted)">(기존) 추천 순위 올려 주기 → ① 점수 밖 칸으로 옮김</text>
+      <g class="n"><rect x="20" y="470" width="150" height="64" rx="8"/><text class="t" x="95" y="497" text-anchor="middle">혼밥 고객</text><text class="s" x="95" y="516" text-anchor="middle">가서 먹는 사람</text></g>
+      <g class="n"><rect x="290" y="470" width="170" height="64" rx="8"/><text class="t" x="375" y="497" text-anchor="middle">식당 사장님</text><text class="s" x="375" y="516" text-anchor="middle">동성로 391곳</text></g>
+      <g class="n team"><rect x="720" y="470" width="190" height="64" rx="8"/><text class="t" x="815" y="497" text-anchor="middle">혼밥의 발견</text><text class="s" x="815" y="516" text-anchor="middle">우리 서비스</text></g>
+      <g class="n cost"><rect x="1010" y="470" width="150" height="64" rx="8"/><text class="t" x="1085" y="497" text-anchor="middle">운영 비용</text><text class="s" x="1085" y="516" text-anchor="middle">서버 · DB · API · 검수</text></g>
+      <g class="n"><rect x="720" y="612" width="190" height="56" rx="8"/><text class="t" x="815" y="635" text-anchor="middle">중구청 · 상권 기관</text><text class="s" x="815" y="654" text-anchor="middle">소상공인 지원</text></g>
+      <line class="e m" x1="170" y1="502" x2="286" y2="502" marker-end="url(#m3)"/><text class="lb m" x="228" y="494" text-anchor="middle">식사 결제</text><text class="s" x="228" y="522" text-anchor="middle">서비스 밖</text>
+      <line class="e m" x1="460" y1="484" x2="716" y2="484" marker-end="url(#m3)"/><text class="lb m" x="472" y="479">① 맥락 광고비 · 점수 밖 칸</text>
+      <line class="e m" x1="460" y1="505" x2="716" y2="505" marker-end="url(#m3)"/><text class="lb m" x="472" y="500">② 1인분 · 1인석 인증 구독</text>
+      <line class="e m" x1="460" y1="526" x2="716" y2="526" marker-end="url(#m3)"/><text class="lb m" x="472" y="521">③ 쿠폰 성과 수수료</text>
+      <line class="e m" x1="910" y1="502" x2="1006" y2="502" marker-end="url(#m3)"/><text class="lb m" x="958" y="494" text-anchor="middle">운영비</text>
+      <line class="e m" x1="815" y1="612" x2="815" y2="538" marker-end="url(#m3)"/><text class="lb m" x="825" y="580">④ 수요 리포트</text>
+      <path class="e m dash" d="M375,534V640H716" marker-end="url(#m3)"/><text class="lb m" x="545" y="632" text-anchor="middle">④ 리포트 (식당도 살 수 있음)</text>
+    </svg>
+    </div>
+    <figcaption>위 띠는 일과 데이터, 아래 띠는 돈입니다. v2에서 돈의 시작점은 "광고비 [U]" 하나였는데, v3에서는 식당에서 세 갈래, 기관에서 한 갈래로 늘었습니다. 금액과 실제로 낼 사람이 있는지는 모두 확인 전입니다.</figcaption>
+  </figure>
+
+  <div class="tbl"><table>
+    <thead><tr><th>단계</th><th>v2 (11-29)</th><th>v3에서 더한 것</th><th>마커</th></tr></thead>
+    <tbody>
+      <tr><td>1 식당 정보 모으기</td><td>혼밥 DB 391곳, 매주 갱신</td><td>사장님 직접 등록 (제보)</td><td>비용: 사람 검수 부담</td></tr>
+      <tr><td>2 1인분 판정</td><td>1인 메뉴 근거 391건 (사람확인 20), 관리자 검수</td><td>검수 통과 가게에 인증 표시 → 수익 ②</td><td>병목: 지점 · 시간대마다 다름</td></tr>
+      <tr><td>3 거르기 · 추천</td><td>예산 · 업종 · 순위 · 위치 입력, 조율자 + 에이전트 6 + 검증</td><td>입력에서 MBTI 삭제, 순위 5개가 유일한 가중치 근거. 점수 밖 광고 칸 + 검증 R9 → 수익 ①</td><td>기회: ★ 1인분 + 혼밥 지수 + 내 순위</td></tr>
+      <tr><td>4 방문 · 결제</td><td>서비스 밖</td><td>제휴 쿠폰 사용을 일기로 표시 → 수익 ③</td><td>병목: 점심 피크 테이블 회전</td></tr>
+      <tr><td>5 후기 · 피드백</td><td>혼밥일기 → 추천 요청 (브라우저에만 저장)</td><td>익명 수요 리포트가 1단계 식당으로 돌아감 → 수익 ④</td><td>기회: 후기 속 혼밥 신호를 식당에 돌려주기 (실현 방법이 생김)</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<div class="foot">
+  <div>근거: <code>1_앱/agents</code> 11-30 변경분(coordinator · price_agent · solo_agent · taste · phone_app · rank), <code>public/discover/</code> 화면과 <code>admin_data.js</code>(391곳, 근거 검토전 762 · 사람확인 20, 1인석 0), <code>valuechain/service/valuechain_v2.md</code>, 수익 시뮬레이션(11-26)의 광고 단가.</div>
+  <div>[U]는 확인 안 됨입니다. 수익 ②~④의 금액, 사장님 참여 의향, 기관 구매 의향은 모두 조사 전입니다.</div>
+</div>
+</div>

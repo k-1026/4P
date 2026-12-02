@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+
+<html lang="ko"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_tab" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { colors: { "on-primary": "#ffffff", "on-primary-container": "#fffbff", "tertiary-fixed-dim": "#b1ceb4", "error-container": "#ffdad6", "on-secondary": "#ffffff", "secondary": "#8e4e1a", "on-secondary-container": "#783d09", "on-background": "#221a17", "outline-variant": "#e0bfb8", "inverse-primary": "#ffb4a4", "surface": "#fff8f6", "surface-variant": "#f0dfda", "on-tertiary-fixed-variant": "#334d39", "surface-bright": "#fff8f6", "primary": "#a93119", "secondary-fixed": "#ffdcc6", "on-secondary-fixed-variant": "#703703", "error": "#ba1a1a", "tertiary": "#48624d", "secondary-container": "#ffab6f", "inverse-surface": "#382e2b", "background": "#fff8f6", "inverse-on-surface": "#feede8", "on-surface-variant": "#59413c", "on-error-container": "#93000a", "surface-tint": "#ac331b", "primary-container": "#cb492f", "on-primary-fixed-variant": "#8b1b05", "surface-container-lowest": "#ffffff", "on-secondary-fixed": "#301400", "on-primary-fixed": "#3e0500", "surface-dim": "#e7d7d2", "outline": "#8c716b", "on-tertiary-container": "#f6fff4", "on-tertiary-fixed": "#072010", "tertiary-fixed": "#cceacf", "surface-container-highest": "#f0dfda", "primary-fixed": "#ffdad3", "on-tertiary": "#ffffff", "on-surface": "#221a17", "secondary-fixed-dim": "#ffb785", "surface-container": "#fbeae5", "primary-fixed-dim": "#ffb4a4", "surface-container-low": "#fff1ec", "on-error": "#ffffff", "surface-container-high": "#f5e5e0", "tertiary-container": "#607b65" }, borderRadius: { "DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px" }, spacing: { "gutter": "1rem", "space-lg": "1.5rem", "space-xs": "0.25rem", "margin-md": "2rem", "margin": "1.25rem", "gutter-md": "1.5rem", "space-md": "1rem", "space-xl": "2.5rem", "space-sm": "0.5rem", "margin-lg": "3rem", "gutter-lg": "2rem" }, fontFamily: { "body-lg": ["Plus Jakarta Sans"], "headline-lg-mobile": ["Plus Jakarta Sans"], "headline-md": ["Plus Jakarta Sans"], "headline-xl": ["Plus Jakarta Sans"], "label-md": ["Plus Jakarta Sans"], "body-sm": ["Plus Jakarta Sans"], "headline-xl-mobile": ["Plus Jakarta Sans"], "label-lg": ["Plus Jakarta Sans"], "label-sm": ["Plus Jakarta Sans"], "body-md": ["Plus Jakarta Sans"], "headline-lg": ["Plus Jakarta Sans"], "headline-sm": ["Plus Jakarta Sans"] }, fontSize: { "body-lg": ["17px", { lineHeight: "26px", fontWeight: "400" }], "headline-lg-mobile": ["24px", { lineHeight: "32px", letterSpacing: "-0.01em", fontWeight: "700" }], "headline-md": ["22px", { lineHeight: "30px", letterSpacing: "-0.01em", fontWeight: "600" }], "headline-xl": ["40px", { lineHeight: "48px", letterSpacing: "-0.02em", fontWeight: "700" }], "label-md": ["12px", { lineHeight: "16px", letterSpacing: "0.02em", fontWeight: "600" }], "body-sm": ["13px", { lineHeight: "19px", fontWeight: "400" }], "headline-xl-mobile": ["30px", { lineHeight: "38px", letterSpacing: "-0.02em", fontWeight: "700" }], "label-lg": ["14px", { lineHeight: "20px", letterSpacing: "0.01em", fontWeight: "600" }], "label-sm": ["11px", { lineHeight: "14px", letterSpacing: "0.03em", fontWeight: "500" }], "body-md": ["15px", { lineHeight: "23px", fontWeight: "400" }], "headline-lg": ["32px", { lineHeight: "40px", letterSpacing: "-0.015em", fontWeight: "700" }], "headline-sm": ["18px", { lineHeight: "26px", fontWeight: "600" }] } } } };</script><style>@layer base{html,body{width:100%;margin:0;padding:0;min-height:100vh;}body{overscroll-behavior-y:none;-webkit-tap-highlight-color:transparent;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style></head><body class="bg-surface font-body-md text-on-surface flex flex-col min-h-screen"><header class="fixed top-0 w-full z-50 pt-safe bg-surface/80 backdrop-blur-xl shadow-[0_1px_8px_rgba(45,36,33,0.04)]"><div class="h-16 px-margin flex items-center justify-between"><div class="flex items-center gap-space-xs"><button aria-label="뒤로가기" class="w-11 h-11 flex items-center justify-center rounded-full text-on-surface hover:bg-surface-container active:scale-95 transition-all" onclick="history.back()" type="button"><span class="material-symbols-outlined text-[24px]">arrow_back_ios_new</span></button><h1 class="font-headline-sm text-headline-sm text-on-surface truncate">Reviews</h1></div><div class="flex items-center gap-space-xs"><button aria-label="검색" class="w-11 h-11 flex items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container active:scale-95 transition-all" type="button"><span class="material-symbols-outlined text-[22px]">search</span></button><button aria-label="공유" class="w-11 h-11 flex items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container active:scale-95 transition-all" type="button"><span class="material-symbols-outlined text-[22px]">share</span></button><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center shrink-0 ml-1"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><main class="flex-1 w-full bg-surface pt-16 pb-24 px-margin flex flex-col"><div class="flex flex-col w-full pb-8">
+<!-- 상단 인트로 & 주간 업데이트 현황 -->
+<section class="relative overflow-hidden rounded-3xl bg-surface-container-low p-space-lg shadow-sm">
+<div class="relative z-10 flex flex-col gap-space-xs">
+<div class="flex items-center justify-between">
+<div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-secondary-fixed text-on-secondary-fixed-variant font-label-sm text-label-sm">
+<span class="w-2 h-2 rounded-full bg-primary animate-pulse"></span>
+<span>2025년 5월 3주차 실시간 집계</span>
+</div>
+<div class="flex items-center gap-1 text-on-surface-variant font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[16px] text-primary">verified</span>
+<span>누적 12,840표</span>
+</div>
+</div>
+<div class="mt-space-xs">
+<p class="font-label-md text-label-md text-secondary font-medium tracking-wide">
+          솔로 다이닝 이상형 월드컵 데이터 기반
+        </p>
+<h2 class="font-headline-lg-mobile text-headline-lg-mobile text-on-surface mt-0.5">
+          혼밥러 명예의 전당 🏆
+        </h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-1 leading-relaxed">
+          눈치 보지 않고 온전히 나만의 한 끼를 누리는 곳.<br/>
+          전국 혼밥러들의 진짜 결승 투표로 선정된 안심 식당입니다.
+        </p>
+</div>
+<!-- 월드컵 연계 미니 칩스 -->
+<div class="flex items-center gap-2 mt-2 pt-2 border-t-0">
+<span class="px-2.5 py-1 rounded-full bg-surface-container-high text-on-surface-variant font-label-sm text-label-sm flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px] text-tertiary">sentiment_very_satisfied</span>
+          평균 승률 84% 이상
+        </span>
+<span class="px-2.5 py-1 rounded-full bg-surface-container-high text-on-surface-variant font-label-sm text-label-sm flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px] text-primary">chair_alt</span>
+          1인석 100% 보장
+        </span>
+</div>
+</div>
+<!-- 장식용 부드러운 그러데이션 원형 -->
+<div class="absolute -right-12 -bottom-12 w-48 h-48 rounded-full bg-secondary-container/20 blur-2xl pointer-events-none"></div>
+</section>
+<!-- 테마별 탭 필터 (가로 스크롤형) -->
+<section class="mt-space-md -mx-margin px-margin overflow-x-auto no-scrollbar">
+<div class="flex items-center gap-2 w-max py-1" id="ranking-tab-group">
+<button class="tab-btn px-4 py-2 rounded-full bg-primary text-on-primary font-label-md text-label-md shadow-sm transition-all duration-200 active:scale-95 flex items-center gap-1.5" data-tab="all" type="button">
+<span>전체 종합 랭킹</span>
+<span class="w-1.5 h-1.5 rounded-full bg-on-primary"></span>
+</button>
+<button class="tab-btn px-4 py-2 rounded-full bg-surface-container-high text-on-surface-variant font-label-md text-label-md hover:bg-surface-container-highest transition-all duration-200 active:scale-95 flex items-center gap-1" data-tab="partition" type="button">
+<span>초보 안심 칸막이형</span>
+</button>
+<button class="tab-btn px-4 py-2 rounded-full bg-surface-container-high text-on-surface-variant font-label-md text-label-md hover:bg-surface-container-highest transition-all duration-200 active:scale-95 flex items-center gap-1" data-tab="bar" type="button">
+<span>감성 다찌석 &amp; 혼술</span>
+</button>
+<button class="tab-btn px-4 py-2 rounded-full bg-surface-container-high text-on-surface-variant font-label-md text-label-md hover:bg-surface-container-highest transition-all duration-200 active:scale-95 flex items-center gap-1" data-tab="value" type="button">
+<span>퇴근길 가성비 든든</span>
+</button>
+<button class="tab-btn px-4 py-2 rounded-full bg-surface-container-high text-on-surface-variant font-label-md text-label-md hover:bg-surface-container-highest transition-all duration-200 active:scale-95 flex items-center gap-1" data-tab="night" type="button">
+<span>심야 1인 식당</span>
+</button>
+</div>
+</section>
+<!-- TOP 3 포디움 시상대 뷰 -->
+<section class="mt-space-lg flex flex-col">
+<div class="flex items-center justify-between mb-space-sm px-1">
+<div class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-[20px] text-secondary">military_tech</span>
+<span class="font-headline-sm text-headline-sm text-on-surface">명예의 전당 TOP 3</span>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">결승 승률 &amp; 누적 우승 합산</span>
+</div>
+<!-- 포디움 컨테이너 -->
+<div class="grid grid-cols-3 gap-2 items-end pt-12">
+<!-- 2위 포디움 (좌측) -->
+<div class="flex flex-col items-center">
+<!-- 메달 & 아바타 -->
+<div class="relative mb-2 flex flex-col items-center">
+<div class="absolute -top-6 w-7 h-7 rounded-full bg-surface-container-highest flex items-center justify-center shadow-sm">
+<span class="font-label-md text-label-md font-bold text-on-surface-variant">2</span>
+</div>
+<div class="w-16 h-16 rounded-2xl overflow-hidden shadow-sm bg-surface-container">
+<img class="w-full h-full object-cover" data-alt="Cozy Japanese curry dish in a ceramic bowl with fragrant rice and pickles, placed on an individual wooden dining counter with warm soft ambient dining light and cozy mood." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAn_hA-i7W1nY8iwzS7VMIZkDWsjkfxQSUoA7NB0goJ9fYzBjpdRgDPFOnEVgTczcYDjJ27tPV9mMCBpP3St7DuaWKc3NzZ5Igq3PEILir_cYsDW4qtNJ7f7exnCgYOKOE_9TDz9K8_xXj7NcBk0ZO1adUn3ntlPJSo2aNo0VUnNqTWlz2jl32ZVbSz6BjTxI73YFfHBuNCA7848GklLHiTVEOHDhTW2S6GA6TdO3s"/>
+</div>
+</div>
+<!-- 2위 베이스 -->
+<div class="w-full rounded-2xl bg-surface-container-high p-2.5 flex flex-col items-center text-center shadow-sm h-48 justify-between">
+<div class="w-full">
+<span class="inline-block px-1.5 py-0.5 rounded bg-surface-container text-on-surface-variant font-label-sm text-[10px] truncate max-w-full">#창가1인다찌</span>
+<h3 class="font-label-lg text-label-lg text-on-surface font-semibold mt-1 truncate w-full">오후의 카레 공방</h3>
+<p class="font-label-sm text-label-sm text-primary font-medium mt-0.5">승률 82%</p>
+</div>
+<div class="w-full pt-2 border-t-0 flex flex-col items-center">
+<span class="font-label-sm text-[11px] text-on-surface-variant">우승 3,120회</span>
+<div class="flex items-center gap-0.5 text-secondary mt-0.5">
+<span class="material-symbols-outlined text-[13px] fill-current" style="font-variation-settings: 'FILL' 1;">star</span>
+<span class="font-label-sm text-label-sm font-semibold">4.81</span>
+</div>
+</div>
+</div>
+</div>
+<!-- 1위 포디움 (중앙 - 가장 높고 시각적 강조) -->
+<div class="flex flex-col items-center z-10 -mx-1">
+<!-- 왕관 & 1등 메달 & 대표 이미지 -->
+<div class="relative mb-2 flex flex-col items-center">
+<div class="absolute -top-9 flex flex-col items-center animate-bounce">
+<span class="material-symbols-outlined text-[28px] text-secondary-container" style="font-variation-settings: 'FILL' 1;">crown</span>
+</div>
+<div class="w-20 h-20 rounded-2xl overflow-hidden shadow-md bg-surface-container relative ring-2 ring-secondary-container/50">
+<img class="w-full h-full object-cover" data-alt="Warm traditional Korean personal tray meal with steaming hot stone pot rice, grilled fish, side dishes, served neatly in a single-person dining partitioned cubicle." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAevYl_b98e0lCJdjAvGnIO0AigzlR-47g9Is6_JI37q-LTQfP0H4YTOkkWnwjoVEjL6FauQKN2jrYRtQHkzRGp4XyeLTtbKTkuigYkFkFT79nAemCy-a4yU6P60HD8E_4z97__v_DVal-DD7QDTFrgQ_dhKrF4xGyQyMU9eoNV92W1htUF3NnUsnvc7ZaQOyQgIXpBUvM6mxLF1wj4cYmgcFc4Zz43NOKjPEpnQCs"/>
+<div class="absolute bottom-0 inset-x-0 bg-primary/90 text-on-primary text-center py-0.5 font-label-sm text-[10px]">
+              우승 4,210회
+            </div>
+</div>
+</div>
+<!-- 1위 베이스 -->
+<div class="w-full rounded-2xl bg-surface-container-lowest p-3 flex flex-col items-center text-center shadow-md h-56 justify-between border-t-4 border-primary">
+<div class="w-full">
+<span class="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-primary/10 text-primary font-label-sm text-[11px] font-semibold">
+<span class="material-symbols-outlined text-[12px]">workspace_premium</span>
+              결승 89%
+            </span>
+<h3 class="font-headline-sm text-[16px] text-on-surface font-bold mt-1 truncate w-full">소담 한식반상</h3>
+<p class="font-label-sm text-label-sm text-secondary truncate">역삼 본점</p>
+<div class="flex flex-wrap justify-center gap-1 mt-1">
+<span class="text-[10px] text-tertiary bg-tertiary-fixed/40 px-1.5 py-0.2 rounded font-medium">#독서실칸막이</span>
+</div>
+</div>
+<div class="w-full pt-1.5 flex flex-col items-center bg-surface-container-low rounded-xl py-1.5">
+<div class="flex items-center gap-1 text-secondary">
+<span class="material-symbols-outlined text-[14px]" style="font-variation-settings: 'FILL' 1;">star</span>
+<span class="font-label-md text-label-md font-bold">4.89</span>
+<span class="text-on-surface-variant font-label-sm text-[10px]">(312명)</span>
+</div>
+<span class="text-[10px] text-primary font-medium mt-0.5">원픽 무료음료권 증정</span>
+</div>
+</div>
+</div>
+<!-- 3위 포디움 (우측) -->
+<div class="flex flex-col items-center">
+<!-- 3위 메달 & 아바타 -->
+<div class="relative mb-2 flex flex-col items-center">
+<div class="absolute -top-6 w-7 h-7 rounded-full bg-secondary-fixed flex items-center justify-center shadow-sm">
+<span class="font-label-md text-label-md font-bold text-on-secondary-fixed">3</span>
+</div>
+<div class="w-16 h-16 rounded-2xl overflow-hidden shadow-sm bg-surface-container">
+<img class="w-full h-full object-cover" data-alt="Rich steaming bowl of Japanese tonkotsu ramen with soft boiled egg and tender pork chashu placed at a quiet wooden solo ramen booth counter with discreet wooden divider." src="https://lh3.googleusercontent.com/aida-public/AB6AXuByOnXlnQBfm6OXK7Z5RCZrI0FzdsiAFhtDvBU11CFbJOZmFvVI_VJeP5LxrZ_oUw73zWlpUtTLnyX6i_B_2Vz6O0savWMvOs7kffNDZnIrjlsTp7WMnaSCbtEjEN1Fzv0GuwTqCSHST9hln-YW4-PJsObBbMpEnbLAlTuZUdAx0qqXQzez1N_b032rH_Gjexcp3XyphX2cl-ieLjz3mgt4HT1Kbul7nu7OdWzCmA8"/>
+</div>
+</div>
+<!-- 3위 베이스 -->
+<div class="w-full rounded-2xl bg-surface-container-high p-2.5 flex flex-col items-center text-center shadow-sm h-44 justify-between">
+<div class="w-full">
+<span class="inline-block px-1.5 py-0.5 rounded bg-surface-container text-on-surface-variant font-label-sm text-[10px] truncate max-w-full">#키오스크주문</span>
+<h3 class="font-label-lg text-label-lg text-on-surface font-semibold mt-1 truncate w-full">미소 라멘야</h3>
+<p class="font-label-sm text-label-sm text-primary font-medium mt-0.5">승률 79%</p>
+</div>
+<div class="w-full pt-2 border-t-0 flex flex-col items-center">
+<span class="font-label-sm text-[11px] text-on-surface-variant">우승 2,840회</span>
+<div class="flex items-center gap-0.5 text-secondary mt-0.5">
+<span class="material-symbols-outlined text-[13px] fill-current" style="font-variation-settings: 'FILL' 1;">star</span>
+<span class="font-label-sm text-label-sm font-semibold">4.76</span>
+</div>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- 1위 스포트라이트 상세 카드 -->
+<div class="mt-space-md p-space-md rounded-2xl bg-surface-container-lowest shadow-sm flex items-center justify-between">
+<div class="flex items-center gap-3">
+<div class="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center text-primary shrink-0">
+<span class="material-symbols-outlined text-[22px]">restaurant</span>
+</div>
+<div class="flex flex-col min-w-0">
+<div class="flex items-center gap-1.5">
+<span class="font-label-md text-label-md font-bold text-on-surface truncate">소담 한식반상 역삼점</span>
+<span class="px-1.5 py-0.2 rounded bg-tertiary text-on-tertiary font-label-sm text-[10px]">Lv.1 안심</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant truncate">역삼역 3번 출구 120m • 묵언 식사 권장 매장</p>
+</div>
+</div>
+<button class="shrink-0 px-3 py-1.5 rounded-full bg-primary text-on-primary font-label-sm text-label-sm active:scale-95 transition-transform" type="button">
+      좌석 현황
+    </button>
+</div>
+<!-- 실시간 랭킹 리스트 (4위 ~ 8위) -->
+<section class="mt-space-xl flex flex-col">
+<div class="flex items-center justify-between mb-space-sm">
+<div class="flex items-center gap-2">
+<h3 class="font-headline-sm text-headline-sm text-on-surface">실시간 안심 랭킹</h3>
+<span class="px-2 py-0.5 rounded-full bg-surface-container-high text-on-surface-variant font-label-sm text-label-sm">4위 - 8위</span>
+</div>
+<div class="flex items-center gap-1 text-on-surface-variant font-label-sm text-label-sm">
+<span>승률순</span>
+<span class="material-symbols-outlined text-[16px]">tune</span>
+</div>
+</div>
+<!-- 랭킹 카드 피드 -->
+<div class="flex flex-col gap-space-sm" id="ranking-list">
+<!-- 4위 카드 -->
+<article class="p-space-md rounded-2xl bg-surface-container-lowest shadow-sm flex flex-col gap-2.5 transition-all">
+<div class="flex items-start gap-3">
+<!-- 순위 및 순위 변동 -->
+<div class="flex flex-col items-center justify-center w-8 shrink-0 pt-0.5">
+<span class="font-headline-sm text-headline-sm font-bold text-on-surface">4</span>
+<span class="font-label-sm text-[10px] text-primary flex items-center font-bold">
+              ▲ 2
+            </span>
+</div>
+<!-- 썸네일 -->
+<div class="w-16 h-16 rounded-xl overflow-hidden shrink-0 bg-surface-container">
+<img class="w-full h-full object-cover" data-alt="Clean single portion tonkatsu meal set with shredded cabbage, miso soup, and rice arranged symmetrically on a solo diner wooden tray under soft interior lighting." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBU4Fome2O_0jrs743TkQZ5FoTgs59jCRQeyK6n5l0R8Zci9FtJkQufiFI-t2aPunLouc71ZHtvODY7GtZ_oEu_aKLuLaHybvR91dyj2vHiL9SKYNFgKyJuzVLvuZfbrn-aqa-tlwLsQT7PuMI8Van-tMhkY4m5qXxY6HBxu8-Sdun0yKCJw1Rs4Qk9RVfFzG-RfeR7dufZjFpp2ppBaJBxX2PuqbgzWIssdsFmD1I"/>
+</div>
+<!-- 정보 -->
+<div class="flex-1 min-w-0">
+<div class="flex items-center justify-between">
+<span class="font-headline-sm text-[15px] font-bold text-on-surface truncate">카츠공방 선릉역점</span>
+<button aria-label="즐겨찾기" class="favorite-btn text-on-surface-variant hover:text-primary active:scale-90 transition-transform" type="button">
+<span class="material-symbols-outlined text-[20px]">bookmark_border</span>
+</button>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5 truncate">
+              선릉역 도보 4분 • 1인 로스카츠 정식
+            </p>
+<!-- 뱃지 태그 모음 -->
+<div class="flex items-center gap-1.5 mt-1.5 flex-wrap">
+<span class="px-2 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed-variant font-label-sm text-[11px] font-medium">Lv.1 초보 안심</span>
+<span class="px-2 py-0.5 rounded-full bg-surface-container-high text-on-surface-variant font-label-sm text-[11px]">개별 무선충전</span>
+<span class="px-2 py-0.5 rounded-full bg-surface-container-high text-on-surface-variant font-label-sm text-[11px]">선결제 키오스크</span>
+</div>
+</div>
+</div>
+<!-- 월드컵 지표 게이지 바 -->
+<div class="mt-1 pt-2 bg-surface-container-low rounded-xl p-2.5 flex items-center justify-between gap-3">
+<div class="flex-1">
+<div class="flex items-center justify-between font-label-sm text-[11px] text-on-surface-variant mb-1">
+<span>월드컵 결승 승률 <strong>76%</strong></span>
+<span>우승 1,940회</span>
+</div>
+<div class="w-full h-1.5 rounded-full bg-surface-container-highest overflow-hidden">
+<div class="h-full rounded-full bg-primary" style="width: 76%;"></div>
+</div>
+</div>
+<button class="shrink-0 px-3 py-1 rounded-full bg-surface-container text-on-surface font-label-sm text-[11px] font-medium flex items-center gap-0.5 active:scale-95 transition-transform" type="button">
+<span>좌석 확인</span>
+<span class="material-symbols-outlined text-[14px]">chevron_right</span>
+</button>
+</div>
+</article>
+<!-- 5위 카드 -->
+<article class="p-space-md rounded-2xl bg-surface-container-lowest shadow-sm flex flex-col gap-2.5 transition-all">
+<div class="flex items-start gap-3">
+<div class="flex flex-col items-center justify-center w-8 shrink-0 pt-0.5">
+<span class="font-headline-sm text-headline-sm font-bold text-on-surface">5</span>
+<span class="font-label-sm text-[10px] text-secondary font-bold">
+              NEW
+            </span>
+</div>
+<div class="w-16 h-16 rounded-xl overflow-hidden shrink-0 bg-surface-container">
+<img class="w-full h-full object-cover" data-alt="Single serving healthy poke salad bowl with fresh salmon, avocado, greens, and sauce in an organic ceramic bowl, cozy cafe interior background." src="https://lh3.googleusercontent.com/aida-public/AB6AXuB2hgZ6dZJNPbGlMtlakPAJ-oaC5Inpbzot3NV2eXx-2bohGDE0WG7d5sKd-OiMxT9OSyEa8N0OuJdki0PASEn_8QlFz1ey91pNTc17rpXqbZ_iMX4_AmxCZzZ_KWs1R14XwtPYeVtHqZipgJuIrcRUDc4b_CZrvG6c3lWUDDh1k64lckG2lCqDQvnT2f3c3r9SwjFqNe98eHujejvW0Z1tyzMyaWuHwXKN9PUGHF0"/>
+</div>
+<div class="flex-1 min-w-0">
+<div class="flex items-center justify-between">
+<span class="font-headline-sm text-[15px] font-bold text-on-surface truncate">그린보울 역삼GFC</span>
+<button aria-label="즐겨찾기" class="favorite-btn text-on-surface-variant hover:text-primary active:scale-90 transition-transform" type="button">
+<span class="material-symbols-outlined text-[20px]">bookmark_border</span>
+</button>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5 truncate">
+              역삼역 지하 연결 • 연어 아보카도 포케
+            </p>
+<div class="flex items-center gap-1.5 mt-1.5 flex-wrap">
+<span class="px-2 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed-variant font-label-sm text-[11px] font-medium">Lv.2 힐링 혼밥</span>
+<span class="px-2 py-0.5 rounded-full bg-surface-container-high text-on-surface-variant font-label-sm text-[11px]">벽면 1인석</span>
+<span class="px-2 py-0.5 rounded-full bg-surface-container-high text-on-surface-variant font-label-sm text-[11px]">조용한 BGM</span>
+</div>
+</div>
+</div>
+<div class="mt-1 pt-2 bg-surface-container-low rounded-xl p-2.5 flex items-center justify-between gap-3">
+<div class="flex-1">
+<div class="flex items-center justify-between font-label-sm text-[11px] text-on-surface-variant mb-1">
+<span>월드컵 결승 승률 <strong>73%</strong></span>
+<span>우승 1,620회</span>
+</div>
+<div class="w-full h-1.5 rounded-full bg-surface-container-highest overflow-hidden">
+<div class="h-full rounded-full bg-primary" style="width: 73%;"></div>
+</div>
+</div>
+<button class="shrink-0 px-3 py-1 rounded-full bg-surface-container text-on-surface font-label-sm text-[11px] font-medium flex items-center gap-0.5 active:scale-95 transition-transform" type="button">
+<span>좌석 확인</span>
+<span class="material-symbols-outlined text-[14px]">chevron_right</span>
+</button>
+</div>
+</article>
+<!-- 6위 카드 -->
+<article class="p-space-md rounded-2xl bg-surface-container-lowest shadow-sm flex flex-col gap-2.5 transition-all">
+<div class="flex items-start gap-3">
+<div class="flex flex-col items-center justify-center w-8 shrink-0 pt-0.5">
+<span class="font-headline-sm text-headline-sm font-bold text-on-surface">6</span>
+<span class="font-label-sm text-[10px] text-on-surface-variant font-medium">
+              -
+            </span>
+</div>
+<div class="w-16 h-16 rounded-xl overflow-hidden shrink-0 bg-surface-container">
+<img class="w-full h-full object-cover" data-alt="Traditional Korean warm sundae soup stew in a black earthenware bowl boiling softly, served with solo banchan side dishes on a clean counter." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAGEIO_Cy038XbAz7AEIJ3Ihj6oMlY3r7qVLuGuvB_Ac_rV0lVJSTtH6ASUWXd7t5ZKuopq6061OJnauIHO_Xsa2obXnZ5qZBPO_0Tr3E-52EyOmfsy-LxcdNZdm6yaMJcp0pZGhvxRXQ1r92ljJG6T4J822XRsozGpAY_Q78medBItAkev8Nsp9nrG87bQwNRfSkzeC1Mxci2VtUKL3keReEUX4ZigLjjPOfZXkRY"/>
+</div>
+<div class="flex-1 min-w-0">
+<div class="flex items-center justify-between">
+<span class="font-headline-sm text-[15px] font-bold text-on-surface truncate">할매순대국 역삼2호점</span>
+<button aria-label="즐겨찾기" class="favorite-btn text-on-surface-variant hover:text-primary active:scale-90 transition-transform" type="button">
+<span class="material-symbols-outlined text-[20px]">bookmark_border</span>
+</button>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5 truncate">
+              구역삼세무서 도보 2분 • 24시간 안심 뚝배기
+            </p>
+<div class="flex items-center gap-1.5 mt-1.5 flex-wrap">
+<span class="px-2 py-0.5 rounded-full bg-secondary-fixed text-on-secondary-fixed-variant font-label-sm text-[11px] font-medium">가성비 든든</span>
+<span class="px-2 py-0.5 rounded-full bg-surface-container-high text-on-surface-variant font-label-sm text-[11px]">1인 원형 테이블</span>
+<span class="px-2 py-0.5 rounded-full bg-surface-container-high text-on-surface-variant font-label-sm text-[11px]">혼밥 환영 팻말</span>
+</div>
+</div>
+</div>
+<div class="mt-1 pt-2 bg-surface-container-low rounded-xl p-2.5 flex items-center justify-between gap-3">
+<div class="flex-1">
+<div class="flex items-center justify-between font-label-sm text-[11px] text-on-surface-variant mb-1">
+<span>월드컵 결승 승률 <strong>71%</strong></span>
+<span>우승 1,480회</span>
+</div>
+<div class="w-full h-1.5 rounded-full bg-surface-container-highest overflow-hidden">
+<div class="h-full rounded-full bg-primary" style="width: 71%;"></div>
+</div>
+</div>
+<button class="shrink-0 px-3 py-1 rounded-full bg-surface-container text-on-surface font-label-sm text-[11px] font-medium flex items-center gap-0.5 active:scale-95 transition-transform" type="button">
+<span>좌석 확인</span>
+<span class="material-symbols-outlined text-[14px]">chevron_right</span>
+</button>
+</div>
+</article>
+<!-- 7위 카드 -->
+<article class="p-space-md rounded-2xl bg-surface-container-lowest shadow-sm flex flex-col gap-2.5 transition-all">
+<div class="flex items-start gap-3">
+<div class="flex flex-col items-center justify-center w-8 shrink-0 pt-0.5">
+<span class="font-headline-sm text-headline-sm font-bold text-on-surface">7</span>
+<span class="font-label-sm text-[10px] text-primary flex items-center font-bold">
+              ▲ 1
+            </span>
+</div>
+<div class="w-16 h-16 rounded-xl overflow-hidden shrink-0 bg-surface-container">
+<img class="w-full h-full object-cover" data-alt="Savory Japanese tendon tempura rice bowl with golden crispy prawns and lotus root over rice with sweet soy glaze, bar counter solo dining setting." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCHNMx-5132jnlSheoI3hwo7hLE_oJgDaISwfnFnF7iEnA7vrJOBlWSLqYRDZwVnHtDRaousKhstlv2b8Qe7tGf7VZKjH1ePHmHoqJgJ6E0aUIeHRjd9EOb2C6z7EZqm4rrf3Jg6SRWu5ShCzsF8RGHk0dgNauDd2Nn0398sqVW2NW4nSgGXCDp_jfqK1YUAarsajSq9iZ8lZukECduwBHTtoDQEe3tqOXLxQmeqhM"/>
+</div>
+<div class="flex-1 min-w-0">
+<div class="flex items-center justify-between">
+<span class="font-headline-sm text-[15px] font-bold text-on-surface truncate">텐동 요츠야 강남</span>
+<button aria-label="즐겨찾기" class="favorite-btn text-on-surface-variant hover:text-primary active:scale-90 transition-transform" type="button">
+<span class="material-symbols-outlined text-[20px]">bookmark_border</span>
+</button>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5 truncate">
+              강남역 11번 출구 도보 5분 • 오픈 키친 다찌
+            </p>
+<div class="flex items-center gap-1.5 mt-1.5 flex-wrap">
+<span class="px-2 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed-variant font-label-sm text-[11px] font-medium">Lv.2 힐링 혼밥</span>
+<span class="px-2 py-0.5 rounded-full bg-surface-container-high text-on-surface-variant font-label-sm text-[11px]">개인 짐보관함</span>
+<span class="px-2 py-0.5 rounded-full bg-surface-container-high text-on-surface-variant font-label-sm text-[11px]">조용한 마스터</span>
+</div>
+</div>
+</div>
+<div class="mt-1 pt-2 bg-surface-container-low rounded-xl p-2.5 flex items-center justify-between gap-3">
+<div class="flex-1">
+<div class="flex items-center justify-between font-label-sm text-[11px] text-on-surface-variant mb-1">
+<span>월드컵 결승 승률 <strong>68%</strong></span>
+<span>우승 1,310회</span>
+</div>
+<div class="w-full h-1.5 rounded-full bg-surface-container-highest overflow-hidden">
+<div class="h-full rounded-full bg-primary" style="width: 68%;"></div>
+</div>
+</div>
+<button class="shrink-0 px-3 py-1 rounded-full bg-surface-container text-on-surface font-label-sm text-[11px] font-medium flex items-center gap-0.5 active:scale-95 transition-transform" type="button">
+<span>좌석 확인</span>
+<span class="material-symbols-outlined text-[14px]">chevron_right</span>
+</button>
+</div>
+</article>
+<!-- 8위 카드 -->
+<article class="p-space-md rounded-2xl bg-surface-container-lowest shadow-sm flex flex-col gap-2.5 transition-all">
+<div class="flex items-start gap-3">
+<div class="flex flex-col items-center justify-center w-8 shrink-0 pt-0.5">
+<span class="font-headline-sm text-headline-sm font-bold text-on-surface">8</span>
+<span class="font-label-sm text-[10px] text-on-surface-variant font-medium">
+              -
+            </span>
+</div>
+<div class="w-16 h-16 rounded-xl overflow-hidden shrink-0 bg-surface-container">
+<img class="w-full h-full object-cover" data-alt="Artisanal personal sourdough sandwich platter with fresh brewed drip coffee on a small corner cafe table with warm afternoon sunlight." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCixU__hld9VNnnXvKHF6giYjXcSOwHH4xETua1zuKHssz_ZHBt1S2oUD_C4iRGN03lSWFM8t2xXF92WG_9cNgd1njOH2kZuxaks3E-778k062sZLm9y-zBRKhlezIzlGBq82v81hY40-is5LdYh4yLU8I88AdgCUJn-FNB3vcgnAYD8pGItIQCv5SZflI7EFgGWQ0SHHNFQLlSYwB8eWCS0oZrMQcRpI8tlLaPZT8"/>
+</div>
+<div class="flex-1 min-w-0">
+<div class="flex items-center justify-between">
+<span class="font-headline-sm text-[15px] font-bold text-on-surface truncate">베이커스 테이블 브런치</span>
+<button aria-label="즐겨찾기" class="favorite-btn text-on-surface-variant hover:text-primary active:scale-90 transition-transform" type="button">
+<span class="material-symbols-outlined text-[20px]">bookmark_border</span>
+</button>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5 truncate">
+              역삼동 조용한 골목 • 브런치 &amp; 싱글 좌석
+            </p>
+<div class="flex items-center gap-1.5 mt-1.5 flex-wrap">
+<span class="px-2 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed-variant font-label-sm text-[11px] font-medium">Lv.3 여유 만끽</span>
+<span class="px-2 py-0.5 rounded-full bg-surface-container-high text-on-surface-variant font-label-sm text-[11px]">햇살 창가 1인석</span>
+<span class="px-2 py-0.5 rounded-full bg-surface-container-high text-on-surface-variant font-label-sm text-[11px]">책 읽기 최적</span>
+</div>
+</div>
+</div>
+<div class="mt-1 pt-2 bg-surface-container-low rounded-xl p-2.5 flex items-center justify-between gap-3">
+<div class="flex-1">
+<div class="flex items-center justify-between font-label-sm text-[11px] text-on-surface-variant mb-1">
+<span>월드컵 결승 승률 <strong>64%</strong></span>
+<span>우승 1,120회</span>
+</div>
+<div class="w-full h-1.5 rounded-full bg-surface-container-highest overflow-hidden">
+<div class="h-full rounded-full bg-primary" style="width: 64%;"></div>
+</div>
+</div>
+<button class="shrink-0 px-3 py-1 rounded-full bg-surface-container text-on-surface font-label-sm text-[11px] font-medium flex items-center gap-0.5 active:scale-95 transition-transform" type="button">
+<span>좌석 확인</span>
+<span class="material-symbols-outlined text-[14px]">chevron_right</span>
+</button>
+</div>
+</article>
+</div>
+</section>
+<!-- 하단 월드컵 참여 유도 배너 & 이전 결과 히스토리 -->
+<section class="mt-space-xl flex flex-col gap-3">
+<!-- 메인 CTA 배너 -->
+<div class="relative overflow-hidden rounded-3xl bg-gradient-to-br from-primary via-primary-container to-secondary p-space-lg text-on-primary shadow-md">
+<div class="relative z-10 flex flex-col gap-2">
+<div class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/20 backdrop-blur-md w-max font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[14px]">local_activity</span>
+<span>참여자 전원 100% 안심 식당 할인 쿠폰</span>
+</div>
+<h3 class="font-headline-lg-mobile text-headline-lg-mobile font-bold leading-tight mt-1">
+          나도 이번 주<br/>혼밥 월드컵 참가하기 🥣
+        </h3>
+<p class="font-body-sm text-body-sm text-on-primary/90 mt-0.5">
+          16강 토너먼트로 당신의 오늘의 소울푸드를 찾고,<br/>
+          명예의 전당 다음 주 순위를 직접 결정해보세요!
+        </p>
+<div class="mt-3">
+<button class="w-full py-3.5 px-6 rounded-full bg-surface-container-lowest text-primary font-headline-sm text-headline-sm font-bold shadow-md hover:bg-surface active:scale-[0.98] transition-all flex items-center justify-center gap-2" type="button">
+<span>혼밥 식당 월드컵 시작하기</span>
+<span class="material-symbols-outlined text-[20px]">arrow_forward</span>
+</button>
+</div>
+</div>
+<!-- 배너 데코레이션 원형 -->
+<div class="absolute right-0 -bottom-10 w-44 h-44 rounded-full bg-white/10 blur-xl pointer-events-none"></div>
+</div>
+<!-- 이전 월드컵 결과 및 내 취향 히스토리 링크 카드 -->
+<div class="p-space-md rounded-2xl bg-surface-container-low flex items-center justify-between cursor-pointer hover:bg-surface-container transition-colors active:scale-[0.99]">
+<div class="flex items-center gap-3">
+<div class="w-9 h-9 rounded-full bg-surface-container-highest flex items-center justify-center text-on-surface-variant">
+<span class="material-symbols-outlined text-[20px]">history_edu</span>
+</div>
+<div class="flex flex-col">
+<span class="font-label-lg text-label-lg text-on-surface font-semibold">내 지난 월드컵 결과 히스토리</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">내가 우승시켰던 식당들의 현재 순위 확인하기</span>
+</div>
+</div>
+<span class="material-symbols-outlined text-on-surface-variant text-[20px]">arrow_forward_ios</span>
+</div>
+</section>
+</div>
+<script>
+  // 인터랙티브: 탭 전환 효과
+  const tabButtons = document.querySelectorAll('.tab-btn');
+  tabButtons.forEach(btn => {
+    btn.addEventListener('click', () => {
+      tabButtons.forEach(b => {
+        b.className = 'tab-btn px-4 py-2 rounded-full bg-surface-container-high text-on-surface-variant font-label-md text-label-md hover:bg-surface-container-highest transition-all duration-200 active:scale-95 flex items-center gap-1';
+        const dot = b.querySelector('.rounded-full.bg-on-primary');
+        if (dot) dot.remove();
+      });
+      btn.className = 'tab-btn px-4 py-2 rounded-full bg-primary text-on-primary font-label-md text-label-md shadow-sm transition-all duration-200 active:scale-95 flex items-center gap-1.5';
+      const indicator = document.createElement('span');
+      indicator.className = 'w-1.5 h-1.5 rounded-full bg-on-primary';
+      btn.appendChild(indicator);
+    });
+  });
+
+  // 인터랙티브: 즐겨찾기 북마크 토글
+  const bookmarkButtons = document.querySelectorAll('.favorite-btn');
+  bookmarkButtons.forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const icon = btn.querySelector('.material-symbols-outlined');
+      if (icon.textContent.trim() === 'bookmark_border') {
+        icon.textContent = 'bookmark';
+        icon.style.fontVariationSettings = "'FILL' 1";
+        btn.classList.add('text-primary');
+        btn.classList.remove('text-on-surface-variant');
+      } else {
+        icon.textContent = 'bookmark_border';
+        icon.style.fontVariationSettings = "'FILL' 0";
+        btn.classList.remove('text-primary');
+        btn.classList.add('text-on-surface-variant');
+      }
+    });
+  });
+</script></main><nav class="fixed bottom-0 w-full z-50 pb-safe bg-surface/90 backdrop-blur-xl shadow-[0_-2px_12px_rgba(45,36,33,0.05)]" data-active-classes="text-primary font-semibold"><div class="h-16 px-gutter flex items-center justify-around"><a class="flex flex-col items-center justify-center min-w-[56px] h-11 text-on-surface-variant hover:text-on-surface transition-colors" data-path="home" href="#"><span class="material-symbols-outlined text-[22px]">home</span><span class="font-label-sm text-label-sm mt-0.5">홈</span></a><a class="flex flex-col items-center justify-center min-w-[56px] h-11 text-on-surface-variant hover:text-on-surface transition-colors" data-path="honbap-map" href="#"><span class="material-symbols-outlined text-[22px]">map</span><span class="font-label-sm text-label-sm mt-0.5">혼밥 지도</span></a><a class="flex flex-col items-center justify-center min-w-[56px] h-11 text-on-surface-variant hover:text-on-surface transition-colors" data-path="level-test" href="#"><span class="material-symbols-outlined text-[22px]">quiz</span><span class="font-label-sm text-label-sm mt-0.5">레벨 테스트</span></a><a aria-current="page" class="flex flex-col items-center justify-center min-w-[56px] h-11 transition-colors text-primary font-semibold" data-path="reviews" href="#"><span class="material-symbols-outlined text-[22px]">rate_review</span><span class="font-label-sm text-label-sm mt-0.5">리뷰</span></a><a class="flex flex-col items-center justify-center min-w-[56px] h-11 text-on-surface-variant hover:text-on-surface transition-colors" data-path="mypage" href="#"><span class="material-symbols-outlined text-[22px]">account_circle</span><span class="font-label-sm text-label-sm mt-0.5">마이페이지</span></a></div></nav></body></html>

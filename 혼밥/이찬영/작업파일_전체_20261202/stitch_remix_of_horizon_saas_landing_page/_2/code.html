@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+
+<html lang="ko"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0" name="viewport"/><meta content="web_dashboard" name="shell-type"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{margin:0;padding:0;}body{overscroll-behavior:none;}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config={darkMode:"class",theme:{extend:{colors:{"surface-dim":"#e7d7d2","on-secondary-fixed-variant":"#703703","background":"#fff8f6","primary-fixed-dim":"#ffb4a4","primary-fixed":"#ffdad3","on-surface":"#221a17","on-surface-variant":"#59413c","on-tertiary-container":"#f6fff4","on-tertiary-fixed":"#072010","on-primary-container":"#fffbff","tertiary":"#48624d","surface-container-lowest":"#ffffff","inverse-primary":"#ffb4a4","tertiary-container":"#607b65","surface-container-low":"#fff1ec","on-tertiary-fixed-variant":"#334d39","surface-container-highest":"#f0dfda","on-secondary-container":"#783d09","surface-container-high":"#f5e5e0","primary":"#a93119","on-primary-fixed-variant":"#8b1b05","inverse-surface":"#382e2b","surface-tint":"#ac331b","on-background":"#221a17","error":"#ba1a1a","secondary":"#8e4e1a","secondary-fixed-dim":"#ffb785","secondary-container":"#ffab6f","tertiary-fixed":"#cceacf","surface":"#fff8f6","outline-variant":"#e0bfb8","surface-variant":"#f0dfda","on-secondary-fixed":"#301400","on-primary-fixed":"#3e0500","secondary-fixed":"#ffdcc6","on-secondary":"#ffffff","tertiary-fixed-dim":"#b1ceb4","inverse-on-surface":"#feede8","on-error-container":"#93000a","primary-container":"#cb492f","on-tertiary":"#ffffff","on-error":"#ffffff","on-primary":"#ffffff","outline":"#8c716b","surface-container":"#fbeae5","error-container":"#ffdad6","surface-bright":"#fff8f6"},borderRadius:{DEFAULT:"0.25rem",lg:"0.5rem",xl:"0.75rem",full:"9999px"},spacing:{"space-lg":"1.5rem","space-xs":"0.25rem","margin-md":"2rem",gutter:"1rem","space-md":"1rem","margin-lg":"3rem","gutter-lg":"2rem","space-xl":"2.5rem","space-sm":"0.5rem",margin:"1.25rem","gutter-md":"1.5rem"},fontFamily:{"body-md":["Plus Jakarta Sans"],"label-lg":["Plus Jakarta Sans"],"body-sm":["Plus Jakarta Sans"],"headline-xl-mobile":["Plus Jakarta Sans"],"headline-lg-mobile":["Plus Jakarta Sans"],"label-sm":["Plus Jakarta Sans"],"headline-md":["Plus Jakarta Sans"],"label-md":["Plus Jakarta Sans"],"headline-sm":["Plus Jakarta Sans"],"headline-xl":["Plus Jakarta Sans"],"headline-lg":["Plus Jakarta Sans"],"body-lg":["Plus Jakarta Sans"]},fontSize:{"body-md":["15px",{lineHeight:"23px",fontWeight:"400"}],"label-lg":["14px",{lineHeight:"20px",letterSpacing:"0.01em",fontWeight:"600"}],"body-sm":["13px",{lineHeight:"19px",fontWeight:"400"}],"headline-xl-mobile":["30px",{lineHeight:"38px",letterSpacing:"-0.02em",fontWeight:"700"}],"headline-lg-mobile":["24px",{lineHeight:"32px",letterSpacing:"-0.01em",fontWeight:"700"}],"label-sm":["11px",{lineHeight:"14px",letterSpacing:"0.03em",fontWeight:"500"}],"headline-md":["22px",{lineHeight:"30px",letterSpacing:"-0.01em",fontWeight:"600"}],"label-md":["12px",{lineHeight:"16px",letterSpacing:"0.02em",fontWeight:"600"}],"headline-sm":["18px",{lineHeight:"26px",fontWeight:"600"}],"headline-xl":["40px",{lineHeight:"48px",letterSpacing:"-0.02em",fontWeight:"700"}],"headline-lg":["32px",{lineHeight:"40px",letterSpacing:"-0.015em",fontWeight:"700"}],"body-lg":["17px",{lineHeight:"26px",fontWeight:"400"}]}}}};</script></head><body class="bg-surface font-body-md text-on-surface antialiased min-h-screen"><aside class="fixed left-0 top-0 h-full w-72 bg-surface-container-low z-50 flex flex-col justify-between shadow-[0_1px_8px_rgba(45,36,33,0.04)]"><div class="flex flex-col"><div class="h-16 px-space-lg flex items-center gap-space-sm bg-surface-container-low"><div class="w-9 h-9 rounded-xl bg-primary flex items-center justify-center text-on-primary shadow-sm"><span class="material-symbols-outlined text-[20px]">table_restaurant</span></div><div class="flex flex-col"><span class="font-headline-sm text-headline-sm text-on-surface tracking-tight leading-none">혼밥의 발견</span><span class="font-label-sm text-label-sm text-primary font-semibold mt-1 tracking-wider uppercase">Admin Center</span></div></div><div class="px-space-md py-space-sm"><div class="px-space-md py-space-xs rounded-full bg-surface-container flex items-center justify-between text-on-surface-variant"><div class="flex items-center gap-space-xs"><span class="w-2 h-2 rounded-full bg-tertiary animate-pulse"></span><span class="font-label-sm text-label-sm text-on-surface-variant font-medium">운영 시스템 정상</span></div><span class="font-label-sm text-label-sm text-tertiary font-semibold">100% OK</span></div></div><nav class="flex flex-col gap-1 px-space-md mt-space-sm" data-active-classes="bg-primary text-on-primary font-semibold shadow-[0_2px_8px_rgba(169,49,25,0.25)]"><a aria-current="page" class="flex items-center gap-space-sm px-space-md py-2.5 rounded-xl transition-all bg-primary text-on-primary font-semibold shadow-[0_2px_8px_rgba(169,49,25,0.25)]" data-path="dashboard-overview" href="#"><span class="material-symbols-outlined text-[20px]">dashboard</span>대시보드 개요</a><a class="flex items-center gap-space-sm px-space-md py-2.5 rounded-xl font-label-lg text-label-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="restaurant-solo-seat-mgmt" href="#"><span class="material-symbols-outlined text-[20px]">storefront</span>식당 및 1인석 관리</a><a class="flex items-center gap-space-sm px-space-md py-2.5 rounded-xl font-label-lg text-label-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="world-cup-tournament-stats" href="#"><span class="material-symbols-outlined text-[20px]">emoji_events</span>혼밥 월드컵 &amp; 통계</a><a class="flex items-center gap-space-sm px-space-md py-2.5 rounded-xl font-label-lg text-label-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="level-test-question-bank" href="#"><span class="material-symbols-outlined text-[20px]">quiz</span>레벨 테스트 문항 관리</a><a class="flex items-center gap-space-sm px-space-md py-2.5 rounded-xl font-label-lg text-label-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="coupons-rewards" href="#"><span class="material-symbols-outlined text-[20px]">confirmation_number</span>쿠폰 &amp; 프로모션</a><a class="flex items-center gap-space-sm px-space-md py-2.5 rounded-xl font-label-lg text-label-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="reviews-reports" href="#"><span class="material-symbols-outlined text-[20px]">rate_review</span>유저 리뷰 및 제보</a><a class="flex items-center gap-space-sm px-space-md py-2.5 rounded-xl font-label-lg text-label-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="system-settings" href="#"><span class="material-symbols-outlined text-[20px]">settings</span>시스템 설정</a></nav></div><div class="p-space-md m-space-md rounded-xl bg-surface-container border-0 flex flex-col gap-space-xs"><div class="flex items-center justify-between text-on-surface-variant font-label-sm text-label-sm"><span class="flex items-center gap-1.5"><span class="material-symbols-outlined text-[15px] text-tertiary">wifi_tethering</span>서버 응답</span><span class="font-semibold text-tertiary">14ms</span></div><div class="flex items-center justify-between text-on-surface-variant font-label-sm text-label-sm"><span>빌드 버전</span><span class="font-medium text-on-surface">v2.4.1</span></div></div></aside><div class="pl-72 flex flex-col min-h-screen"><header class="fixed top-0 left-72 right-0 h-16 bg-surface/90 backdrop-blur-xl z-40 px-space-xl flex items-center justify-between shadow-[0_1px_8px_rgba(45,36,33,0.04)]"><div class="flex items-center gap-space-md"><div class="relative flex items-center"><span class="material-symbols-outlined absolute left-3 text-on-surface-variant text-[20px]">search</span><input class="w-80 h-10 pl-10 pr-4 rounded-full bg-surface-container text-on-surface placeholder:text-on-surface-variant font-body-sm text-body-sm focus:outline-none focus:bg-surface-container-lowest focus:ring-2 focus:ring-primary transition-all" placeholder="식당명, 유저 ID, 쿠폰 코드 검색..." type="text"/></div></div><div class="flex items-center gap-space-lg"><div class="hidden xl:flex items-center gap-space-xs text-on-surface-variant font-label-sm text-label-sm"><span class="material-symbols-outlined text-[16px]">schedule</span><span>2025.05.20 18:42:15 KST</span></div><div class="relative"><button class="w-9 h-9 rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" type="button"><span class="material-symbols-outlined text-[22px]">notifications</span><span class="absolute top-1 right-1 w-2 h-2 rounded-full bg-primary ring-2 ring-surface"></span></button></div><div class="h-6 w-px bg-outline-variant/40"></div><div class="flex items-center gap-space-sm"><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div><div class="flex flex-col text-left"><span class="font-label-md text-label-md text-on-surface font-semibold leading-tight">관리국 마스터</span><span class="font-label-sm text-label-sm text-secondary font-medium leading-tight">최고관리자 (Master Admin)</span></div><button class="ml-2 p-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container-high hover:text-primary transition-colors flex items-center" title="로그아웃" type="button"><span class="material-symbols-outlined text-[20px]">logout</span></button></div></div></header><main class="w-full flex-1 pt-16 bg-surface px-space-xl pb-space-lg"><div class="flex flex-col w-full">
+<!-- Top Breadcrumb & Executive Header Bar -->
+<div class="flex flex-col md:flex-row md:items-center justify-between gap-space-md mb-space-lg">
+<div class="flex flex-col">
+<div class="flex items-center gap-2 text-on-surface-variant font-label-sm text-label-sm mb-1">
+<span>혼밥의 발견</span>
+<span class="material-symbols-outlined text-[14px]">chevron_right</span>
+<span>운영 인프라</span>
+<span class="material-symbols-outlined text-[14px]">chevron_right</span>
+<span class="text-primary font-semibold">통합 총괄 관제</span>
+</div>
+<div class="flex items-center gap-3">
+<h1 class="font-headline-lg text-headline-lg text-on-surface tracking-tight">통합 운영 대시보드</h1>
+<span class="px-2.5 py-0.5 rounded-full bg-tertiary-container/30 text-tertiary font-label-md text-label-md flex items-center gap-1.5">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary animate-pulse"></span>
+          실시간 스트림 정상 수신
+        </span>
+</div>
+</div>
+<!-- Action Group -->
+<div class="flex items-center gap-space-sm self-start md:self-auto">
+<button class="h-10 px-4 rounded-full bg-surface-container-high hover:bg-surface-dim text-on-surface font-label-md text-label-md flex items-center gap-1.5 transition-all shadow-sm" type="button">
+<span class="material-symbols-outlined text-[18px]">sync</span>
+        데이터 즉시 동기화
+      </button>
+<button class="h-10 px-5 rounded-full bg-primary hover:bg-primary-container text-on-primary font-label-md text-label-md flex items-center gap-1.5 transition-all shadow-[0_4px_12px_rgba(169,49,25,0.25)]" type="button">
+<span class="material-symbols-outlined text-[18px]">add_circle</span>
+        신규 제휴 파트너 수동 등록
+      </button>
+</div>
+</div>
+<!-- 1. Top Stat Metrics Overview (4 key KPI cards) -->
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-space-md mb-space-xl">
+<!-- Card 1: 전체 제휴 식당 수 -->
+<div class="bg-surface-container-lowest rounded-xl p-space-md shadow-[0_4px_16px_rgba(45,36,33,0.05)] hover:shadow-md transition-shadow relative overflow-hidden flex flex-col justify-between">
+<div class="flex items-start justify-between">
+<div class="flex flex-col">
+<span class="font-label-md text-label-md text-on-surface-variant">전체 제휴 식당 수</span>
+<div class="flex items-baseline gap-2 mt-1">
+<span class="font-headline-xl text-headline-xl text-on-surface font-bold">1,428</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">개소</span>
+</div>
+</div>
+<div class="w-10 h-10 rounded-full bg-surface-container flex items-center justify-center text-primary">
+<span class="material-symbols-outlined text-[22px]">storefront</span>
+</div>
+</div>
+<div class="mt-4 pt-3 flex items-center justify-between text-on-surface-variant font-label-sm text-label-sm">
+<div class="flex items-center gap-1 text-primary font-semibold">
+<span class="material-symbols-outlined text-[15px]">pending_actions</span>
+<span>신규 승인대기 +12건</span>
+</div>
+<span class="text-tertiary font-medium">전월대비 +8.4%</span>
+</div>
+</div>
+<!-- Card 2: 실시간 1인석 가동률 -->
+<div class="bg-surface-container-lowest rounded-xl p-space-md shadow-[0_4px_16px_rgba(45,36,33,0.05)] hover:shadow-md transition-shadow relative overflow-hidden flex flex-col justify-between">
+<div class="flex items-start justify-between">
+<div class="flex flex-col">
+<span class="font-label-md text-label-md text-on-surface-variant">실시간 1인석 가동률</span>
+<div class="flex items-baseline gap-2 mt-1">
+<span class="font-headline-xl text-headline-xl text-primary font-bold">78.4%</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">점유</span>
+</div>
+</div>
+<div class="w-10 h-10 rounded-full bg-primary-fixed flex items-center justify-center text-primary">
+<span class="material-symbols-outlined text-[22px]">chair_alt</span>
+</div>
+</div>
+<div class="mt-4">
+<div class="w-full bg-surface-container rounded-full h-2 overflow-hidden flex">
+<div class="bg-primary h-full rounded-full transition-all duration-500" style="width: 78.4%"></div>
+</div>
+<div class="flex items-center justify-between mt-2 font-label-sm text-label-sm text-on-surface-variant">
+<span>전국 4,210석</span>
+<span class="font-semibold text-on-surface">3,300석 착석 중</span>
+</div>
+</div>
+</div>
+<!-- Card 3: 주간 월드컵 투표수 -->
+<div class="bg-surface-container-lowest rounded-xl p-space-md shadow-[0_4px_16px_rgba(45,36,33,0.05)] hover:shadow-md transition-shadow relative overflow-hidden flex flex-col justify-between">
+<div class="flex items-start justify-between">
+<div class="flex flex-col">
+<span class="font-label-md text-label-md text-on-surface-variant">주간 이상형 월드컵 투표</span>
+<div class="flex items-baseline gap-2 mt-1">
+<span class="font-headline-xl text-headline-xl text-on-surface font-bold">48,290</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">표</span>
+</div>
+</div>
+<div class="w-10 h-10 rounded-full bg-secondary-fixed flex items-center justify-center text-secondary">
+<span class="material-symbols-outlined text-[22px]">military_tech</span>
+</div>
+</div>
+<div class="mt-4 flex items-end justify-between">
+<div class="flex items-center gap-1 text-tertiary font-label-sm text-label-sm font-semibold">
+<span class="material-symbols-outlined text-[16px]">trending_up</span>
+<span>+18.5% WoW</span>
+</div>
+<!-- Sparkline Inline SVG -->
+<svg class="w-24 h-7 text-secondary" fill="none" viewbox="0 0 100 30">
+<path d="M0 24 Q18 20 30 16 T60 12 T80 5 L100 2" stroke="currentColor" stroke-linecap="round" stroke-width="2.5"></path>
+<path d="M0 24 Q18 20 30 16 T60 12 T80 5 L100 2 L100 30 L0 30 Z" fill="currentColor" fill-opacity="0.12"></path>
+</svg>
+</div>
+</div>
+<!-- Card 4: 발급 쿠폰 실사용률 -->
+<div class="bg-surface-container-lowest rounded-xl p-space-md shadow-[0_4px_16px_rgba(45,36,33,0.05)] hover:shadow-md transition-shadow relative overflow-hidden flex flex-col justify-between">
+<div class="flex items-start justify-between">
+<div class="flex flex-col">
+<span class="font-label-md text-label-md text-on-surface-variant">발급 쿠폰 실사용률</span>
+<div class="flex items-baseline gap-2 mt-1">
+<span class="font-headline-xl text-headline-xl text-tertiary font-bold">64.2%</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">활성</span>
+</div>
+</div>
+<div class="w-10 h-10 rounded-full bg-tertiary-fixed flex items-center justify-center text-tertiary">
+<span class="material-symbols-outlined text-[22px]">confirmation_number</span>
+</div>
+</div>
+<div class="mt-4 pt-3 flex items-center justify-between text-on-surface-variant font-label-sm text-label-sm">
+<span class="flex items-center gap-1 text-on-surface font-medium">
+<span class="w-2 h-2 rounded-full bg-tertiary"></span>
+          사용 842건
+        </span>
+<span class="text-on-surface-variant">미사용 468건</span>
+</div>
+</div>
+</div>
+<!-- 2. Middle Split Section (Two Columns: 60% vs 40%) -->
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-space-lg mb-space-xl">
+<!-- LEFT COLUMN (60% ~ 7/12 desktop) -->
+<div class="lg:col-span-7 flex flex-col gap-space-lg">
+<!-- a) 실시간 혼밥 식당 이상형 월드컵 랭킹 TOP 5 -->
+<div class="bg-surface-container-lowest rounded-xl p-space-lg shadow-[0_4px_16px_rgba(45,36,33,0.05)]">
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-space-sm mb-space-md">
+<div class="flex items-center gap-space-sm">
+<div class="w-8 h-8 rounded-lg bg-primary-fixed flex items-center justify-center text-primary">
+<span class="material-symbols-outlined text-[20px]">emoji_events</span>
+</div>
+<div>
+<h2 class="font-headline-sm text-headline-sm text-on-surface">실시간 혼밥 월드컵 승률 TOP 5</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant">유저 매치메이킹 결승전 선택 빅데이터 기반 실시간 랭킹</p>
+</div>
+</div>
+<span class="px-3 py-1 rounded-full bg-surface-container font-label-sm text-label-sm text-on-surface-variant self-start sm:self-auto">
+            10초 주기 자동 갱신
+          </span>
+</div>
+<div class="overflow-x-auto -mx-space-lg px-space-lg">
+<table class="w-full text-left font-body-sm text-body-sm">
+<thead>
+<tr class="bg-surface-container-low text-on-surface-variant font-label-md text-label-md">
+<th class="py-3 px-3 rounded-l-lg text-center w-12">순위</th>
+<th class="py-3 px-4">식당 정보 및 좌석 태그</th>
+<th class="py-3 px-3 text-center">결승 진출</th>
+<th class="py-3 px-4 text-center">실시간 승률</th>
+<th class="py-3 px-3 rounded-r-lg text-center w-24">노출 제어</th>
+</tr>
+</thead>
+<tbody class="divide-y-0">
+<!-- Item 1 -->
+<tr class="hover:bg-surface-container/60 transition-colors">
+<td class="py-3.5 px-3 text-center">
+<span class="w-6 h-6 rounded-full bg-primary text-on-primary font-bold font-label-sm text-label-sm flex items-center justify-center mx-auto shadow-sm">1</span>
+</td>
+<td class="py-3.5 px-4">
+<div class="flex flex-col">
+<span class="font-headline-sm text-[15px] text-on-surface font-semibold">소담 한식반상 역삼점</span>
+<div class="flex flex-wrap gap-1 mt-1">
+<span class="px-2 py-0.5 rounded-full bg-surface-container font-label-sm text-[11px] text-on-surface-variant">#독서실칸막이</span>
+<span class="px-2 py-0.5 rounded-full bg-tertiary-fixed text-tertiary font-label-sm text-[11px] font-medium">#1인반상</span>
+</div>
+</div>
+</td>
+<td class="py-3.5 px-3 text-center font-label-md text-label-md text-on-surface font-semibold">4,210회</td>
+<td class="py-3.5 px-4">
+<div class="flex flex-col items-center">
+<span class="font-label-md text-label-md text-primary font-bold mb-1">89%</span>
+<div class="w-20 bg-surface-container rounded-full h-1.5 overflow-hidden">
+<div class="bg-primary h-full rounded-full" style="width: 89%"></div>
+</div>
+</div>
+</td>
+<td class="py-3.5 px-3 text-center">
+<label class="relative inline-flex items-center cursor-pointer">
+<input checked="" class="sr-only peer" type="checkbox"/>
+<div class="w-9 h-5 bg-surface-container-high peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary"></div>
+</label>
+</td>
+</tr>
+<!-- Item 2 -->
+<tr class="hover:bg-surface-container/60 transition-colors">
+<td class="py-3.5 px-3 text-center">
+<span class="w-6 h-6 rounded-full bg-secondary text-on-secondary font-bold font-label-sm text-label-sm flex items-center justify-center mx-auto shadow-sm">2</span>
+</td>
+<td class="py-3.5 px-4">
+<div class="flex flex-col">
+<span class="font-headline-sm text-[15px] text-on-surface font-semibold">오후의 카레 공방 논현점</span>
+<div class="flex flex-wrap gap-1 mt-1">
+<span class="px-2 py-0.5 rounded-full bg-surface-container font-label-sm text-[11px] text-on-surface-variant">#바테이블</span>
+<span class="px-2 py-0.5 rounded-full bg-tertiary-fixed text-tertiary font-label-sm text-[11px] font-medium">#소음적음</span>
+</div>
+</div>
+</td>
+<td class="py-3.5 px-3 text-center font-label-md text-label-md text-on-surface font-semibold">3,120회</td>
+<td class="py-3.5 px-4">
+<div class="flex flex-col items-center">
+<span class="font-label-md text-label-md text-secondary font-bold mb-1">82%</span>
+<div class="w-20 bg-surface-container rounded-full h-1.5 overflow-hidden">
+<div class="bg-secondary h-full rounded-full" style="width: 82%"></div>
+</div>
+</div>
+</td>
+<td class="py-3.5 px-3 text-center">
+<label class="relative inline-flex items-center cursor-pointer">
+<input checked="" class="sr-only peer" type="checkbox"/>
+<div class="w-9 h-5 bg-surface-container-high peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary"></div>
+</label>
+</td>
+</tr>
+<!-- Item 3 -->
+<tr class="hover:bg-surface-container/60 transition-colors">
+<td class="py-3.5 px-3 text-center">
+<span class="w-6 h-6 rounded-full bg-surface-container-highest text-on-surface font-bold font-label-sm text-label-sm flex items-center justify-center mx-auto">3</span>
+</td>
+<td class="py-3.5 px-4">
+<div class="flex flex-col">
+<span class="font-headline-sm text-[15px] text-on-surface font-semibold">미소 라멘야 강남점</span>
+<div class="flex flex-wrap gap-1 mt-1">
+<span class="px-2 py-0.5 rounded-full bg-surface-container font-label-sm text-[11px] text-on-surface-variant">#이치란형칸막이</span>
+<span class="px-2 py-0.5 rounded-full bg-secondary-fixed text-secondary font-label-sm text-[11px] font-medium">#무인키오스크</span>
+</div>
+</div>
+</td>
+<td class="py-3.5 px-3 text-center font-label-md text-label-md text-on-surface font-semibold">2,840회</td>
+<td class="py-3.5 px-4">
+<div class="flex flex-col items-center">
+<span class="font-label-md text-label-md text-on-surface font-bold mb-1">79%</span>
+<div class="w-20 bg-surface-container rounded-full h-1.5 overflow-hidden">
+<div class="bg-primary-container h-full rounded-full" style="width: 79%"></div>
+</div>
+</div>
+</td>
+<td class="py-3.5 px-3 text-center">
+<label class="relative inline-flex items-center cursor-pointer">
+<input checked="" class="sr-only peer" type="checkbox"/>
+<div class="w-9 h-5 bg-surface-container-high peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary"></div>
+</label>
+</td>
+</tr>
+<!-- Item 4 -->
+<tr class="hover:bg-surface-container/60 transition-colors">
+<td class="py-3.5 px-3 text-center">
+<span class="w-6 h-6 rounded-full bg-surface-container-highest text-on-surface font-bold font-label-sm text-label-sm flex items-center justify-center mx-auto">4</span>
+</td>
+<td class="py-3.5 px-4">
+<div class="flex flex-col">
+<span class="font-headline-sm text-[15px] text-on-surface font-semibold">카츠공방 선릉역점</span>
+<div class="flex flex-wrap gap-1 mt-1">
+<span class="px-2 py-0.5 rounded-full bg-surface-container font-label-sm text-[11px] text-on-surface-variant">#창가1인석</span>
+<span class="px-2 py-0.5 rounded-full bg-tertiary-fixed text-tertiary font-label-sm text-[11px] font-medium">#콘센트완비</span>
+</div>
+</div>
+</td>
+<td class="py-3.5 px-3 text-center font-label-md text-label-md text-on-surface font-semibold">1,940회</td>
+<td class="py-3.5 px-4">
+<div class="flex flex-col items-center">
+<span class="font-label-md text-label-md text-on-surface font-bold mb-1">76%</span>
+<div class="w-20 bg-surface-container rounded-full h-1.5 overflow-hidden">
+<div class="bg-primary-container h-full rounded-full" style="width: 76%"></div>
+</div>
+</div>
+</td>
+<td class="py-3.5 px-3 text-center">
+<label class="relative inline-flex items-center cursor-pointer">
+<input checked="" class="sr-only peer" type="checkbox"/>
+<div class="w-9 h-5 bg-surface-container-high peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary"></div>
+</label>
+</td>
+</tr>
+<!-- Item 5 -->
+<tr class="hover:bg-surface-container/60 transition-colors">
+<td class="py-3.5 px-3 text-center">
+<span class="w-6 h-6 rounded-full bg-surface-container-highest text-on-surface font-bold font-label-sm text-label-sm flex items-center justify-center mx-auto">5</span>
+</td>
+<td class="py-3.5 px-4">
+<div class="flex flex-col">
+<span class="font-headline-sm text-[15px] text-on-surface font-semibold">그린보울 역삼GFC</span>
+<div class="flex flex-wrap gap-1 mt-1">
+<span class="px-2 py-0.5 rounded-full bg-surface-container font-label-sm text-[11px] text-on-surface-variant">#중앙원형테이블</span>
+<span class="px-2 py-0.5 rounded-full bg-surface-container font-label-sm text-[11px] text-on-surface-variant">#클린다이닝</span>
+</div>
+</div>
+</td>
+<td class="py-3.5 px-3 text-center font-label-md text-label-md text-on-surface font-semibold">1,620회</td>
+<td class="py-3.5 px-4">
+<div class="flex flex-col items-center">
+<span class="font-label-md text-label-md text-on-surface font-bold mb-1">73%</span>
+<div class="w-20 bg-surface-container rounded-full h-1.5 overflow-hidden">
+<div class="bg-primary-container h-full rounded-full" style="width: 73%"></div>
+</div>
+</div>
+</td>
+<td class="py-3.5 px-3 text-center">
+<label class="relative inline-flex items-center cursor-pointer">
+<input checked="" class="sr-only peer" type="checkbox"/>
+<div class="w-9 h-5 bg-surface-container-high peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary"></div>
+</label>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+<!-- b) 최근 입점 및 1인석 구조 변경 검수 대기 리스트 -->
+<div class="bg-surface-container-lowest rounded-xl p-space-lg shadow-[0_4px_16px_rgba(45,36,33,0.05)]">
+<div class="flex items-center justify-between mb-space-md">
+<div class="flex items-center gap-space-sm">
+<div class="w-8 h-8 rounded-lg bg-surface-container flex items-center justify-center text-primary">
+<span class="material-symbols-outlined text-[20px]">fact_check</span>
+</div>
+<div>
+<h2 class="font-headline-sm text-headline-sm text-on-surface">식당 인증 &amp; 구조 검수 요청 현황</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant">1인석 신설 및 칸막이 규격 현장 검증 승인 대기열 (총 3건 대기)</p>
+</div>
+</div>
+<button class="font-label-sm text-label-sm text-primary hover:text-primary-container font-semibold flex items-center gap-1">
+            전체 보기
+            <span class="material-symbols-outlined text-[16px]">arrow_forward</span>
+</button>
+</div>
+<div class="flex flex-col gap-space-sm">
+<!-- Item 1: 1인석 신설 승인 -->
+<div class="p-space-md rounded-xl bg-surface-container-low flex flex-col md:flex-row md:items-center justify-between gap-space-md hover:bg-surface-container transition-colors">
+<div class="flex items-center gap-space-md">
+<img class="w-16 h-16 rounded-xl object-cover shadow-sm flex-shrink-0" data-alt="Warm Japanese style ramen counter with wooden partitions, individual water dispensers and warm ambient pendant lighting tailored for solo diners." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCfy-cmxLmLKCyXsxHa1uMGH-RrNCi-tXS0pVqZD1_EWUlE6XLKKsZjallr0Wxms-UV_hsQn0-sHVDNGlrsKTguxgr9nHrabL7NGh0doYphsdEZ6gl5tLz-izhW1ghwP-YnkXzNf2ej_MqKJi3HRIMH2G1jisg0_niveGzyYebNVw4zAs27FBpd1ZsxcMaTzJLdZfyI900DSWjwIh6bR6cYilcSpaQrpiBdipowX9s"/>
+<div class="flex flex-col min-w-0">
+<div class="flex items-center gap-2">
+<span class="px-2 py-0.5 rounded-full bg-primary text-on-primary font-label-sm text-[11px] font-semibold">1인석 신설 (8석)</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">서울 강남구 역삼동</span>
+</div>
+<span class="font-headline-sm text-[15px] text-on-surface font-semibold mt-1 truncate">히노아지 라멘 역삼 테헤란점</span>
+<span class="font-body-sm text-[12px] text-on-surface-variant mt-0.5">요청일시: 2025.05.20 14:22 · 현장 칸막이 사진 4매 첨부</span>
+</div>
+</div>
+<div class="flex items-center gap-2 self-end md:self-center flex-shrink-0">
+<button class="px-3.5 py-2 rounded-full bg-surface-container-lowest hover:bg-surface-dim text-on-surface font-label-md text-label-md transition-colors shadow-sm" type="button">
+                보완 요청
+              </button>
+<button class="px-4 py-2 rounded-full bg-tertiary hover:bg-tertiary-container text-on-tertiary font-label-md text-label-md transition-colors shadow-sm flex items-center gap-1" type="button">
+<span class="material-symbols-outlined text-[16px]">check</span>
+                즉시 승인
+              </button>
+</div>
+</div>
+<!-- Item 2: 신규 입점 서초 -->
+<div class="p-space-md rounded-xl bg-surface-container-low flex flex-col md:flex-row md:items-center justify-between gap-space-md hover:bg-surface-container transition-colors">
+<div class="flex items-center gap-space-md">
+<img class="w-16 h-16 rounded-xl object-cover shadow-sm flex-shrink-0" data-alt="Quiet cozy Korean comfort food eatery interior with single booth tables, warm birch wood trim and clean ceramic bowls under soft diffused downlight." src="https://lh3.googleusercontent.com/aida-public/AB6AXuC-oEHPX2yN_Cuqq8jKGI_QJDF-eeP327Q4gP6qCkcqMT8r-_Fscj_UefFIKsBcTA3jkESlES_TeMZSEmy3taxuSmO-xOMKYyr0EXbp9k-_GK8o9629T3FascGIeMIvvhbz5ZDFaj5RYubzxeDoISBR7aX3bV1envGowZqwmWGwpDhddBdpyZXmm1BB5VIQeQq0OFMAW9EK4SdyHuRHqDNTOt68TLBvlMrJY-b5J8o"/>
+<div class="flex flex-col min-w-0">
+<div class="flex items-center gap-2">
+<span class="px-2 py-0.5 rounded-full bg-secondary text-on-secondary font-label-sm text-[11px] font-semibold">신규 제휴 입점</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">서울 서초구 서초대로</span>
+</div>
+<span class="font-headline-sm text-[15px] text-on-surface font-semibold mt-1 truncate">온기 담은 솥밥 교대역본점</span>
+<span class="font-body-sm text-[12px] text-on-surface-variant mt-0.5">요청일시: 2025.05.20 11:05 · 사업자등록증 및 위생평가 완비</span>
+</div>
+</div>
+<div class="flex items-center gap-2 self-end md:self-center flex-shrink-0">
+<button class="px-3.5 py-2 rounded-full bg-surface-container-lowest hover:bg-surface-dim text-on-surface font-label-md text-label-md transition-colors shadow-sm" type="button">
+                보완 요청
+              </button>
+<button class="px-4 py-2 rounded-full bg-tertiary hover:bg-tertiary-container text-on-tertiary font-label-md text-label-md transition-colors shadow-sm flex items-center gap-1" type="button">
+<span class="material-symbols-outlined text-[16px]">check</span>
+                즉시 승인
+              </button>
+</div>
+</div>
+<!-- Item 3: 송파구 구조변경 -->
+<div class="p-space-md rounded-xl bg-surface-container-low flex flex-col md:flex-row md:items-center justify-between gap-space-md hover:bg-surface-container transition-colors">
+<div class="flex items-center gap-space-md">
+<img class="w-16 h-16 rounded-xl object-cover shadow-sm flex-shrink-0" data-alt="Modern minimal poke salad cafe interior with window facing solitary dining bar counters, ergonomic stools and natural sunlight pouring through clean glass." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAejNy2FOBQP7cFGIH3Iwxpl7LrSFRxv7loNET1y8UsZ5txj3TApppT355-KPJwwqmO8swvkEgPPTojbJ4YAPwvJrQuK1f--sOAlf9iiXQ4PCgW6oyRjFvoNIa9L573Za4UZJ7FaE2CTxNOxTD_YG9aKSNtVnI_a_5D6a1AoxDaXXaq4evYuyXINK6-qHDD6tD-sEso8ki4sPF2TT5DWTMDQnChQJ0iOGPy16PExVw"/>
+<div class="flex flex-col min-w-0">
+<div class="flex items-center gap-2">
+<span class="px-2 py-0.5 rounded-full bg-tertiary text-on-tertiary font-label-sm text-[11px] font-semibold">구조 확장 (1인석 +4석)</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">서울 송파구 잠실동</span>
+</div>
+<span class="font-headline-sm text-[15px] text-on-surface font-semibold mt-1 truncate">슬로우 포케하우스 잠실새내점</span>
+<span class="font-body-sm text-[12px] text-on-surface-variant mt-0.5">요청일시: 2025.05.19 19:40 · 콘센트 설비 완료 리포트 수신</span>
+</div>
+</div>
+<div class="flex items-center gap-2 self-end md:self-center flex-shrink-0">
+<button class="px-3.5 py-2 rounded-full bg-surface-container-lowest hover:bg-surface-dim text-on-surface font-label-md text-label-md transition-colors shadow-sm" type="button">
+                보완 요청
+              </button>
+<button class="px-4 py-2 rounded-full bg-tertiary hover:bg-tertiary-container text-on-tertiary font-label-md text-label-md transition-colors shadow-sm flex items-center gap-1" type="button">
+<span class="material-symbols-outlined text-[16px]">check</span>
+                즉시 승인
+              </button>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- RIGHT COLUMN (40% ~ 5/12 desktop) -->
+<div class="lg:col-span-5 flex flex-col gap-space-lg">
+<!-- a) 실시간 지역별 1인석 혼잡도 및 긴급 현황 (Live Seat Availability) -->
+<div class="bg-surface-container-lowest rounded-xl p-space-lg shadow-[0_4px_16px_rgba(45,36,33,0.05)]">
+<div class="flex items-center justify-between mb-space-sm">
+<div class="flex items-center gap-space-sm">
+<div class="w-8 h-8 rounded-lg bg-surface-container flex items-center justify-center text-primary">
+<span class="material-symbols-outlined text-[20px]">explore</span>
+</div>
+<div>
+<h2 class="font-headline-sm text-headline-sm text-on-surface">지역별 1인석 혼잡 관제</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant">주요 거점 오피스 및 번화가 실시간 잔여석</p>
+</div>
+</div>
+</div>
+<div class="space-y-3 mt-space-md">
+<!-- Zone 1: 역삼/강남 테헤란로 -->
+<div class="p-3.5 rounded-xl bg-surface-container-low flex items-center justify-between">
+<div class="flex flex-col">
+<span class="font-label-lg text-label-lg text-on-surface font-semibold">역삼 · 강남 테헤란로권</span>
+<span class="font-body-sm text-[12px] text-on-surface-variant">오피스 저녁 피크타임 진행 중</span>
+</div>
+<div class="flex items-center gap-3">
+<span class="font-label-md text-label-md text-tertiary font-bold bg-tertiary-fixed px-2.5 py-1 rounded-full">여유 14석</span>
+<span class="w-2.5 h-2.5 rounded-full bg-tertiary"></span>
+</div>
+</div>
+<!-- Zone 2: 선릉/삼성 업무지구 (혼잡) -->
+<div class="p-3.5 rounded-xl bg-surface-container-low flex items-center justify-between">
+<div class="flex flex-col">
+<span class="font-label-lg text-label-lg text-on-surface font-semibold">선릉 · 삼성 업무지구</span>
+<span class="font-body-sm text-[12px] text-error font-medium">잔여석 5% 미만 임계치 도달</span>
+</div>
+<div class="flex items-center gap-3">
+<span class="font-label-md text-label-md text-error font-bold bg-error-container px-2.5 py-1 rounded-full">혼잡 (3석 남음)</span>
+<span class="w-2.5 h-2.5 rounded-full bg-error animate-ping"></span>
+</div>
+</div>
+<!-- Zone 3: 홍대/연남 대학가 -->
+<div class="p-3.5 rounded-xl bg-surface-container-low flex items-center justify-between">
+<div class="flex flex-col">
+<span class="font-label-lg text-label-lg text-on-surface font-semibold">홍대 · 연남 대학가</span>
+<span class="font-body-sm text-[12px] text-on-surface-variant">원활한 착석 가능</span>
+</div>
+<div class="flex items-center gap-3">
+<span class="font-label-md text-label-md text-tertiary font-bold bg-tertiary-fixed px-2.5 py-1 rounded-full">여유 28석</span>
+<span class="w-2.5 h-2.5 rounded-full bg-tertiary"></span>
+</div>
+</div>
+</div>
+<!-- 긴급 푸시 발송 트리거 버튼 -->
+<button class="w-full mt-space-md py-2.5 px-4 rounded-full bg-primary-fixed hover:bg-primary-fixed-dim text-primary font-label-md text-label-md font-semibold flex items-center justify-center gap-2 transition-colors" type="button">
+<span class="material-symbols-outlined text-[18px]">campaign</span>
+          선릉/삼성 권역 인근 유저 긴급 혼잡 알림(푸시) 발송
+        </button>
+</div>
+<!-- b) 혼밥 레벨 테스트 유저 분포 분석 (Donut Chart & Level Breakdown) -->
+<div class="bg-surface-container-lowest rounded-xl p-space-lg shadow-[0_4px_16px_rgba(45,36,33,0.05)]">
+<div class="flex items-center justify-between mb-space-sm">
+<div class="flex items-center gap-space-sm">
+<div class="w-8 h-8 rounded-lg bg-surface-container flex items-center justify-center text-primary">
+<span class="material-symbols-outlined text-[20px]">psychology</span>
+</div>
+<div>
+<h2 class="font-headline-sm text-headline-sm text-on-surface">혼밥 레벨 분포 분석</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant">설문 완료 유저 32,840명 기반 군집 성향</p>
+</div>
+</div>
+<button class="w-8 h-8 rounded-full hover:bg-surface-container flex items-center justify-center text-on-surface-variant">
+<span class="material-symbols-outlined text-[20px]">tune</span>
+</button>
+</div>
+<div class="flex flex-col sm:flex-row items-center gap-space-md mt-space-sm pt-2">
+<!-- Donut SVG Visualization -->
+<div class="relative w-36 h-36 flex items-center justify-center flex-shrink-0">
+<svg class="w-full h-full -rotate-90" viewbox="0 0 36 36">
+<!-- Segment 1: Lv.1 34% (stroke-dasharray: 34 66, offset: 0) -->
+<circle cx="18" cy="18" fill="none" r="15.915" stroke="#a93119" stroke-dasharray="34 66" stroke-dashoffset="0" stroke-width="4.5"></circle>
+<!-- Segment 2: Lv.2 41% (stroke-dasharray: 41 59, offset: -34) -->
+<circle cx="18" cy="18" fill="none" r="15.915" stroke="#8e4e1a" stroke-dasharray="41 59" stroke-dashoffset="-34" stroke-width="4.5"></circle>
+<!-- Segment 3: Lv.3 25% (stroke-dasharray: 25 75, offset: -75) -->
+<circle cx="18" cy="18" fill="none" r="15.915" stroke="#48624d" stroke-dasharray="25 75" stroke-dashoffset="-75" stroke-width="4.5"></circle>
+</svg>
+<div class="absolute inset-0 flex flex-col items-center justify-center">
+<span class="font-label-sm text-[10px] text-on-surface-variant font-medium">최다 군집</span>
+<span class="font-headline-sm text-[16px] text-on-surface font-bold">Lv.2 힐링</span>
+</div>
+</div>
+<!-- Breakdown Legend -->
+<div class="flex flex-col gap-2 w-full">
+<div class="flex items-center justify-between p-2 rounded-lg bg-surface-container-low font-body-sm text-body-sm">
+<div class="flex items-center gap-2">
+<span class="w-2.5 h-2.5 rounded-full bg-primary flex-shrink-0"></span>
+<span class="font-medium text-on-surface">Lv.1 초보 안심형</span>
+</div>
+<span class="font-bold text-on-surface">34% (11.1k)</span>
+</div>
+<div class="flex items-center justify-between p-2 rounded-lg bg-surface-container-low font-body-sm text-body-sm">
+<div class="flex items-center gap-2">
+<span class="w-2.5 h-2.5 rounded-full bg-secondary flex-shrink-0"></span>
+<span class="font-medium text-on-surface">Lv.2 힐링 감성형</span>
+</div>
+<span class="font-bold text-on-surface">41% (13.5k)</span>
+</div>
+<div class="flex items-center justify-between p-2 rounded-lg bg-surface-container-low font-body-sm text-body-sm">
+<div class="flex items-center gap-2">
+<span class="w-2.5 h-2.5 rounded-full bg-tertiary flex-shrink-0"></span>
+<span class="font-medium text-on-surface">Lv.3 마이웨이 고수</span>
+</div>
+<span class="font-bold text-on-surface">25% (8.2k)</span>
+</div>
+</div>
+</div>
+<button class="w-full mt-4 py-2 px-3 rounded-xl bg-surface-container hover:bg-surface-dim text-on-surface font-label-md text-label-md flex items-center justify-between transition-colors" type="button">
+<span>레벨별 추천 알고리즘 가중치 조정</span>
+<span class="material-symbols-outlined text-[16px]">arrow_forward</span>
+</button>
+</div>
+<!-- c) 관리자 퀵 액션 & 시스템 운영 도구 (Quick Actions) -->
+<div class="bg-surface-container-lowest rounded-xl p-space-lg shadow-[0_4px_16px_rgba(45,36,33,0.05)]">
+<div class="flex items-center gap-space-sm mb-space-md">
+<div class="w-8 h-8 rounded-lg bg-surface-container flex items-center justify-center text-primary">
+<span class="material-symbols-outlined text-[20px]">bolt</span>
+</div>
+<div>
+<h2 class="font-headline-sm text-headline-sm text-on-surface">관리자 퀵 액션</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant">자주 실행되는 시스템 긴급 일괄 배치 작업</p>
+</div>
+</div>
+<div class="grid grid-cols-1 sm:grid-cols-2 gap-space-sm">
+<!-- Action 1 -->
+<button class="p-space-md rounded-xl bg-surface-container-low hover:bg-surface-container text-left flex flex-col justify-between transition-all group" type="button">
+<div class="w-8 h-8 rounded-lg bg-surface-container-lowest text-primary flex items-center justify-center mb-2 shadow-sm group-hover:scale-105 transition-transform">
+<span class="material-symbols-outlined text-[18px]">celebration</span>
+</div>
+<span class="font-label-md text-label-md text-on-surface font-semibold">신규 월드컵 개설</span>
+<span class="font-body-sm text-[11px] text-on-surface-variant mt-0.5">'금요 심야 혼술 대전' 템플릿</span>
+</button>
+<!-- Action 2 -->
+<button class="p-space-md rounded-xl bg-surface-container-low hover:bg-surface-container text-left flex flex-col justify-between transition-all group" type="button">
+<div class="w-8 h-8 rounded-lg bg-surface-container-lowest text-tertiary flex items-center justify-center mb-2 shadow-sm group-hover:scale-105 transition-transform">
+<span class="material-symbols-outlined text-[18px]">verified</span>
+</div>
+<span class="font-label-md text-label-md text-on-surface font-semibold">인증 마크 일괄 갱신</span>
+<span class="font-body-sm text-[11px] text-on-surface-variant mt-0.5">2025 상반기 공식 안심 뱃지</span>
+</button>
+<!-- Action 3 -->
+<button class="p-space-md rounded-xl bg-surface-container-low hover:bg-surface-container text-left flex flex-col justify-between transition-all group" type="button">
+<div class="w-8 h-8 rounded-lg bg-surface-container-lowest text-secondary flex items-center justify-center mb-2 shadow-sm group-hover:scale-105 transition-transform">
+<span class="material-symbols-outlined text-[18px]">download</span>
+</div>
+<span class="font-label-md text-label-md text-on-surface font-semibold">운영 로그 익스포트</span>
+<span class="font-body-sm text-[11px] text-on-surface-variant mt-0.5">최근 7일 전체 감사 로그 (CSV)</span>
+</button>
+<!-- Action 4 -->
+<button class="p-space-md rounded-xl bg-surface-container-low hover:bg-surface-container text-left flex flex-col justify-between transition-all group" type="button">
+<div class="w-8 h-8 rounded-lg bg-surface-container-lowest text-on-surface flex items-center justify-center mb-2 shadow-sm group-hover:scale-105 transition-transform">
+<span class="material-symbols-outlined text-[18px]">notifications_active</span>
+</div>
+<span class="font-label-md text-label-md text-on-surface font-semibold">전체 시스템 공지</span>
+<span class="font-body-sm text-[11px] text-on-surface-variant mt-0.5">앱 상단 긴급 띠배너 등록</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+</div>
+<script>
+  // Simple interactive feedback for action buttons
+  document.querySelectorAll('button').forEach(btn => {
+    btn.addEventListener('click', function(e) {
+      // Avoid submit bubbling if any
+      const ripple = document.createElement('span');
+      ripple.classList.add('opacity-0');
+      this.appendChild(ripple);
+      setTimeout(() => ripple.remove(), 400);
+    });
+  });
+</script></main><footer class="w-full bg-surface-container-lowest py-3 px-space-xl shadow-[0_-1px_6px_rgba(45,36,33,0.03)] flex items-center justify-between text-on-surface-variant font-label-sm text-label-sm"><div class="flex items-center gap-space-md"><span>혼밥의 발견 백엔드 코어 인프라스트럭처</span><span class="w-1 h-1 rounded-full bg-outline-variant"></span><span class="text-tertiary flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>지연시간 14ms (양호)</span></div><div class="flex items-center gap-space-md"><span class="text-on-surface-variant font-medium">운영체제 환경: Production-Seoul-01</span><span class="w-1 h-1 rounded-full bg-outline-variant"></span><span class="font-semibold text-on-surface">v2.4.1</span></div></footer></div></body></html>
