@@ -2975,14 +2975,14 @@ function priceText(r){
   if(ps.length>1){const lo=Math.min(...ps),hi=Math.max(...ps);if(hi>lo)return `${won(lo)} – ${won(hi)}`}
   return r.price?won(r.price):'<span class="mc-q">가격 확인 필요</span>';
 }
-function listItem(r,i){
+function listItem(r,i,ad){
   const rt=rateOf[r.id],ph=((SH.storePhotos||{})[r.id]||[]).filter(okImg).slice(0,8);
   const menus=(r.menus&&r.menus.length?r.menus.map(m=>m.name):[r.menu]).filter(Boolean).join(', ');
   const saved=S.saved.includes(r.id);
   const [c1,c2]=String(r.bg||'#fff1e6,#ffd9bd').split(',');
   const thumb=ph.length>1?'':ph.length?`<div class="mc-th"><img src="${esc(ph[0])}" alt="${esc(r.name)} 사진" loading="lazy"></div>`:`<div class="mc-th art" style="background:linear-gradient(135deg,${c1},${c2||c1})" title="대표메뉴 그림">${menuArt(r)}</div>`;
-  return `<div class="mcard" onclick="detail(${r.id})"><div class="mc-row"><div class="mc-body">
-    <div class="mc-top"><b class="mc-n">${i+1}. ${esc(r.name)}${branch(r.id)}</b><button type="button" class="mc-h${saved?' on':''}" data-h="${r.id}" aria-label="찜" onclick="event.stopPropagation();toggleSave(${r.id});this.classList.toggle('on',S.saved.includes(${r.id}))">${saved?'♥':'♡'}</button></div>
+  return `<div class="mcard${ad?' ad':''}" onclick="${ad?`track('ad_click',{rid:${+r.id},ctx:'map'});`:''}detail(${r.id})"><div class="mc-row"><div class="mc-body">
+    <div class="mc-top"><b class="mc-n">${ad?'<em class="adtag">광고</em> ':`${i+1}. `}${esc(r.name)}${branch(r.id)}</b><button type="button" class="mc-h${saved?' on':''}" data-h="${r.id}" aria-label="찜" onclick="event.stopPropagation();toggleSave(${r.id});this.classList.toggle('on',S.saved.includes(${r.id}))">${saved?'♥':'♡'}</button></div>
     <div class="mc-meta"><span>${I_FORK}${esc(catOf(r)==='기타'?r.cat:catOf(r))}</span><span>${I_PIN}${esc(r.dong||'')} <em>${r.dist}m</em></span></div>
     <div class="mc-kv"><span>평점</span><div>${rt?`<b class="mc-pill">${(rt.s/rt.n).toFixed(1)}</b><small>혼밥일기 ${rt.n}개</small>`:r.cnt?`<b class="mc-pill soft">혼밥 좋아요 ${r.cnt.toLocaleString()}</b>`:'<small>아직 평가가 없어요</small>'}</div>
       <span>메뉴</span><div class="mc-ell">${esc(menus)}</div>
@@ -2997,14 +2997,14 @@ const banner=n=>{const b=BANNERS.filter(x=>x.app!==false)[n-1];return b?bannerHT
 // 목록 위 광고 칸: 지금 조건에 맞는 광고 가게 1곳. 여럿이면 1분마다 돌아간다 (서버 ad_slot.turn과 같은 식). 없으면 칸도 없다
 function adSlot(list){
   const ok=list.filter(r=>ADS.has(r.id)).sort((x,y)=>x.id-y.id);
-  return ok.length?adCard(ok[Math.floor(Date.now()/60000)%ok.length]):'';
+  if(!ok.length)return '';const r=ok[Math.floor(Date.now()/60000)%ok.length];track('ad_view',{rid:+r.id,ctx:'map'});return listItem(r,-1,true);
 }
 let moreSeen=null;
 function drawList(list){
   const where=anchor()===me?'내 위치':`${AREAS[S.area].name} 가운데`;
   calcRates();const items=list.slice(0,shown).map((r,i)=>listItem(r,i)+((i+1)%BANNER_EVERY===0?banner((i+1)/BANNER_EVERY):'')).join('');
-  $('#mapList').innerHTML=mapTabsHTML()+(isAdmin()?`<div class="adminbar">🛠 관리자 모드 · 사용자 <b data-usercount>${userCount??'-'}</b>명<br>가게를 누르면 광고를 설정할 수 있어요<br><button type="button" class="fb" onclick="bannerSettings()">📣 광고 배너 설정</button></div>`:'')+
-    `<p class="knear">${list.length?`${query?`검색 결과 · `:''}${where}에서 가까운 순 ${list.length}곳 · 지도에는 ${Math.min(list.length,PIN_MAX)}곳까지 표시`:query?`'${esc($('#mapQ').value.trim())}'에 맞는 가게가 없어요.${pickCat!=='전체'||pickBand?' 업종·가격을 전체로 바꿔 보세요.':''}`:(mapTab==='saved'?'아직 찜한 가게가 없어요. 가게 카드의 ♡를 눌러 보세요.':'조건에 맞는 가게가 없어요.')}</p>`+adSlot(list)+items+
+  $('#mapList').innerHTML=mapTabsHTML()+adSlot(list)+(isAdmin()?`<div class="adminbar">🛠 관리자 모드 · 사용자 <b data-usercount>${userCount??'-'}</b>명<br>가게를 누르면 광고를 설정할 수 있어요<br><button type="button" class="fb" onclick="bannerSettings()">📣 광고 배너 설정</button></div>`:'')+
+    `<p class="knear">${list.length?`${query?`검색 결과 · `:''}${where}에서 가까운 순 ${list.length}곳 · 지도에는 ${Math.min(list.length,PIN_MAX)}곳까지 표시`:query?`'${esc($('#mapQ').value.trim())}'에 맞는 가게가 없어요.${pickCat!=='전체'||pickBand?' 업종·가격을 전체로 바꿔 보세요.':''}`:(mapTab==='saved'?'아직 찜한 가게가 없어요. 가게 카드의 ♡를 눌러 보세요.':'조건에 맞는 가게가 없어요.')}</p>`+items+
     (list.length>shown?'<button type="button" class="svmore" id="mapMore">더 보기 ▾</button>':'');
   document.querySelectorAll('#mapList [data-mt]').forEach(b=>b.onclick=()=>{mapTab=b.dataset.mt;shown=PAGE;drawStores();try{fit()}catch(e){}});
   const more=$('#mapMore');
@@ -3408,5 +3408,7 @@ body{background:#f4f1ed}
 .fmore summary::-webkit-details-marker{display:none}.fmore summary::after{content:' ▾'}.fmore[open] summary::after{content:' ▴'}
 .fmore[open]{padding-bottom:10px}.fmore p{font-size:12.5px;color:var(--sub);margin:2px 0}.fmore .fmore-h{margin-top:8px;color:var(--text)}
 .fpick .fsub{display:block;font-size:12px;color:var(--text);opacity:.75;margin-top:2px}
+.mcard.ad{background:linear-gradient(180deg,var(--brand-soft),#fff 70%);border:1px solid var(--line);border-radius:16px;padding:14px 14px 16px;margin:0 16px 6px}
+.mcard.ad .adtag{vertical-align:2px;margin-right:2px}
 </style>
 
