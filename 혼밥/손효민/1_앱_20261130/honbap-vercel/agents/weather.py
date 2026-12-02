@@ -16,6 +16,7 @@ FOLDER = os.path.dirname(os.path.abspath(__file__))
 NX, NY = 90, 91  # 대구 관측소(ASOS 143)가 있는 격자
 PAST_URL = "https://apis.data.go.kr/1360000/AsosHourlyInfoService/getWthrDataList"
 STATION = 143  # 대구 관측소 (ASOS)
+RAIN = {0: "", 1: "비", 2: "비 또는 눈", 3: "눈", 5: "빗방울", 6: "빗방울과 눈날림", 7: "눈날림"}   # 실황 PTY(강수 형태)
 
 
 # 1. API 키 읽기
@@ -284,7 +285,10 @@ def main(today=None, fetch=get_weather, folder=FOLDER, fetch_past=get_past_weath
     print(message)
 
     # 다른 에이전트(조율자)가 읽는 결과 파일
+    rain = RAIN.get(int(today_data.get("PTY", 0) or 0), "")
     report = {"time": today.strftime("%Y-%m-%d %H:%M"), "observed": observed, "feels_like": now,
+              "temp": today_data.get("T1H"), "humidity": today_data.get("REH"),   # 12-03: 채팅이 날씨를 그대로 말할 때 씀
+              "rain": rain, "rain_mm": today_data.get("RN1"),
               "yesterday": yesterday, "yesterday_source": source, "comparison": comparison,
               "direction": direction, "message": message,
               "where": spot["label"], "grid": list(spot["grid"]), "station": spot["station"]}
