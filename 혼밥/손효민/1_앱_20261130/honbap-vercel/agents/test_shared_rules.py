@@ -220,7 +220,7 @@ class PickChangesOrderOnlyTest(unittest.TestCase):
 
 
 class SharedSeatTest(unittest.TestCase):
-    """기준 11 (2026-11-30): 누구든 공유한 일기 1건에 '1인석 있음'이 있으면 바로 모두에게 2점"""
+    """기준 11 (2026-12-03 바뀜): 서로 다른 2명 이상이 공유한 일기에 '1인석 있음'을 남겨야 모두에게 2점 (전에는 1명)"""
 
     def seats(self, data):
         with tempfile.TemporaryDirectory() as folder:
@@ -228,11 +228,32 @@ class SharedSeatTest(unittest.TestCase):
                 json.dump(data, file, ensure_ascii=False)
             return diaries.seat_stores(folder)
 
-    def test_one_person_is_enough(self):
-        post = lambda rid, vis="all", tag="🪑 1인석 있음": {"rid": rid, "vis": vis, "points": [tag]}
-        self.assertEqual(self.seats({"u1": {"posts": [post(1001)]}}), {1001})
-        self.assertEqual(self.seats({"u1": {"posts": [post(1001, "friends")]}}), {1001})        # 이웃 공유도 센다
-        self.assertEqual(self.seats({"u1": {"posts": [post(1001, tag="🤫 조용함")]}}), set())
+    def post(self, rid, vis="all", tag="🪑 1인석 있음", pid="p"):
+        return {"id": pid, "rid": rid, "vis": vis, "points": [tag]}
+
+    def test_one_person_is_not_enough(self):
+        self.assertEqual(self.seats({"u1": {"posts": [self.post(1001)]}}), set())
+
+    def test_same_person_twice_is_still_one(self):
+        self.assertEqual(self.seats({"u1": {"posts": [self.post(1001, pid="p1"), self.post(1001, pid="p2")],
+                                            "private": [{**self.post(1001, pid="s1"), "use": True}]}}), set())
+
+    def test_two_different_people_count(self):
+        self.assertEqual(self.seats({"u1": {"posts": [self.post(1001)]}, "u2": {"posts": [self.post(1001, "friends")]}}),
+                         {1001})                                                                   # 이웃 공유도 센다
+        self.assertEqual(self.seats({"u1": {"posts": [self.post(1001)]}, "u2": {"posts": [self.post(1002)]}}), set())
+        self.assertEqual(self.seats({"u1": {"posts": [self.post(1001)]},
+                                     "u2": {"posts": [self.post(1001, tag="🤫 조용함")]}}), set())
+
+    def test_one_living_person_plus_one_withdrawn(self):
+        totals = {"gtotals": {"totals": {"1001": {"n": 1, "sum": 4, "tags": {"🪑 1인석 있음": 1}, "writers": 1, "seat": 1},
+                                         "1002": {"n": 1, "sum": 4, "tags": {}, "writers": 1, "seat": 0}}}}
+        self.assertEqual(self.seats({**totals, "u1": {"posts": [self.post(1001), self.post(1002, pid="q")]}}), {1001})
+        self.assertEqual(self.seats(totals), set())                                               # 탈퇴자 1명만으로는 안 됨
+
+    def test_opted_in_private_counts_as_a_person(self):
+        self.assertEqual(self.seats({"u1": {"posts": [self.post(1001)]},
+                                     "u2": {"posts": [], "private": [{**self.post(1001), "use": True}]}}), {1001})
 
     def test_private_diaries_are_never_read(self):
         self.assertEqual(self.seats({"u1": {"posts": [], "private": [{"rid": 1001, "points": ["🪑 1인석 있음"]}]}}), set())

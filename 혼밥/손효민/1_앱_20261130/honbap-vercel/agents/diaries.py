@@ -467,7 +467,7 @@ def _add_totals(totals, posts):
 def view(data, me):
     """me가 볼 수 있는 것만 담은 {계정 번호: 문서}.
     탈퇴한 사람의 기록은 누구에게도 보내지 않는다 (12-01: 이웃 공개였던 글이 이웃이 아닌 사람에게 가던 문제).
-    그 별점·태그는 anonymous()의 가게별 합계 숫자로만 쓰고, 1인석은 seat_stores()가 서버에서 센다"""
+    그 별점·태그는 anonymous()의 가게별 합계 숫자로만 쓰고, 1인석은 seat_stores()가 서버에서 센다(서로 다른 2명 이상)"""
     data = {uid: doc for uid, doc in data.items() if not _is_ghost(doc)}
     shown = {}
     for uid, doc in data.items():
@@ -754,22 +754,40 @@ def members(body, folder=DATA, path=auth.USERS):
     return {"ok": True, "members": out}
 
 
+SEAT_MIN = 2   # 남의 일기로 1인석을 인정하려면 서로 다른 글쓴이가 이만큼 있어야 한다 (12-03 팀 결정)
+
+
 def seat_stores(folder=DATA):
-    """일기에 '1인석 있음'을 남긴 가게 번호. 나만 보기 일기는 별점·태그를 모아 쓴다고 안내한 뒤 쓴 것만 본다.
+    """서로 다른 글쓴이 2명 이상이 '1인석 있음'을 남긴 가게 번호 (12-03 팀 결정. 전에는 1명이면 바로 인정).
+    한 사람이 같은 가게에 여러 번 써도 1명. 세는 일기: 모두·이웃 공개 + 모아 쓰기를 켠 나만 보기.
+    탈퇴한 사람들의 가게별 합계(B′+)의 seat는 그 가게에서 1인석을 단 탈퇴자 수라 그대로 더한다.
+    예전 방식(B)의 이름 없는 일기는 글 하나를 한 사람으로 센다.
     누가 썼는지는 담지 않는다. 저장소를 읽지 못하면 빈 값 (추천은 계속)"""
     try:
         with _lock:
             data = _read(folder)
     except (OSError, ValueError):
         return set()
-    out = {p["rid"] for doc in data.values()
-           for p in doc.get("posts", []) + [q for q in doc.get("private", []) if q.get("use")]
-           if any("1인석 있음" in str(t) for t in p.get("points", []))}
+    people = {}                                   # 가게 번호 -> 서로 다른 글쓴이 수
+    writers = {}                                  # 가게 번호 -> 글쓴이들
+    for uid, doc in data.items():
+        for p in doc.get("posts", []) + [q for q in doc.get("private", []) if q.get("use")]:
+            if not isinstance(p, dict) or not any("1인석 있음" in str(t) for t in p.get("points", [])):
+                continue
+            try:
+                rid = int(p["rid"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            writers.setdefault(rid, set()).add((uid, p.get("id")) if p.get("ghost") else uid)
+    for rid, who in writers.items():
+        people[rid] = len(who)
     for doc in data.values():                     # 탈퇴한 사람들의 합계 (B′+)
         for rid, t in (doc.get("totals") or {}).items() if isinstance(doc.get("totals"), dict) else ():
-            if int(t.get("seat", 0)) > 0:
-                out.add(int(rid))
-    return out
+            try:
+                people[int(rid)] = people.get(int(rid), 0) + max(0, int(t.get("seat", 0)))
+            except (TypeError, ValueError, AttributeError):
+                continue
+    return {rid for rid, n in people.items() if n >= SEAT_MIN}
 
 
 def upload(body, folder=DATA):

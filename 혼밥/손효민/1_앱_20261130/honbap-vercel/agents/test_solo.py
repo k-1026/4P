@@ -124,7 +124,9 @@ class SharedSeatTest(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         data = {"u1": {"posts": [{"rid": 1, "points": ["🪑 1인석 있음"]}, {"rid": 2, "points": ["🤫 조용함"]}],
-                       "private": [{"rid": 3, "points": ["🪑 1인석 있음"]}]}}
+                       "private": [{"rid": 3, "points": ["🪑 1인석 있음"]}]},
+                "u2": {"posts": [{"rid": 1, "points": ["🪑 1인석 있음"]}],
+                       "private": [{"rid": 3, "points": ["🪑 1인석 있음"]}]}}      # 12-03: 서로 다른 2명이어야 인정
         with open(os.path.join(folder.name, "diaries.json"), "w", encoding="utf-8") as file:
             json.dump(data, file)
         self.assertEqual(diaries.seat_stores(folder.name), {1})

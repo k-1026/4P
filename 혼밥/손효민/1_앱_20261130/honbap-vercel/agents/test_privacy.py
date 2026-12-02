@@ -106,7 +106,9 @@ class Local(unittest.TestCase):
                       {**self.post("old", self.upload(private=True), 2), "rid": 9}])
         pooled = self.load("b")["anon"]
         self.assertEqual(pooled, {"7": {"n": 1, "sum": 4, "tags": {"🪑 1인석 있음": 1}}})
-        self.assertEqual(d.seat_stores(self.dir), {7})
+        self.assertEqual(d.seat_stores(self.dir), set())                  # 12-03: 1명만으로는 1인석을 인정하지 않는다
+        self.save([self.post("b1", self.upload("b"), 1)], token="b")       # 다른 사람이 같은 가게에 1인석
+        self.assertEqual(d.seat_stores(self.dir), {7})                    # 모아 쓰는 나만 보기 1명 + 공개 1명 = 2명
 
     def test_deleting_a_diary_deletes_its_photos(self):
         url, hidden = self.upload(), self.upload(private=True)
@@ -396,7 +398,9 @@ class WithdrawRetentionTest(Local):
         self.assertNotIn(d.TOTALS_UID, got["users"])
         self.assertNotIn("totals", json.dumps(got, ensure_ascii=False))  # 합계 문서 자체는 보내지 않는다
         self.assertEqual(got["anon"]["7"], {"n": 1, "sum": 4, "tags": {"🪑 1인석 있음": 1}})   # 합계 숫자로만 쓰인다
-        self.assertEqual(d.seat_stores(self.dir), {7})                   # 1인석 집계에는 그대로 쓰인다
+        self.assertEqual(d.seat_stores(self.dir), set())                 # 탈퇴자 1명뿐이면 아직 인정하지 않는다
+        self.save([self.post("b1", self.upload("b"), 1)], token="b")
+        self.assertEqual(d.seat_stores(self.dir), {7})                   # 탈퇴 합계 1명 + 산 사람 1명 = 2명
 
     def test_withdrawn_friends_only_post_reaches_no_one(self):
         """이웃 공개였던 글: 이웃이 아닌 사람, 이웃이던 사람, 관리자 모두 응답에서 받지 않는다"""
