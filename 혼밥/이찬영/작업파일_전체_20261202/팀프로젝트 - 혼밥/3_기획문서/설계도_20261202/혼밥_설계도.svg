@@ -1,0 +1,162 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900" font-family="Pretendard, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6B5A50"/></marker>
+    <marker id="ac" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#D95338"/></marker>
+    <style>
+      .t{font-size:30px;font-weight:800;fill:#2B211C}
+      .st{font-size:16px;fill:#7A6A61}
+      .lane{font-size:15px;font-weight:800;fill:#9A8A80;letter-spacing:.08em}
+      .h{font-size:19px;font-weight:800;fill:#2B211C}
+      .s{font-size:14px;fill:#5C4D45}
+      .xs{font-size:12.5px;fill:#7A6A61}
+      .w{font-size:14px;font-weight:700;fill:#fff}
+      .n{font-size:13px;font-weight:800;fill:#fff}
+      .ln{stroke:#6B5A50;stroke-width:2;fill:none}
+      .lc{stroke:#D95338;stroke-width:2.4;fill:none}
+      .ld{stroke:#6B5A50;stroke-width:2;fill:none;stroke-dasharray:6 5}
+    </style>
+  </defs>
+  <rect width="1600" height="900" fill="#FBF7F2"/>
+  <text x="48" y="58" class="t">혼밥의 발견 · 혼밥친구 설계도</text>
+  <text x="48" y="86" class="st">세 화면(앱 · 웹 · 관리자)이 팀 Supabase 계정 하나로 이어지고, 추천은 에이전트가 상의한 뒤 규칙 8가지로 검증한다 (2026-12-02 기준)</text>
+
+  <!-- 층 이름 -->
+  <text x="48" y="150" class="lane">사용자</text>
+  <text x="48" y="262" class="lane">화면</text>
+  <text x="48" y="430" class="lane">서버</text><text x="48" y="450" class="xs">(Vercel)</text>
+  <text x="48" y="690" class="lane">데이터</text><text x="48" y="710" class="xs">(Supabase)</text>
+  <line x1="48" y1="190" x2="1552" y2="190" stroke="#EDE3DA"/>
+  <line x1="48" y1="352" x2="1552" y2="352" stroke="#EDE3DA"/>
+  <line x1="48" y1="612" x2="1552" y2="612" stroke="#EDE3DA"/>
+
+  <!-- 사용자 -->
+  <rect x="330" y="118" width="300" height="52" rx="26" fill="#fff" stroke="#E5D7CC"/>
+  <text x="480" y="150" class="h" text-anchor="middle">🙋 혼밥하는 사용자 (휴대폰 · PC)</text>
+  <rect x="1000" y="118" width="230" height="52" rx="26" fill="#fff" stroke="#E5D7CC"/>
+  <text x="1115" y="150" class="h" text-anchor="middle">🛠 관리자 4명</text>
+
+  <!-- 화면 -->
+  <rect x="190" y="214" width="300" height="112" rx="18" fill="#fff" stroke="#E5D7CC"/>
+  <text x="210" y="246" class="h">📱 혼밥친구 (앱, PWA)</text>
+  <text x="210" y="272" class="s">AI 밥친구 추천 · 지도 · 혼밥일기</text>
+  <text x="210" y="294" class="s">이웃 · 댓글 · 관리자에게 말하기</text>
+  <text x="210" y="314" class="xs">손효민</text>
+  <rect x="520" y="214" width="300" height="112" rx="18" fill="#fff" stroke="#E5D7CC"/>
+  <text x="540" y="246" class="h">🖥 혼밥의 발견 (웹)</text>
+  <text x="540" y="272" class="s">추천 · 지도 · 명예의 전당 · 혼밥일기 · 마이</text>
+  <text x="540" y="294" class="s">가입(필수 동의 3개) · 다시 동의 · 탈퇴</text>
+  <text x="540" y="314" class="xs">이찬영 · 이재훈 · 이건협</text>
+  <rect x="980" y="214" width="270" height="112" rx="18" fill="#fff" stroke="#E5D7CC"/>
+  <text x="1000" y="246" class="h">📊 관리자 화면</text>
+  <text x="1000" y="272" class="s">가게 · 근거 · 확인 대기 지표</text>
+  <text x="1000" y="294" class="s">관리자 구글 계정만 들어옴</text>
+  <text x="1000" y="314" class="xs">이찬영</text>
+
+  <!-- 외부 서비스 -->
+  <rect x="1300" y="214" width="252" height="370" rx="18" fill="#F4EEE8" stroke="#E5D7CC"/>
+  <text x="1320" y="246" class="h">외부 서비스</text>
+  <text x="1320" y="282" class="s">🔑 Google 로그인</text>
+  <text x="1320" y="302" class="xs">  구글이 확인한 이메일만 믿음</text>
+  <text x="1320" y="336" class="s">🌤 기상청 단기예보 · ASOS</text>
+  <text x="1320" y="356" class="xs">  날씨 에이전트</text>
+  <text x="1320" y="390" class="s">🗺 카카오맵</text>
+  <text x="1320" y="410" class="xs">  지도 · 길찾기</text>
+  <text x="1320" y="444" class="s">🤖 Google Gemini</text>
+  <text x="1320" y="464" class="xs">  앱 AI 채팅 · 추천 이유 (글만)</text>
+  <text x="1320" y="498" class="s">🏛 공공데이터 인허가 API</text>
+  <text x="1320" y="518" class="xs">  새 가게 · 폐업 찾기</text>
+  <text x="1320" y="552" class="s">🐙 GitHub Actions</text>
+  <text x="1320" y="572" class="xs">  매주 백업 (암호, 14일)</text>
+
+  <!-- 서버 -->
+  <rect x="120" y="376" width="370" height="212" rx="18" fill="#fff" stroke="#E5D7CC"/>
+  <text x="140" y="408" class="h">앱 서버 (honbap-bapchingu-v2)</text>
+  <text x="140" y="436" class="s">· 추천 /api/recommend (밥톨이 5 + 조율자)</text>
+  <text x="140" y="460" class="s">· AI 채팅 /api/chat → Gemini, 하루 횟수 제한</text>
+  <text x="140" y="484" class="s">· 일기 · 이웃 · 댓글 · 광고 · 말하기</text>
+  <text x="140" y="508" class="s">· 로그인 확인: Supabase 표 + 동의 판</text>
+  <text x="140" y="532" class="s">· 탈퇴: 앱 기록 → Supabase 계정 순서</text>
+  <text x="140" y="560" class="xs">관리자는 탈퇴 못 함 · 비밀번호 로그인 꺼짐</text>
+
+  <rect x="520" y="376" width="420" height="212" rx="18" fill="#fff" stroke="#E5D7CC"/>
+  <text x="540" y="408" class="h">웹 서버 (honbap-discover)</text>
+  <text x="540" y="436" class="s">· /config.js: 공개 값만 (Supabase 공개 키 · 구글 ID)</text>
+  <text x="540" y="460" class="s">· /api/recommend → 조율자 + 에이전트</text>
+  <rect x="556" y="474" width="368" height="66" rx="12" fill="#FBE9E3"/>
+  <text x="572" y="498" class="s">날씨 · 혼밥(자리) · 취향 · 가격 · 거리 · 메뉴</text>
+  <text x="572" y="522" class="s">→ 반론 1회 → 최종 3곳 → <tspan font-weight="800" fill="#D95338">검증 R1~R8</tspan></text>
+  <text x="540" y="566" class="xs">점수 · 탈락 · 검증은 규칙 코드가 정하고, 광고는 점수 밖</text>
+
+  <rect x="970" y="376" width="300" height="212" rx="18" fill="#fff" stroke="#E5D7CC"/>
+  <text x="990" y="408" class="h">관리자 로그인 서버</text>
+  <text x="990" y="436" class="s">· Supabase 구글 로그인 표 확인</text>
+  <text x="990" y="460" class="s">· ADMIN_EMAILS와 대조</text>
+  <text x="990" y="484" class="s">· 2시간 표, 30분 쉬면 잠김</text>
+  <text x="990" y="508" class="s">· 지표는 비공개 파일에서</text>
+  <text x="990" y="560" class="xs">사람의 이메일 · 일기는 보내지 않음</text>
+
+  <!-- 데이터: 팀 Supabase -->
+  <rect x="120" y="636" width="1150" height="226" rx="20" fill="#fff" stroke="#D95338" stroke-width="2"/>
+  <text x="140" y="668" class="h">팀 Supabase (honbap-dongseongro) — 세 화면이 같은 계정 · 같은 표</text>
+  <rect x="140" y="684" width="250" height="160" rx="14" fill="#F4EEE8"/>
+  <text x="156" y="710" class="h" font-size="17">Auth</text>
+  <text x="156" y="736" class="s">구글 로그인만</text>
+  <text x="156" y="758" class="s">(이메일 가입 꺼짐)</text>
+  <text x="156" y="784" class="s">관리자 명단</text>
+  <text x="156" y="806" class="s">(private.admins)</text>
+  <rect x="404" y="684" width="250" height="160" rx="14" fill="#F4EEE8"/>
+  <text x="420" y="710" class="h" font-size="17">honbap · 가게</text>
+  <text x="420" y="736" class="s">동성로 391곳</text>
+  <text x="420" y="758" class="s">근거 · 1인 메뉴 · 1인석</text>
+  <text x="420" y="780" class="s">확인 대기 · 갱신 기록</text>
+  <text x="420" y="806" class="xs">예비: 파일 DB(SQLite)</text>
+  <rect x="668" y="684" width="330" height="160" rx="14" fill="#F4EEE8"/>
+  <text x="684" y="710" class="h" font-size="17">app · 사용자 (행 보안 RLS)</text>
+  <text x="684" y="736" class="s">프로필 · 동의(판 2026-12-02) · 찜 · 취향</text>
+  <text x="684" y="758" class="s">혼밥일기 (모두 · 이웃 · 나만 보기)</text>
+  <text x="684" y="780" class="s">탈퇴 합계: 별점 · 태그만, 이름 없이</text>
+  <text x="684" y="806" class="s">이용 통계 (계정 · 위치 없이)</text>
+  <rect x="1012" y="684" width="242" height="160" rx="14" fill="#F4EEE8"/>
+  <text x="1028" y="710" class="h" font-size="17">매주 갱신</text>
+  <text x="1028" y="736" class="s">Edge Function</text>
+  <text x="1028" y="758" class="s">+ pg_cron (매주)</text>
+  <text x="1028" y="780" class="s">새 가게 → 확인 대기</text>
+  <text x="1028" y="802" class="s">폐업 → 목록에서 뺌</text>
+
+  <rect x="1300" y="636" width="252" height="226" rx="18" fill="#fff" stroke="#E5D7CC" stroke-dasharray="6 5"/>
+  <text x="1320" y="668" class="h">앱 저장소</text>
+  <text x="1320" y="696" class="s">손효민 Supabase (kv)</text>
+  <text x="1320" y="720" class="s">이웃 · 댓글 · 광고 · 사진</text>
+  <text x="1320" y="744" class="s">앱 일기 (지금)</text>
+  <rect x="1316" y="764" width="222" height="88" rx="12" fill="#FFF4E5"/>
+  <text x="1330" y="788" class="xs" fill="#8A5A12">진행 중 (PR #8 · #14)</text>
+  <text x="1330" y="810" class="s" fill="#8A5A12">앱 일기도 팀 Supabase</text>
+  <text x="1330" y="832" class="s" fill="#8A5A12">app.diary 한 표로</text>
+
+  <!-- 화살표: 사용자 → 화면 -->
+  <path class="ln" d="M420 170 L360 212" marker-end="url(#a)"/>
+  <path class="ln" d="M540 170 L620 212" marker-end="url(#a)"/>
+  <path class="ln" d="M1115 170 L1115 212" marker-end="url(#a)"/>
+  <!-- 화면 → 서버 -->
+  <path class="ln" d="M340 326 L320 374" marker-end="url(#a)"/>
+  <path class="ln" d="M670 326 L690 374" marker-end="url(#a)"/>
+  <path class="ln" d="M1115 326 L1115 374" marker-end="url(#a)"/>
+  <!-- ① 구글 로그인: 세 서버 모두 Auth -->
+  <path class="ln" d="M210 588 L210 634" marker-end="url(#a)"/>
+  <text x="220" y="606" class="xs" font-weight="700">① 구글 로그인 · 동의 확인</text>
+  <!-- ② 웹 화면이 Supabase에 바로 저장 -->
+  <path class="lc" d="M820 290 L955 290 L955 634" marker-end="url(#ac)"/>
+  <rect x="868" y="592" width="174" height="36" rx="10" fill="#D95338"/>
+  <text x="955" y="615" class="n" text-anchor="middle">② 일기·찜·동의 바로 저장</text>
+  <!-- ③ 추천이 가게 자료를 읽음 -->
+  <path class="ln" d="M380 588 L430 634" marker-end="url(#a)"/>
+  <path class="ln" d="M640 588 L600 634" marker-end="url(#a)"/>
+  <text x="556" y="606" class="xs" font-weight="700" text-anchor="middle">③ 가게 자료 읽기</text>
+  <!-- ④ 앱 서버 ↔ 앱 저장소 -->
+  <path class="ld" d="M490 560 L498 560 L498 624 L1420 624 L1420 634" marker-end="url(#a)"/>
+  <text x="1180" y="618" class="xs" font-weight="700">④ 앱 일기·사진 (지금)</text>
+  <!-- 범례 -->
+  <line x1="48" y1="884" x2="78" y2="884" class="lc"/><text x="86" y="888" class="xs">화면이 공개 키로 바로 쓰기 (남의 것은 RLS가 막음)</text>
+  <line x1="430" y1="884" x2="460" y2="884" class="ld"/><text x="468" y="888" class="xs">합치는 중인 길</text>
+  <text x="1552" y="888" class="xs" text-anchor="end">비밀 키는 서버에만 · 화면에는 공개 값만</text>
+</svg>
