@@ -152,11 +152,13 @@ nav button .i{font-size:19px}nav button .i img{display:block;width:28px;height:2
   .cw{font-size:12px;color:#5b4d43;background:#fff;border:1px solid var(--line);border-radius:8px;padding:3px 7px;line-height:1.3;text-align:center}
   .cw b{color:var(--brand);font-size:13px}
   .cw small{display:block;font-size:10px;color:var(--sub)}
-  /* 중요 순위 색: 1위 빨강 · 2위 주황 · 3위 초록 · 4위 파랑 · 5위 보라 */
-  .cw.r1{background:#c92a2a;border-color:#c92a2a}.cw.r2{background:#e8590c;border-color:#e8590c}
-  .cw.r3{background:#2b8a3e;border-color:#2b8a3e}.cw.r4{background:#1864ab;border-color:#1864ab}
-  .cw.r5{background:#6741d9;border-color:#6741d9}
-  .cw.r1,.cw.r2,.cw.r3,.cw.r4,.cw.r5,.cw.r1 b,.cw.r2 b,.cw.r3 b,.cw.r4 b,.cw.r5 b,.cw.r1 small,.cw.r2 small,.cw.r3 small,.cw.r4 small,.cw.r5 small{color:#fff}
+  /* 중요 순위 색 (12-02): 흰 칸 + 순위 숫자 동그라미. 1위가 가장 진한 주황, 5위로 갈수록 옅게. 테두리·숫자·글자 모두 같은 색 */
+  .cw{position:relative}
+  .cw i.rk{position:absolute;top:-10px;left:50%;transform:translateX(-50%);width:22px;height:22px;border-radius:50%;color:#fff;font-style:normal;font-size:12px;font-weight:800;display:grid;place-items:center;background:var(--rk)}
+  .cw.r1{--rk:#b8430f}.cw.r2{--rk:#cf6a33}.cw.r3{--rk:#df9a6c}.cw.r4{--rk:#e2ad89}.cw.r5{--rk:#c9b8aa}
+  .cw.r1,.cw.r2,.cw.r3,.cw.r4,.cw.r5{background:#fff;border:1.5px solid var(--rk)}
+  .cw.r1 b,.cw.r2 b,.cw.r3 b,.cw.r4 b,.cw.r5 b,.cw.r1 small,.cw.r2 small,.cw.r3 small,.cw.r4 small,.cw.r5 small{color:var(--rk)}
+  .rankpick{row-gap:16px}.rankpick .cw.r1,.rankpick .cw.r2,.rankpick .cw.r3,.rankpick .cw.r4,.rankpick .cw.r5{padding-top:16px}
   .rankpick{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.rankpick button.cw{cursor:pointer;font-family:inherit;min-width:64px}
   .scope{display:flex;gap:8px;padding:0 16px 10px}
   .scope button{flex:1;border:1.5px solid var(--line);background:#fff;border-radius:12px;padding:9px 6px;font-size:13px;font-weight:700;color:var(--sub)}
@@ -1661,6 +1663,7 @@ async function googleSignedIn(credential){
   if(GMODE==='signup'){if(!(await saveConsent()))return;JUST_JOINED=true}   // 회원가입: 동의를 먼저 남긴다
   const r=await tryLogin({supabase_token:res.data.session.access_token});
   if(r&&r.code==='need_consent')gateConsentAfter();   // 가입하지 않은 계정으로 로그인을 누른 경우
+  if(r&&r.code==='need_reconsent')gateReconsent();   // 방침이 바뀐 뒤 처음 로그인
   return r;
 }
 /* ---------- 회원가입·로그인 (서버가 Supabase 로그인을 쓰라고 할 때) ----------
@@ -1718,10 +1721,20 @@ async function saveConsent(){
   if(!consentChecked()){gateSay('필수 항목에 모두 동의해 주세요.');return false}
   let r;try{const s=(await SB.auth.getSession()).data.session;
     r=s?await SB.schema('app').from('consents').upsert({user_id:s.user.id,policy_version:GCFG.policy,privacy:true,ai:true,age14:true,source:'app'}):{error:'no session'}}catch(e){r={error:e}}
-  if(r.error){gateSay('동의를 저장하지 못했어요. 다시 해 주세요.');return false}
+  if(r.error){gateSay(r.error.hint==='policy_changed'?'개인정보처리방침이 바뀌었어요. 앱을 새로 고친 뒤 다시 동의해 주세요.':'동의를 저장하지 못했어요. 다시 해 주세요.');return false}
   return true;
 }
 async function sbAccess(){try{return (await SB.auth.getSession()).data.session.access_token}catch(e){return null}}
+/* 방침이 바뀐 뒤 다시 동의받기. 예전부터 있던 계정이라 '가입하지 않은 계정'이 아니고, 나중에 해도 계정을 지우지 않는다 */
+function gateReconsent(){
+  gate(`<p><b>개인정보처리방침이 바뀌었어요</b></p><div class="vhint" style="margin:0;text-align:left">계속 쓰려면 바뀐 내용을 보고 다시 동의해 주세요. 내 기록은 그대로 있어요. <a href="/privacy.html" target="_blank" rel="noopener">바뀐 점 보기</a></div>
+    ${consentBox()}<button type="button" class="cta" id="cGo">동의하고 계속</button><button type="button" class="cta ghost" id="cNo">나중에 (로그아웃)</button><p id="gateMsg" role="alert"></p>`);
+  bindConsent(ok=>$('#cGo').disabled=!ok);
+  $('#cGo').onclick=async()=>{$('#cGo').disabled=true;
+    if(await saveConsent()){const a=await sbAccess();const r=a?await tryLogin({supabase_token:a}):null;if(r&&r.ok)return}
+    $('#cGo').disabled=false};
+  $('#cNo').onclick=async()=>{$('#cNo').disabled=true;try{await SB.auth.signOut({scope:'local'})}catch(e){}gateStart('다음에 로그인할 때 다시 동의하면 돼요.')};
+}
 function gateConsentAfter(){
   gate(`<p><b>아직 가입하지 않은 계정이에요</b></p><div class="vhint" style="margin:0;text-align:left">이 구글 계정은 혼밥친구에 가입하지 않았어요. 아래에 동의하면 가입하고 들어가요.</div>
     ${consentBox()}<button type="button" class="cta" id="cGo">동의하고 가입하기</button><button type="button" class="cta ghost" id="cNo">취소 (가입하지 않음)</button><p id="gateMsg" role="alert"></p>`);
@@ -1850,7 +1863,7 @@ async function startAuth(){
   }else gate('<p>구글 로그인이 아직 설정되지 않았어요.</p>');
 }
 function withdraw(){
-  askConfirm('정말 탈퇴할까요?','계정, 프로필, 찜, 이웃, 댓글, 나만 보기 일기, 사진은 <b>모두 지워지고 되돌릴 수 없어요.</b><br>일기는 모두 지워져요. 별점·태그(모두·이웃 공개, 모아 쓰기를 켠 나만 보기)는 날짜 없이 가게별 숫자에만 더해져 평균 별점과 1인석 정보에 쓰이고, 혼밥일기 순위에는 쓰이지 않아요.'+(SB_WANTED?'<br>같은 계정을 쓰는 혼밥의 발견(웹)의 찜·취향·프로필도 함께 지워져요.':''),'탈퇴',async()=>{
+  askConfirm('정말 탈퇴할까요?','계정, 프로필, 찜, 이웃, 댓글, 나만 보기 일기, 사진은 <b>모두 지워지고 되돌릴 수 없어요.</b><br>일기는 모두 지워져요. 별점·태그(모두·이웃 공개, 모아 쓴다는 안내를 본 뒤 쓴 나만 보기)는 날짜 없이 가게별 숫자에만 더해져 평균 별점과 1인석 정보에 쓰이고, 혼밥일기 순위에는 쓰이지 않아요.'+(SB_WANTED?'<br>같은 계정을 쓰는 혼밥의 발견(웹)의 찜·취향·프로필도 함께 지워져요.':''),'탈퇴',async()=>{
     // 순서: ① 준비 확인 → ② 앱 서버 기록(일기·사진 등) 지우기 → ③ Supabase 계정 지우기.
     // ②가 실패하면 아무것도 지우지 않은 채 멈춘다. ③이 실패하면 다시 로그인해 한 번 더 누르면 끝난다(계정·동의가 남아 있어 로그인 가능)
     if(SB_WANTED){
@@ -2340,7 +2353,7 @@ function askRank(intro){
   const box=m.querySelector('.rankpick'),ok=m.querySelector('[data-r="ok"]'),reset=m.querySelector('[data-r="reset"]');
   const draw=()=>{
     box.innerHTML=RANK_ITEMS.map(([key,name])=>{const rank=picked.indexOf(key)+1;
-      return `<button class="cw${rank?' r'+rank:''}" data-k="${key}"><b>${name}</b><small>${rank?rank+'위 '+RANK_PCT[rank-1]+'%':'눌러서 선택'}</small></button>`}).join('');
+      return `<button class="cw${rank?' r'+rank:''}" data-k="${key}">${rank?`<i class="rk">${rank}</i>`:''}<b>${name}</b><small>${rank?RANK_PCT[rank-1]+'%':'눌러서 선택'}</small></button>`}).join('');
     box.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{if(!picked.includes(b.dataset.k)){picked.push(b.dataset.k);draw()}});
     ok.hidden=picked.length<5;
   };
@@ -2799,7 +2812,7 @@ if(!tastePick)askPref();else if(hasRank())askCategory();else askRank();
     .who{margin-bottom:-12px}
     .crewstep{margin:18px 0 6px;padding:6px 16px}
     .crewbtn{margin:12px 6px 0 0;padding:12px 16px;font-size:14px;border-radius:14px}
-    .rankpick{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:18px 0 8px}
+    .rankpick{display:grid;grid-template-columns:1fr 1fr;gap:18px 12px;margin:22px 0 8px}
     .rankpick button.cw{padding:13px 8px;border-radius:14px;line-height:1.6}
     .homebar{padding-top:16px}
     .qchips{gap:10px;padding:0 24px 16px}
@@ -3057,7 +3070,7 @@ window.renderMap=renderMap=function(){
   });
 };
 })();
-</script>
+</script>
 <style id="icons-css">
 /* 선 아이콘 (12-02) */
 .ic{width:1.05em;height:1.05em;vertical-align:-.17em;margin-right:.3em;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none;overflow:visible}

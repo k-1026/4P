@@ -159,9 +159,6 @@ def client_id():
     return os.environ.get("GOOGLE_CLIENT_ID", "").strip()
 
 
-POLICY_VERSION = "2026-12-01"   # 개인정보처리방침 판. 바꾸면 모두에게 가입 동의를 다시 받는다
-
-
 def supabase_auth():
     """가입·로그인을 맡을 Supabase (주소, 공개 키). 설정이 없거나 비밀 키가 들어 있으면 None"""
     url = os.environ.get("AUTH_SUPABASE_URL", "").strip().rstrip("/")
@@ -191,6 +188,39 @@ def _supabase_consent(access_token):
     return rows[0].get("policy_version") if isinstance(rows, list) and rows and isinstance(rows[0], dict) else None
 
 
+# 개인정보처리방침 판은 Supabase 한 곳(honbap.settings policy_version)에만 있다. 웹도 같은 값을 읽는다.
+# 판을 바꿀 때는 앱·웹 privacy.html을 먼저 배포하고 Supabase 값 하나만 바꾼다 (db/supabase/011). 여기서는 바꾸지 않는다
+_policy = {"value": None, "at": 0.0}
+POLICY_TTL = 60   # 초. 판을 바꾸면 늦어도 1분 뒤부터 모두에게 다시 동의를 받는다
+
+
+def _fetch_policy():
+    """Supabase에게 지금 방침 판을 묻는다 (app.policy_version(), 공개 키로 읽힘)"""
+    url, key = supabase_auth()
+    request = urllib.request.Request(url + "/rest/v1/rpc/policy_version", data=b"{}", method="POST",
+                                     headers={"apikey": key, "Content-Type": "application/json",
+                                              "Content-Profile": "app"})
+    with urllib.request.urlopen(request, timeout=10) as response:
+        value = json.loads(response.read().decode("utf-8"))
+    return value if isinstance(value, str) and value else None
+
+
+def policy_version(now=None):
+    """지금 개인정보처리방침 판. 1분 동안 기억한다. Supabase 설정이 없거나 읽지 못하면 None"""
+    if not supabase_auth():
+        return None
+    now = time.time() if now is None else now
+    if _policy["value"] and now - _policy["at"] < POLICY_TTL:
+        return _policy["value"]
+    try:
+        value = _fetch_policy()
+    except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException):
+        value = None
+    if value:
+        _policy.update(value=value, at=now)
+    return value
+
+
 def google_identity(user):
     """Supabase 계정에서 '구글이 확인한' 정보. 구글로 처음 만든 계정이 아니면 None.
     맨 위 email·user_metadata는 사용자가 바꿀 수 있어서 쓰지 않는다 (identities 안의 구글 값만 믿는다)"""
@@ -213,7 +243,7 @@ def config(local):
             "google_client_id": client_id(), "test_mode": not client_id() and bool(local),
             "guest": guest_allowed() and not local,
             "supabase": {"url": sb[0], "key": sb[1]} if sb and client_id() else None,
-            "policy": POLICY_VERSION if sb and client_id() else None}
+            "policy": policy_version() if sb and client_id() else None}
 
 
 def guest_allowed():
@@ -461,7 +491,7 @@ def confirm_reset(body, path=USERS):
     return {"ok": True, "token": _issue(who), "email": email, "admin": False}
 
 
-def login(body, local=False, fetch=_google, path=USERS, sb_fetch=_supabase_user, sb_consent=_supabase_consent):
+def login(body, local=False, fetch=_google, path=USERS, sb_fetch=_supabase_user, sb_consent=_supabase_consent, sb_policy=None):
     if "password" in body:
         if not password_on():
             return {"ok": False, "code": "password_off", "text": OFF_TEXT}
@@ -488,7 +518,12 @@ def login(body, local=False, fetch=_google, path=USERS, sb_fetch=_supabase_user,
             agreed = sb_consent(access)
         except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException):
             return {"ok": False, "text": "로그인을 확인하지 못했어요. 다시 시도해 주세요."}
-        if agreed != POLICY_VERSION:   # 가입 동의를 안 했거나 방침이 바뀐 뒤 아직 동의하지 않음
+        current = (sb_policy or policy_version)()
+        if not current:   # 지금 판을 모르면 동의했는지 알 수 없으니 들이지 않는다
+            return {"ok": False, "text": "로그인을 확인하지 못했어요. 다시 시도해 주세요."}
+        if agreed != current:   # 가입 동의를 안 했거나(need_consent) 방침이 바뀐 뒤 아직 다시 동의하지 않음(need_reconsent)
+            if agreed:
+                return {"ok": False, "code": "need_reconsent", "text": "개인정보처리방침이 바뀌었어요. 다시 동의해 주세요."}
             return {"ok": False, "code": "need_consent", "text": "가입 동의가 필요해요."}
         email = google["email"].strip().lower()
         name = str(google.get("full_name") or google.get("name") or "")

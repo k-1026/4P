@@ -11,6 +11,7 @@ import auth
 URL = "https://example-project.supabase.co"
 GMAIL = "@gmail" + ".com"                    # 시험용 주소 (공개 저장소 검사에 걸리지 않게 나눠 씀)
 PUBLIC_KEY = "sb_" + "publishable_test-only"          # 시험용 값
+POLICY = "2026-12-01"                                 # Supabase에 있다고 치는 지금 방침 판
 
 
 def google_user(email="a" + GMAIL, provider="google", verified=True, name="김혼밥", top_email=None):
@@ -34,10 +35,16 @@ class SupabaseLoginTest(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
         auth._sessions.clear()
+        auth._policy.update(value=None, at=0.0)
+        self.policy_asked = []
+        policy = mock.patch.object(auth, "_fetch_policy", side_effect=lambda: self.policy_asked.append(1) or self.policy_now)
+        self.policy_now = POLICY
+        policy.start()
+        self.addCleanup(policy.stop)
         self.asked = []
         self.consent_asked = []
 
-    def login(self, user=None, token="sb-access", error=None, agreed=auth.POLICY_VERSION, consent_error=None, **body):
+    def login(self, user=None, token="sb-access", error=None, agreed=POLICY, consent_error=None, **body):
         def sb_fetch(access):
             self.asked.append(access)
             if error:
@@ -56,7 +63,7 @@ class SupabaseLoginTest(unittest.TestCase):
     def test_screen_gets_supabase_address_and_public_key_only(self):
         cfg = auth.config(local=False)
         self.assertEqual(cfg["supabase"], {"url": URL, "key": PUBLIC_KEY})
-        self.assertEqual(cfg["policy"], auth.POLICY_VERSION)
+        self.assertEqual(cfg["policy"], POLICY)
         self.assertFalse(cfg["password"])
         self.assertEqual(cfg["google_client_id"], "cid")
 
@@ -138,7 +145,9 @@ class ConsentTest(SupabaseLoginTest):
         self.assertEqual(self.consent_asked, ["sb-access"])
 
     def test_old_policy_version_asks_again(self):
-        self.assertEqual(self.login(agreed="2020-01-01")["code"], "need_consent")
+        got = self.login(agreed="2020-01-01")
+        self.assertEqual((got["ok"], got["code"]), (False, "need_reconsent"))   # 가입은 했으니 '다시 동의'
+        self.assertNotIn("token", got)
 
     def test_consent_check_failure_refuses(self):
         for e in (OSError("down"), ValueError("x"), http.client.IncompleteRead(b"x")):
@@ -152,6 +161,52 @@ class ConsentTest(SupabaseLoginTest):
     def test_fake_account_is_refused_before_asking_consent(self):
         self.login(google_user(provider="email"))
         self.assertEqual(self.consent_asked, [])
+
+
+class PolicyOnePlaceTest(SupabaseLoginTest):
+    """방침 판은 Supabase 한 곳에서 읽는다 (수정할것 02)"""
+
+    def test_code_has_no_policy_date_of_its_own(self):
+        self.assertFalse(hasattr(auth, "POLICY_VERSION"))
+
+    def test_new_policy_in_supabase_asks_everyone_again(self):
+        self.policy_now = "2026-12-03"
+        got = self.login(agreed=POLICY)
+        self.assertEqual((got["ok"], got["code"]), (False, "need_reconsent"))
+        self.assertEqual(self.login(agreed=None)["code"], "need_consent")   # 동의 기록이 아예 없으면 가입
+        self.assertEqual(auth.config(local=False)["policy"], "2026-12-03")
+        self.assertTrue(self.login(agreed="2026-12-03")["ok"])
+
+    def test_unknown_policy_refuses_login(self):
+        self.policy_now = None
+        got = self.login()
+        self.assertFalse(got["ok"])
+        self.assertNotIn("token", got)
+        self.assertIsNone(auth.config(local=False)["policy"])
+
+    def test_policy_read_failure_refuses_login(self):
+        with mock.patch.object(auth, "_fetch_policy", side_effect=OSError("down")):
+            got = self.login()
+        self.assertFalse(got["ok"])
+        self.assertNotIn("token", got)
+
+    def test_policy_is_remembered_for_a_minute(self):
+        self.assertEqual(auth.policy_version(now=1000), POLICY)
+        self.policy_now = "2026-12-03"
+        self.assertEqual(auth.policy_version(now=1000 + auth.POLICY_TTL - 1), POLICY)
+        self.assertEqual(auth.policy_version(now=1000 + auth.POLICY_TTL), "2026-12-03")
+        self.assertEqual(len(self.policy_asked), 2)
+
+    def test_failure_is_not_remembered(self):
+        self.policy_now = None
+        self.assertIsNone(auth.policy_version(now=1000))
+        self.policy_now = POLICY
+        self.assertEqual(auth.policy_version(now=1001), POLICY)
+
+    def test_no_supabase_setting_means_no_policy(self):
+        with mock.patch.dict(os.environ, {"AUTH_SUPABASE_URL": "", "AUTH_SUPABASE_KEY": ""}):
+            self.assertIsNone(auth.policy_version())
+        self.assertEqual(self.policy_asked, [])
 
 
 if __name__ == "__main__":
