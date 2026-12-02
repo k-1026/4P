@@ -121,11 +121,12 @@ class Whole(unittest.TestCase):
 
 
 class Banner(unittest.TestCase):
-    def test_web_place_is_kept_only_when_known(self):
+    def test_web_fields_are_dropped(self):
+        """12-02: 웹은 없앴다. 예전에 저장된 웹 위치·크기는 받지도 보내지도 않는다"""
         b = ads._banners([{"text": "a", "web": "diary_top", "webAfter": 7, "webSize": "half", "app": False},
-                          {"text": "b", "web": "<script>", "webAfter": 999, "webSize": "x"}, {"text": "c", "webAfter": True}])
-        pick = lambda x: (x["web"], x["webAfter"], x["webSize"], x["app"])
-        self.assertEqual(list(map(pick, b)), [("diary_top", 7, "half", False), ("", 4, "wide", True), ("", 4, "wide", True)])
+                          {"text": "b", "web": "<script>"}])
+        self.assertEqual([x["app"] for x in b], [False, True])
+        self.assertFalse(any(k in x for x in b for k in ("web", "webAfter", "webSize")))
 
     def test_screen_rules(self):
         if not os.path.exists(SCREEN):
@@ -133,8 +134,7 @@ class Banner(unittest.TestCase):
         with open(SCREEN, encoding="utf-8") as file:
             html = file.read()
         self.assertFalse("y.ad-x.ad" in html)                                        # 목록 순서를 광고로 바꾸지 않는다
-        places = re.findall(r"\['(\w*)','[^']+'\]", re.search(r"const WEB_PLACES=(\[\[.*?\]\]);", html).group(1))
-        self.assertEqual(places, [""] + list(ads.WEB_PLACES))
+        self.assertNotIn("WEB_PLACES", html)                                          # 12-02: 웹 배너 위치 설정은 없앴다
 
 
 if __name__ == "__main__":

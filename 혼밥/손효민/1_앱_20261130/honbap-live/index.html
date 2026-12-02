@@ -2053,9 +2053,6 @@ function resAd(res){
   const r=res.ad&&res.ad.label==='광고'&&res.ad_check&&res.ad_check.ok?byId(res.ad.id):null;
   return r?`<div class="resad">${adCard(r,'reco')}<small>광고는 추천 점수와 순서에 들어가지 않아요.</small></div>`:'';
 }
-// 웹(/discover/)에서 배너를 둘 곳. 모바일과 디자인이 달라 따로 정한다. 서버 ads.WEB_PLACES와 같은 순서
-const WEB_PLACES=[['','웹에 안 보임'],['home_top','혼밥 지도 · 맨 위'],['home_search','혼밥 지도 · 검색 칸 아래'],['home_filter','혼밥 지도 · 단추 위'],['list','혼밥 지도 · 목록 사이'],['home_map','혼밥 지도 · 지도 아래'],['home_hall','혼밥 지도 · 명예의 전당 위'],['home_how','혼밥 지도 · 혼밥 지수 설명 위'],['home_bottom','혼밥 지도 · 맨 아래'],['diary_top','혼밥일기 · 맨 위'],['diary_list','혼밥일기 · 지난 기록 위'],['diary_bottom','혼밥일기 · 맨 아래'],['my_top','마이 · 맨 위'],['my_bottom','마이 · 맨 아래'],['foot','모든 화면 · 바닥글 위']];
-const WEB_SIZES=[['wide','넓게'],['half','절반'],['small','작게']];
 // 배너 모양: 디자인이 있으면 그 색과 이모지로, 없으면 점선 상자
 const HEXC=/^#[0-9a-f]{6}$/i,IMGC=/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/;
 function bannerHTML(b,link){
@@ -2075,7 +2072,7 @@ function shrinkImg(src){
   });
 }
 function bannerSettings(){
-  const blank=()=>({text:'',sub:'',link:'',emoji:'',bg:'',fg:'',img:'',app:true,web:'',webAfter:4,webSize:'wide'});
+  const blank=()=>({text:'',sub:'',link:'',emoji:'',bg:'',fg:'',img:'',app:true});
   const draft=(BANNERS.length?BANNERS:[{}]).slice(0,5).map(b=>({...blank(),...b}));
   sheet('📣 광고 배너 설정',`<div class="wform">
     <div class="aibox"><b>✨ 배너 디자인 만들기</b>
@@ -2087,7 +2084,7 @@ function bannerSettings(){
       <div id="aiOut" aria-live="polite"></div></div>
     <div id="bnRows"></div>
     <button type="button" class="cta ghost" id="bnAdd"></button>
-    <small style="color:var(--sub)">문구와 혜택이 사실인지 광고주에게 확인한 뒤 저장해 주세요. 모바일은 '모바일 목록에 보이기'를 켠 배너가 차례로 가게 10곳, 20곳 다음에 보여요. 웹은 '웹 위치'에서 고른 곳에 보여요. 제목을 비우면 그 배너는 빠져요. 사진은 가운데를 정사각형으로 잘라 넣어요.</small>
+    <small style="color:var(--sub)">문구와 혜택이 사실인지 광고주에게 확인한 뒤 저장해 주세요. 모바일은 '모바일 목록에 보이기'를 켠 배너가 차례로 가게 10곳, 20곳 다음에 보여요. 제목을 비우면 그 배너는 빠져요. 사진은 가운데를 정사각형으로 잘라 넣어요.</small>
     <button type="button" class="cta" id="bnSave">저장</button></div>`);
   const drawRows=()=>{
     // 넣을 자리: 지금 있는 칸 + (5개가 안 되면) 새 배너
@@ -2102,14 +2099,10 @@ function bannerSettings(){
       <input type="text" data-i="${i}" data-f="text" maxlength="40" placeholder="배너 제목" value="${esc(b.text)}">
       <input type="text" data-i="${i}" data-f="sub" maxlength="30" placeholder="한 줄 설명 (선택)" value="${esc(b.sub)}">
       <input type="text" data-i="${i}" data-f="link" maxlength="300" placeholder="누르면 열 주소 (https://, 선택)" value="${esc(b.link)}">
-      <div class="bnweb"><label class="fb"><input type="checkbox" data-w="app" data-k="${i}" ${b.app!==false?'checked':''}> 📱 모바일 목록에 보이기</label>
-        <label>🖥 웹 위치 <select data-w="web" data-k="${i}">${WEB_PLACES.map(([v,t])=>`<option value="${v}" ${v===b.web?'selected':''}>${t}</option>`).join('')}</select></label>
-        <label ${b.web==='list'?'':'hidden'}>가게 <input type="number" min="1" max="100" data-w="webAfter" data-k="${i}" value="${+b.webAfter||4}">곳 다음</label>
-        <label ${b.web?'':'hidden'}>크기 <select data-w="webSize" data-k="${i}">${WEB_SIZES.map(([v,t])=>`<option value="${v}" ${v===b.webSize?'selected':''}>${t}</option>`).join('')}</select></label></div></div>`).join('');
+      <div class="bnweb"><label class="fb"><input type="checkbox" data-w="app" data-k="${i}" ${b.app!==false?'checked':''}> 📱 모바일 목록에 보이기</label></div></div>`).join('');
     document.querySelectorAll('#bnRows [data-w]').forEach(el=>el.onchange=()=>{
       const b=draft[+el.dataset.k],k=el.dataset.w;
-      b[k]=k==='app'?el.checked:k==='webAfter'?Math.min(100,Math.max(1,Math.round(+el.value)||4)):el.value;
-      if(k==='web'||k==='webAfter')drawRows();
+      b[k]=k==='app'?el.checked:el.value;
     });
     document.querySelectorAll('[data-noimg]').forEach(x=>x.onclick=()=>{draft[+x.dataset.noimg].img='';drawRows()});
     document.querySelectorAll('[data-up]').forEach(x=>x.onchange=async()=>{
@@ -2146,7 +2139,7 @@ function bannerSettings(){
     out.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{
       const slot=+$('#aiSlot').value;
       const old=draft[slot]||blank();
-      draft[slot]={...blank(),...shaped[+b.dataset.d],app:old.app,web:old.web,webAfter:old.webAfter,webSize:old.webSize,link:url.startsWith('https://')?url:''};
+      draft[slot]={...blank(),...shaped[+b.dataset.d],app:old.app,link:url.startsWith('https://')?url:''};
       drawRows();snack(`배너 ${slot+1}에 넣었어요. 저장을 눌러야 게시돼요`);
       document.querySelector(`[data-pre="${slot}"]`).scrollIntoView({block:'nearest'});
     });

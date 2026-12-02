@@ -104,7 +104,7 @@ class AdsTest(Base):
         ads.handle({"token": boss, "banners": [{"text": "행사", "link": "https://a.example"},
                                                {"text": "나쁜 링크", "link": "javascript:alert(1)"},
                                                {"text": " "}]}, self.ads)
-        web = {"app": True, "web": "", "webAfter": 4, "webSize": "wide"}
+        web = {"app": True}
         self.assertEqual(ads.load(self.ads), {"ads": [3], "banners": [
             {"text": "행사", "link": "https://a.example", "sub": "", "emoji": "", "bg": "", "fg": "", "img": "", **web},
             {"text": "나쁜 링크", "link": "", "sub": "", "emoji": "", "bg": "", "fg": "", "img": "", **web}]})
