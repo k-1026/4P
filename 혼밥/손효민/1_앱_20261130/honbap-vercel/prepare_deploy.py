@@ -18,3 +18,10 @@ os.makedirs(os.path.join(PUBLIC, "icons"), exist_ok=True)
 for name in os.listdir(os.path.join(LIVE, "icons")):
     shutil.copyfile(os.path.join(LIVE, "icons", name), os.path.join(PUBLIC, "icons", name))
 print("처리방침과 PWA 파일도 복사했어요: privacy.html, manifest.json, sw.js, icons/")
+
+# 12-02 마이 탭 소개 영상: index.html 에 넣지 않고 따로 둔 파일
+for name in ("promo.mp4", "promo-poster.jpg"):
+    src = os.path.join(LIVE, name)
+    if os.path.exists(src):
+        shutil.copyfile(src, os.path.join(PUBLIC, name))
+        print("소개 영상 파일도 복사했어요:", name, f"{os.path.getsize(src):,} bytes")

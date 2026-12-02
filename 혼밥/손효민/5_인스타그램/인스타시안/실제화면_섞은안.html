@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><title>인스타 실제 화면 섞은 안</title>
+<style>
+*{box-sizing:border-box;margin:0}
+body{width:1240px;background:#f3ede4;font-family:"Malgun Gothic","Apple SD Gothic Neo",sans-serif;color:#3a2a1c;padding:36px 44px 44px}
+h1{font-size:32px}.sub{color:#8a7560;font-size:15px;margin:6px 0 26px}
+.wrap{display:flex;gap:44px;align-items:flex-start}
+.phone{position:relative;width:420px;background:#fff;border-radius:34px;border:10px solid #2b2018;overflow:hidden;flex:none;box-shadow:0 6px 24px rgba(60,35,10,.18)}
+.top{display:flex;justify-content:space-between;align-items:center;padding:14px 18px 6px;font-weight:800;font-size:17px}
+.top small{font-weight:400;font-size:20px;letter-spacing:6px}
+.hd{display:flex;align-items:center;gap:22px;padding:8px 18px}
+.pic{width:86px;height:86px;border-radius:50%;background:#ffe3c2;border:3px solid #e8650f;display:grid;place-items:center;flex:none;overflow:hidden}.pic img{width:74px;height:74px;object-fit:contain}
+.st{display:flex;flex:1;justify-content:space-around;text-align:center}.st b{display:block;font-size:17px}.st span{font-size:12px;color:#6b5a48}
+.bio{padding:6px 18px 10px;font-size:13px;line-height:1.5}.bio b{font-size:14px}.bio .l{color:#c4550a;font-weight:700}
+.btns{display:flex;gap:6px;padding:0 18px 12px}.btns div{flex:1;text-align:center;background:#e8650f;color:#fff;border-radius:8px;padding:7px 0;font-size:13px;font-weight:700}.btns div.g{background:#f0e8dc;color:#3a2a1c}
+.hl{display:flex;gap:14px;padding:4px 18px 12px}.hl div{text-align:center;font-size:11px;width:64px}
+.hl i{display:grid;place-items:center;width:60px;height:60px;border-radius:50%;border:2px solid #e8d6bd;margin:0 auto 3px;background:#fbf4ea;overflow:hidden}.hl i img{width:48px;height:48px;object-fit:contain}
+.tabs{display:flex;border-top:1px solid #ecdfce;font-size:13px;font-weight:800}.tabs div{flex:1;text-align:center;padding:10px 0}.tabs div.on{border-bottom:2px solid #3a2a1c}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:2px}
+.t{position:relative;width:100%;aspect-ratio:3/4;overflow:hidden}
+.in{position:absolute;left:50%;top:0;width:280px;height:373px;transform-origin:top center;transform:translateX(-50%) scale(var(--s,.48));display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:16px}
+.in img.big{width:170px;height:170px;object-fit:contain}
+.in .lv{font-size:13px;font-weight:800;color:#e8650f;background:#fff;border-radius:20px;padding:2px 10px;margin-bottom:4px}
+.dk .lv{background:#e8650f;color:#fff}
+.in h3{font-size:25px;margin:4px 0 2px}.in .food{font-size:13px;color:#8a7560}.dk .food{color:#d9c2a3}
+.in p{font-size:14px;line-height:1.45;margin-top:8px}
+.bg0{background:#fbf4ea}.or{background:#ffe3c2}.yl{background:#fff2c9}.pk{background:#fde4df}.gr{background:#e6efdc}.dk{background:#4a2f1d;color:#fff4e2}
+.pin{position:absolute;top:5px;right:5px;z-index:3;background:rgba(255,255,255,.9);border-radius:50%;width:18px;height:18px;font-size:10px;display:grid;place-items:center;color:#c4550a;font-weight:800}
+.strip{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;width:100%;margin-top:8px}.strip div{font-size:10px;font-weight:700}.strip img{width:100%;height:46px;object-fit:contain}
+.bubble{background:#fff;border:2px solid #4a2f1d;border-radius:18px;padding:10px 14px;font-size:16px;font-weight:700;line-height:1.4;margin-bottom:18px;color:#3a2a1c}
+.mi{display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px dotted #c9ab84;text-align:left;width:100%}.mi img{width:44px;height:44px;object-fit:contain}.mi b{font-size:15px;color:#3a2a1c}.mi em{margin-left:auto;font-style:normal;font-weight:800;color:#e8650f;font-size:13px}
+.poster .g{display:grid;grid-template-columns:repeat(5,1fr);gap:2px;width:100%;margin-top:8px}.poster .g img{width:100%;height:60px;object-fit:contain}.poster .g span{font-size:10px;font-weight:700;display:block;margin-bottom:10px}
+.bd{position:absolute;z-index:9;background:#e8650f;color:#fff;font-weight:800;border-radius:50%;width:30px;height:30px;display:grid;place-items:center;font-size:16px;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.3)}
+.notes{flex:1;display:flex;flex-direction:column;gap:14px}
+.n{display:flex;gap:14px;background:#fff;border-radius:16px;padding:16px 18px;box-shadow:0 2px 10px rgba(80,50,20,.07)}
+.n .bd{position:static;flex:none;box-shadow:none}.n h3{font-size:17px;margin-bottom:4px}.n p{font-size:13.5px;line-height:1.6;color:#5b4a38}.n b.o{color:#c4550a}
+.sch{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-size:13.5px;margin-top:4px}.sch b{color:#c4550a}
+</style></head><body>
+<h1>인스타 실제 화면은 이렇게 꾸미면 좋아요</h1>
+<div class="sub">1~5번 제안을 섞은 최종 추천안 · 계정 이름과 숫자는 예시예요</div>
+<div class="wrap"><div class="phone" id="phone"></div><div class="notes" id="notes"></div></div>
+<script>
+const D='../캐릭터_png/';
+const C=[
+['Lv01_꼬밥이_삼각김밥.png','삼김이','삼각김밥','혼밥 새싹','편의점 한 끼로 시작하는 첫 친구예요'],
+['Lv02_뽀글이_국밥.png','국빱이','국밥','혼밥 입문자','뜨끈한 국물로 힘을 내 주는 든든이예요'],
+['Lv03_호로리_라멘.png','라멩이','라멘','혼밥 러너','한 그릇에 푹 빠지는 집중력 대장이에요'],
+['Lv04_몽실이_오므라이스.png','오물이','오므라이스','혼밥 단골','폭신하고 달달한 기분 전환 담당이에요'],
+['Lv05_도담이_정식도시락.png','정돈이','정식 도시락','혼밥 고수','반찬 칸칸이 균형 잡는 정리왕이에요'],
+['Lv06_초롱이_초밥.png','스심이','초밥','혼밥 미식가','한 점 한 점 맛을 아는 미식가예요'],
+['Lv07_통통이_한우스테이크.png','하눙이','한우 스테이크','혼밥 마스터','큰 날 먹는 육즙 가득 마스터예요'],
+['Lv08_꼬물이_대게.png','영덕이','대게','혼밥 그랜드마스터','집게 번쩍! 특별한 날의 주인공이에요'],
+['Lv09_빨강이_랍스터.png','락스타','랍스터','혼밥 레전드','빨갛게 빛나는 무대의 스타예요'],
+['Lv10_반짝이_파인다이닝코스.png','앙성재','파인다이닝 코스','혼밥의 신','왕관 쓴 밥톨이들의 대장이에요']];
+const im=(i,c='')=>`<img class="${c}" src="${D+encodeURI(C[i][0])}" alt="">`;
+const T=(cls,inner,pin)=>`<div class="t ${cls}">${pin?'<span class="pin">고정</span>':''}<div class="in ${cls}">${inner}</div></div>`;
+const card=(i,cls)=>T(cls,`<span class="lv">Lv.${i+1} · ${C[i][3]}</span>${im(i,'big')}<h3>${C[i][1]}</h3><div class="food">${C[i][2]}</div><p>${C[i][4]}</p>`);
+const mrow=i=>`<div class="mi">${im(i)}<b>${C[i][1]} · ${C[i][2]}</b><em>Lv.${i+1}</em></div>`;
+const tiles=[
+ T('or poster',`<h3 style="font-size:30px">밥톨이 10총사</h3><div class="food">혼밥이 외롭지 않게</div><div class="g">${C.map((c,i)=>`<div>${im(i)}<span>${c[1]}</span></div>`).join('')}</div>`,1),
+ T('or',`<span class="lv">밥톨이 도감</span><h3 style="font-size:30px;line-height:1.2">혼밥을 같이 먹는<br>친구 10마리</h3><div style="display:flex;margin-top:10px">${[0,4,9].map(i=>`<img style="width:80px;height:80px;object-fit:contain" src="${D+encodeURI(C[i][0])}">`).join('')}</div><p>옆으로 넘겨 만나 보세요 →</p>`,1),
+ T('bg0',`<h3 style="font-size:22px">쓸수록 이렇게 변해요</h3><div class="strip">${[0,1,2,3,4].map(i=>`<div>${im(i)}Lv.${i+1}</div>`).join('')}</div><div style="color:#e8650f;font-weight:800">▼</div><div class="strip">${[5,6,7,8,9].map(i=>`<div>${im(i)}Lv.${i+1}</div>`).join('')}</div>`,1),
+ card(9,'dk'),
+ T('yl',`<div class="bubble">안녕! 나는 삼김이야.<br>오늘 점심 뭐 먹지?</div>${im(0,'big')}`),
+ T('bg0',`<h3 style="border-bottom:2px double #c9ab84;padding-bottom:6px;width:100%">밥톨이 메뉴판 ①</h3>${[0,1,2,3,4].map(mrow).join('')}`),
+ card(5,'pk'),
+ card(1,'or'),
+ T('gr',`<div class="bubble">고민되면 앙성재 대장이<br>다 같이 골라 줄 거야!</div>${im(9,'big')}`),
+ card(0,'yl'),
+ T('bg0',`<h3 style="border-bottom:2px double #c9ab84;padding-bottom:6px;width:100%">밥톨이 메뉴판 ②</h3>${[5,6,7,8,9].map(mrow).join('')}`),
+ card(8,'gr')
+];
+const hl=(i,t)=>`<div><i>${im(i)}</i>${t}</div>`;
+document.getElementById('phone').innerHTML=`
+<div class="top"><span>honbap.friends</span><small>+ ≡</small></div>
+<div class="hd"><div class="pic">${im(0)}</div><div class="st"><div><b>12</b><span>게시물</span></div><div><b>1,204</b><span>팔로워</span></div><div><b>38</b><span>팔로잉</span></div></div></div>
+<div class="bio"><b>혼밥친구 · 밥톨이들</b><br>혼밥 점심, 밥톨이들이 같이 골라 줄게요<br>삼김이가 안내하는 대구 혼밥 지도<br>혼밥일기를 쓰면 새 친구를 만나요<br><span class="l">링크 ▶ 앱 열고 밥톨이 만나기</span></div>
+<div class="btns"><div>앱 열기</div><div class="g">팔로잉</div><div class="g">메시지</div></div>
+<div class="hl">${hl(0,'도감')}${hl(6,'성장')}${hl(4,'메뉴판')}${hl(9,'이용법')}</div>
+<div class="tabs"><div class="on">▦</div><div>▷</div><div>☺</div></div>
+<div class="grid">${tiles.join('')}</div>
+<span class="bd" style="left:12px;top:70px;display:none"></span>`;
+const ph=document.getElementById('phone');
+const badge=(n,l,t)=>{const b=document.createElement('span');b.className='bd';b.textContent=n;b.style.left=l+'px';b.style.top=t+'px';ph.appendChild(b)};
+badge(1,-4,84);badge(2,366,166);badge(3,366,322);badge(4,366,446);badge(5,366,640);
+document.getElementById('notes').innerHTML=[
+['1','프로필 사진은 삼김이 한 마리','크림색 원 안에 삼김이를 크게 넣고 주황 테두리를 둘러요. 작게 줄어도 머리띠와 김 모양이 보여서 알아보기 쉬워요.'],
+['2','이름과 소개글은 3줄만','이름은 <b class="o">혼밥친구 · 밥톨이들</b>이에요. 한 줄 소개, 하는 일, 링크 안내 순서로 쓰고 이모지는 최소로 해요.'],
+['3','하이라이트 4개로 안내판 만들기','<b class="o">도감 · 성장 · 메뉴판 · 이용법</b> 순서예요. 아이콘은 캐릭터 얼굴을 쓰고, 새 사람이 들어왔을 때 앱 사용법을 바로 볼 수 있어요.'],
+['4','고정 게시물 3개가 계정의 첫인상','<b class="o">단체 포스터 → 도감 표지 → 성장 스토리</b> 순서로 고정해요. 누가 오든 이 3장에서 계정이 뭔지 알 수 있어요.'],
+['5','피드는 색을 돌려 가며 채우기','노랑 → 주황 → 분홍 → 초록 순서로 배경색을 돌리고, 진한 갈색 카드(앙성재)를 3~4장마다 한 번 넣어요. 캐릭터 카드와 만화, 메뉴판을 번갈아 올리면 단조롭지 않아요.']
+].map(n=>`<div class="n"><span class="bd">${n[0]}</span><div><h3>${n[1]}</h3><p>${n[2]}</p></div></div>`).join('')+
+`<div class="n"><span class="bd" style="background:#4a2f1d">▶</span><div><h3>올리는 순서 (주 2~3회)</h3><div class="sch"><b>처음 하루</b><span>단체 포스터, 도감 표지, 성장 스토리를 한 번에 올리고 고정</span><b>1~2주</b><span>캐릭터 카드를 레벨 순서로 하나씩 (삼김이부터)</span><b>사이사이</b><span>삼김이 만화, 메뉴판 ①②를 끼워 넣기</span><b>마지막</b><span>앙성재 카드로 마무리하고 앱 링크 안내</span></div></div></div>`;
+</script></body></html>

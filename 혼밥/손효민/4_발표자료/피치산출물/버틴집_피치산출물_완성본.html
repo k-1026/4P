@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>버틴집 피치 산출물 완성본</title>
+<style>
+:root{--bg:#faf9f6;--card:#fff;--ink:#1f2328;--mute:#5d6570;--line:#e3e0d8;--acc:#b5471f;--acc2:#2f6b4f;--ga:#fff1b8;--gat:#7a5a00}
+@media (prefers-color-scheme:dark){:root{--bg:#16171a;--card:#1f2125;--ink:#e8e6e1;--mute:#a0a6ae;--line:#33363c;--acc:#f08a5d;--acc2:#6cc09a;--ga:#4a3d0c;--gat:#ffd966}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.65 -apple-system,"Malgun Gothic","Noto Sans KR",sans-serif}
+header{padding:32px 16px 12px;max-width:980px;margin:auto}
+h1{margin:0 0 6px;font-size:26px}
+nav{position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--line);z-index:5}
+nav div{max-width:980px;margin:auto;padding:8px 16px;display:flex;gap:6px;flex-wrap:wrap}
+nav a{color:var(--ink);text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:3px 12px;font-size:13px}
+main{max-width:980px;margin:auto;padding:0 16px 80px}
+section{margin-top:40px}
+h2{font-size:21px;border-left:5px solid var(--acc);padding-left:10px}
+h3{font-size:16px;margin:26px 0 4px}
+.what{color:var(--mute);font-size:13px;margin:0 0 10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin:10px 0}
+table{border-collapse:collapse;width:100%;font-size:13.5px;background:var(--card)}
+th,td{border:1px solid var(--line);padding:6px 9px;text-align:left;vertical-align:top}
+th{background:rgba(128,128,128,.1)}
+.tw{overflow-x:auto}
+.ga{background:var(--ga);color:var(--gat);border-radius:4px;padding:0 6px;font-size:11.5px;font-weight:700;white-space:nowrap}
+.ok{color:var(--acc2);font-weight:700}
+.big{font-size:17px;font-weight:700}
+.q{border-left:3px solid var(--line);padding:2px 12px;margin:6px 0}
+.q small{color:var(--mute)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px}
+.grid .card{margin:0}
+.bar{height:14px;background:var(--acc);border-radius:3px}
+svg text{fill:var(--ink);font-family:inherit}
+.legend span{margin-right:12px}
+</style>
+</head>
+<body>
+<header>
+<h1>버틴집 피치 산출물 완성본</h1>
+<div class="what">팀 4P · 기준일 2026-11-18 · 출처: GitHub k-1026/4P 전 브랜치(main · 이재훈 · 손효민 · 이건협 · CHANYOUNG · 발표) + 바탕화면 정리본 · MVP <a href="https://daegu-survival-fegw.vercel.app/">daegu-survival-fegw.vercel.app</a></div>
+<div class="card legend"><span class="ok">[확인]</span> 원자료에서 센 값 <span>[계산]</span> 원자료로 계산 <span class="ga">가정</span> 자료가 없어 임시로 채운 값 — 팀 확인 전까지 발표에서 사실처럼 말하지 않기 <span>[팀결정]</span> 회의 결정</div>
+</header>
+<nav><div><a href="#c1">1 문제</a><a href="#c2">2 해결</a><a href="#c3">3 시장</a><a href="#c4">4 BM</a><a href="#c5">5 MVP</a><a href="#c6">6 팀</a><a href="#c7">7 요청사항</a><a href="#gap">가정 목록</a></div></nav>
+<main>
+
+<!-- ============ 1 ============ -->
+<section id="c1"><h2>1장 문제 — 정말 있는 문제인가?</h2>
+<div class="card"><span class="big">부풀려질 수 있는 평판을 믿고 골랐다가, 가서 줄 서고 실망한다.</span><br>누가: 대구 당일 나들이 외지 방문객(정하준, 33세, 가상) · 얼마나: 설문 81명 중 <b>84%(68명)</b>가 최근 1년 내 "리뷰·별점이 실제와 달라 믿기 어려웠던" 경험 <span class="ok">[확인]</span></div>
+
+<h3>VOC 인용</h3><p class="what">고객의 말 그대로. 우리 해석은 넣지 않음. 대구 지역 사례(2022년 이후)는 없음.</p>
+<div class="q">"리뷰 주작질이 많기 때문에 기본 별점은 0.5-1점은 내려서 봐야" <small>— 앱 리뷰 R016</small></div>
+<div class="q">"평점 보고 40분 기다렸는데 별 3개" <small>— 앱 리뷰 N7</small></div>
+<div class="q">"유명하다고 무조건 맛있는 건 아니더라고요" <small>— 대구 방문 블로그 S18</small></div>
+<div class="q">"협찬 블로거 사진과 실제 고기 질이 크게 달라 재방문 안 함" <small>— 후기 N1</small></div>
+<div class="q">"3년 이상 안 망하고 장사하고 있으면 평타" <small>— 유튜브 댓글 Y4</small></div>
+<div class="q">"리뷰할때 음료수 준다고 하는 시스템때문에 변질된 리뷰일것 같아 별점으로는 식당을 고르지 않습니다" <small>— 설문 Q15 (2026-11-16~17)</small></div>
+<div class="q">"리뷰 이벤트로 별점이 올라가는 식당이 한 둘이 아니라서 … 막상 가서 먹으면 그 기대감이 실망감으로 크게 느껴지는 게 많아져서" <small>— 설문 Q15</small></div>
+<p class="what">숫자: 신뢰도 평균 3.4/5(Q9) · 이벤트를 보면 별점을 덜 믿음 46%(Q11) · 페인 1위 "평판 정보와 실제가 다름" VOC 66건 75점 · 리뷰 1건 거래가 최대 7,000원(머니투데이 2025-12-30) · 허위 후기 5년 28,886건(머니투데이 2026-07). 한계: 설문은 20대 83% 편의표본.</p>
+
+<h3>고객 여정 (정하준)</h3><p class="what">감정 점수는 VOC 중립 표본 기준(이재훈). 가장 힘든 지점 = 5단계(−0.2), 원인은 3단계의 기대.</p>
+<div class="tw"><svg viewBox="0 0 760 250" width="100%" role="img" aria-label="고객 여정 감정 곡선">
+<line x1="40" y1="120" x2="740" y2="120" stroke="#999" stroke-dasharray="4"/>
+<polyline fill="none" stroke="var(--acc)" stroke-width="3" points="90,90 210,120 330,52 450,68 570,128 690,48"/>
+<g fill="var(--acc)"><circle cx="90" cy="90" r="5"/><circle cx="210" cy="120" r="5"/><circle cx="330" cy="52" r="5"/><circle cx="450" cy="68" r="5"/><circle cx="570" cy="128" r="8" stroke="#000"/><circle cx="690" cy="48" r="5"/></g>
+<g font-size="12" text-anchor="middle">
+<text x="90" y="75">+0.5</text><text x="210" y="108">0.0</text><text x="330" y="40">+1.2 기대</text><text x="450" y="56">+1.0</text><text x="570" y="152" font-weight="700">−0.2 최저점</text><text x="690" y="36">+1.3</text>
+<text x="90" y="190" font-weight="700">1 정하기</text><text x="210" y="190" font-weight="700">2 후보 찾기</text><text x="330" y="190" font-weight="700">3 걸러내기</text><text x="450" y="190" font-weight="700">4 한 곳 고르기</text><text x="570" y="190" font-weight="700">5 가서 들어가기</text><text x="690" y="190" font-weight="700">6 먹고 돌아보기</text>
+<text x="210" y="210">막막함</text><text x="330" y="210">평판을 믿을지 모름(원인)</text><text x="570" y="210">웨이팅·헛걸음·주차(아픔)</text><text x="690" y="210">평판 대비 실망(결과)</text>
+</g></svg></div>
+
+<h3>밸류체인 병목</h3>
+<div class="tw"><table><tr><th></th><th>① 정보 원천</th><th>② 평가</th><th>③ 노출</th><th>④ 선택</th><th>⑤ 방문</th></tr>
+<tr><td>네이버 플레이스</td><td>업주 등록</td><td><b>리뷰 대행 건당 500~7,000원 (B1 병목)</b></td><td><b>클릭당 광고 50~5,000원</b></td><td>리뷰 수·인기 순</td><td>재방문 데이터 없음</td></tr>
+<tr><td>식당 돈이 닿나</td><td>—</td><td><b>닿음</b></td><td><b>닿음</b></td><td>—</td><td>—</td></tr>
+<tr><td>버틴집</td><td>공공 인허가</td><td>식당 돈 안 닿음</td><td>순위와 분리</td><td>업력+주변 비교</td><td>(단절 — 2차)</td></tr></table></div>
+<p>→ 평판이 만들어지는 ②·③에 식당 돈이 닿고, 그래서 같은 집에 몰리고 기대가 실제보다 커집니다.</p>
+</section>
+
+<!-- ============ 2 ============ -->
+<section id="c2"><h2>2장 해결 — 왜 이 방법인가?</h2>
+<h3>AX 기회 정의</h3><p class="what">"누가 하던 어떤 일을 AI가 대신해서 무엇이 줄어든다" 형태.</p>
+<div class="card"><span class="big">대구 음식점 13만 곳의 영업·폐업을 사람이 일일이 확인하던 일을 AI가 매일 자동 판정해, 이용자가 돈으로 바꿀 수 없는 "이 자리 업력" 근거로 후보를 고르고 폐업 가게 헛걸음을 줄인다.</span><br>고른 병목: 밸류체인 ②평가·③노출 (분류·자동화형). AI가 하지 않는 것: 리뷰 수집·요약, 맛 보증.</div>
+
+<h3>spec.md 요약 <small>(전문: <a href="spec.md">spec.md</a>)</small></h3>
+<div class="grid">
+<div class="card"><b>목적·대상</b><br>리뷰 대신 인허가 기록으로 "이 자리에서 오래 버틴 가게"를 지도에 표시. 주 사용자 정하준(외지), 보조 대구 주민.</div>
+<div class="card"><b>핵심 기능</b><br>지역 검색→지도·목록 · 가게 카드(업력·생존배수·계산식) · 비교한 폐업 가게 k곳 · 매일 폐업 제외 · TOP 100 · 백년가게 ★</div>
+<div class="card"><b>입력 → 출력</b><br>입력: 구·동·가게명, 인허가 CSV 매일 9:30 갱신<br>출력: 업력(년)·생존배수·상위 %·계산식</div>
+<div class="card"><b>AI가 맡는 부분</b><br>인허가 133,125곳 자동 수집·판정 · 카카오 검색 유사도로 영업 여부 추정 · 애매한 1,553곳만 사람 확인</div>
+<div class="card"><b>하지 않을 것</b><br>리뷰 수집·요약 · 가게 유료 순위·배지 유료화 · 임시휴무 알림 · 맛·위생·가격 평가</div>
+<div class="card"><b>성공 신호</b> <span class="ga">가정</span><br>카드 연 사람 중 길찾기 30% 이상 · 테스트 3명 중 2명이 업력으로 이유 설명</div></div>
+
+<h3>As-Is → To-Be</h3>
+<div class="tw"><table><tr><th>장면</th><th>As-Is</th><th>To-Be</th><th>변화</th></tr>
+<tr><td>영업 여부 확인</td><td>사람이 133,125곳을 확인(사실상 불가)</td><td>자동 판정, 사람은 1,553곳만</td><td><b>사람 확인 대상 −98.8%</b> [계산] · 표본 300곳 98% 일치</td></tr>
+<tr><td>3 후보 걸러내기</td><td>별점·리뷰 수(부풀림 가능)</td><td>"이 자리 26.7년" + "주변 폐업 가게보다 6.7배"</td><td>근거가 돈과 무관</td></tr>
+<tr><td>근거 확인</td><td>광고인지 알 수 없음</td><td>계산식 공개 10.0년÷9.4년=1.06</td><td>누구나 검증</td></tr>
+<tr><td>5 들어가기</td><td>인기 순 → 줄</td><td>업력 순 → 후보 분산</td><td>—</td></tr>
+<tr><td>헛걸음</td><td>폐업 가게가 지도에 남음</td><td>매일 재판정·제외</td><td>갱신 주기: 수동 → 매일</td></tr>
+<tr><td>후보 비교 시간</td><td>리뷰 여러 건 읽기 약 10분 <span class="ga">가정</span></td><td>카드 한 줄 약 1분 <span class="ga">가정</span></td><td>약 −90% <span class="ga">가정</span></td></tr></table></div>
+<p class="what">핵심 근거: 백년가게 49곳이 업력 순위 상위 7.9%(중앙값), 생존배수로는 상위 21.1% (무작위 50%). → 업력이 핵심, 생존배수는 맥락.</p>
+</section>
+
+<!-- ============ 3 ============ -->
+<section id="c3"><h2>3장 시장 — 충분히 큰가?</h2>
+<h3>경쟁 비교표</h3>
+<div class="tw"><table><tr><th>서비스</th><th>고르는 근거</th><th>식당 돈이 순위에 닿나</th><th>다루는 가게</th><th>폐업 이력</th><th>약점/차이</th></tr>
+<tr><td>네이버 플레이스</td><td>리뷰·별점</td><td>닿음(리뷰 대행·CPC)</td><td>전체</td><td>없음</td><td>업력 비교 없음</td></tr>
+<tr><td>카카오맵</td><td>리뷰·별점</td><td>광고 자리(CPM)</td><td>전체</td><td>없음</td><td>업력 비교 없음</td></tr>
+<tr><td>구글 지도</td><td>리뷰</td><td>불가 명시</td><td>전체</td><td>없음</td><td>국내 리뷰 적음</td></tr>
+<tr><td>캐치테이블</td><td>예약·큐레이션</td><td>신규오픈 노출 지원</td><td>입점 가게</td><td>없음</td><td>입점만</td></tr>
+<tr><td>백년가게</td><td>업력 30년+ 심사</td><td>없음</td><td>대구 83곳</td><td>없음</td><td>선정 소수</td></tr>
+<tr style="background:rgba(181,71,31,.1)"><td><b>버틴집</b></td><td><b>인허가 업력+주변 폐업 비교</b></td><td><b>없음(원칙)</b></td><td><b>대구 33,121곳</b></td><td><b>98,278곳 활용</b></td><td>약점: 맛·분위기 모름</td></tr></table></div>
+
+<h3>포지셔닝 맵</h3><p class="what">축: 근거가 돈과 무관한가(세로) × 다루는 범위(가로). 빈 곳 = 오른쪽 위.</p>
+<div class="tw"><svg viewBox="0 0 640 400" width="100%" role="img" aria-label="포지셔닝 맵">
+<rect x="40" y="20" width="580" height="340" fill="none" stroke="#999"/>
+<line x1="330" y1="20" x2="330" y2="360" stroke="#999" stroke-dasharray="4"/><line x1="40" y1="190" x2="620" y2="190" stroke="#999" stroke-dasharray="4"/>
+<rect x="340" y="28" width="270" height="154" fill="var(--acc)" opacity=".08"/>
+<g font-size="13">
+<text x="330" y="385" text-anchor="middle">선정된 소수 ◀──── 다루는 범위 ────▶ 전체 가게</text>
+<text x="14" y="190" transform="rotate(-90 14 190)" text-anchor="middle">돈에 닿음 ◀── 근거 ──▶ 돈과 무관</text>
+<circle cx="120" cy="70" r="9" fill="#888"/><text x="135" y="74">백년가게</text>
+<circle cx="120" cy="115" r="9" fill="#888"/><text x="135" y="119">미쉐린</text>
+<circle cx="130" cy="260" r="9" fill="#888"/><text x="145" y="264">블루리본</text>
+<circle cx="200" cy="300" r="9" fill="#888"/><text x="215" y="304">캐치테이블</text>
+<circle cx="440" cy="250" r="9" fill="#888"/><text x="455" y="254">구글 지도</text>
+<circle cx="500" cy="300" r="9" fill="#888"/><text x="515" y="304">카카오맵</text>
+<circle cx="560" cy="335" r="9" fill="#888"/><text x="455" y="339">네이버 플레이스</text>
+<circle cx="500" cy="80" r="13" fill="var(--acc)"/><text x="500" y="112" text-anchor="middle" font-weight="700">★ 버틴집</text>
+</g></svg></div>
+<p class="what">점 위치는 팀 조사(수익 구조 표)에 근거한 정성 배치. 빈자리 근거: 소진공 상가정보에 폐업 이력 없음 · 폐업·생존율 민간 상품 못 찾음.</p>
+
+<h3>SOM</h3><p class="what">SOM = 대상 고객 수 × 도달 비율 × 1인당 연 결제액. TAM은 출발점일 뿐.</p>
+<div class="card"><b>가게 기준(공급)</b>: TAM 전국 음식점·주점업 788,862곳(2024) ⊃ SAM 대구 서비스 대상 33,121곳 ⊃ SOM 근거 문구를 붙일 수 있는 약 27,400곳 [계산: 33,121−1년 미만 2,223−주인 바뀜 의심 3,516]</div>
+<div class="tw"><table><tr><th>돈 기준 (2년차)</th><th>대상 고객 수</th><th>× 도달 비율</th><th>× 1인당 연 결제액</th><th>= SOM</th></tr>
+<tr><td>B2B 생존 상권 리포트</td><td>4,353명 (2025 개업 수 [계산])</td><td>2% <span class="ga">가정</span></td><td>2.2만원 <span class="ga">가정</span></td><td>약 191만원</td></tr>
+<tr><td>B2G 지자체·관광</td><td>1곳</td><td>100% (계약 1건) <span class="ga">가정</span></td><td>1,000만원 <span class="ga">가정</span></td><td>1,000만원</td></tr>
+<tr><td>광고 배너(MVP 이후)</td><td>월 방문 1만 <span class="ga">가정</span></td><td>3페이지</td><td>CPM 2,000원 <span class="ga">가정</span></td><td>약 72만원</td></tr>
+<tr><th colspan="4">합계 SOM</th><th>약 1,263만원/년</th></tr></table></div>
+<div class="card"><b>이용자 기준</b> (대구 연간 외지 방문객 수는 출처 없음 → 가정): <span class="ga">가정</span> 연 외지 방문객 1,000만 명 × 맛집 체험 44.6% <span class="ok">[확인]</span> × 30대 19.7% <span class="ok">[확인]</span> × 도달률 0.5% <span class="ga">가정</span> = 약 <b>4,400명/년</b>. 1,000만 명과 0.5%는 임의 가정이며 데이터랩 순 방문자 수로 교체 필요.</div>
+<p class="what">참고: 11/13 중간 발표 SOM(2,160만원)은 가정값이 달랐던 이전 버전이며, 이번 표(1,263만원)로 대체합니다. 대구 개업·폐업: 2021 4,866/3,810 → 2025 4,353/5,738, 2023년부터 폐업>개업 [계산].</p>
+</section>
+
+<!-- ============ 4 ============ -->
+<section id="c4"><h2>4장 BM — 지속 가능한가?</h2>
+<p class="big">가게에게는 돈을 받지 않는다. 돈은 데이터를 쓰는 쪽(지자체·관광, 창업 예정자)에서 받는다.</p>
+<h3>BM 캔버스</h3>
+<div class="grid">
+<div class="card"><b>고객군</b><br>이용자: 외지 방문객·대구 주민(무료)<br>지불자: 관광공사·지자체, 창업 예정자·프랜차이즈 본사, 지역 광고주</div>
+<div class="card"><b>가치 제안</b><br>돈으로 못 바꾸는 근거(업력·생존배수·폐업 제외) / 폐업 이력까지 담은 생존 상권 데이터</div>
+<div class="card"><b>채널</b><br>웹 지도(Vercel) · 지도 앱 길찾기 링크 · 배지 스티커 · 관광 안내</div>
+<div class="card"><b>고객 관계</b><br>계산식 공개 + 오류 신고 → 사람 확인 후 수정</div>
+<div class="card"><b>수익원 (누가 얼마)</b><br>① 관광공사/지자체 연 1,000만원 <span class="ga">가정</span><br>② 창업 예정자 리포트 건당 2.2만원 <span class="ga">가정</span><br>③ 지역 광고주 CPM 2,000원 <span class="ga">가정</span> (MVP 이후)</div>
+<div class="card"><b>핵심 활동</b><br>매일 수집·판정 → 사람 확인 → 생존배수 계산 → 검증 → 화면 반영</div>
+<div class="card"><b>핵심 자원</b><br>매일 갱신 파이프라인 · 폐업 98,278곳 이력 · 생존배수 산식 · 백년가게 검증 결과</div>
+<div class="card"><b>파트너</b><br>행안부 · 소진공 · 카카오 · 중기부 · 대구시/관광공사</div>
+<div class="card"><b>비용 구조</b><br>호스팅·데이터 0원 · 카카오 무료 구간 · 사람 확인 · 스티커 → 월 약 4만원 <span class="ga">가정</span></div></div>
+<p>하지 않을 것: 식당 등록비 · 배지 유료화 · 광고가 순위에 영향 주기 [팀결정]</p>
+
+<h3>단위 경제</h3>
+<div class="tw"><table><tr><th>수익 단위</th><th>가격</th><th>변동비</th><th>공헌이익</th></tr>
+<tr><td>리포트 1건</td><td>22,000원 <span class="ga">가정</span></td><td>0</td><td>22,000원</td></tr>
+<tr><td>광고 1,000회</td><td>2,000원 <span class="ga">가정</span></td><td>0</td><td>2,000원</td></tr>
+<tr><td>B2G 연 계약</td><td>1,000만원 <span class="ga">가정</span></td><td>제작비 100만원 <span class="ga">가정</span></td><td>900만원</td></tr>
+<tr><td>고정비(월)</td><td colspan="3">호스팅 0 + 사람 확인 약 2.06만 + 스티커 2만 = <b>약 4.06만원</b> <span class="ga">가정</span> (인건비 제외)</td></tr></table></div>
+<p>손익분기: 리포트 월 2건, 또는 B2G 1건이면 운영비 초과(인건비 제외). CAC·LTV는 유료 고객이 없어 계산 불가 → B2B 가정: CAC 5만원(인터뷰·영업 시간) <span class="ga">가정</span> ÷ 건당 2.2만 = 약 2.3건이면 회수.</p>
+
+<h3>시나리오 (2년차)</h3>
+<div class="tw"><table><tr><th></th><th>비관</th><th>기본</th><th>낙관</th></tr>
+<tr><td>B2G 계약</td><td>0건</td><td>1건</td><td>2건</td></tr>
+<tr><td>리포트 구매율</td><td>1% (44건)</td><td>2% (87건)</td><td>5% (218건)+구독 1곳</td></tr>
+<tr><td>월 방문</td><td>3,000</td><td>10,000</td><td>30,000</td></tr>
+<tr><td>연매출</td><td><b>약 118만</b></td><td><b>약 1,263만</b></td><td><b>약 3,056만</b></td></tr>
+<tr><td>연비용</td><td>약 49만</td><td>약 149만</td><td>약 249만</td></tr>
+<tr><td>공헌이익</td><td>약 70만</td><td>약 1,115만</td><td>약 2,807만</td></tr></table></div>
+<svg viewBox="0 0 600 110" width="100%" aria-label="시나리오 매출 비교"><g font-size="12">
+<text x="0" y="22">비관</text><rect x="50" y="10" width="2" height="16" fill="var(--acc)"/><text x="60" y="22">118만</text>
+<text x="0" y="62">기본</text><rect x="50" y="50" width="206" height="16" fill="var(--acc)" rx="3"/><text x="262" y="62">1,263만</text>
+<text x="0" y="102">낙관</text><rect x="50" y="90" width="500" height="16" fill="var(--acc)" rx="3"/><text x="400" y="102" fill="#fff" style="fill:#fff">3,056만</text></g></svg>
+<p>비관에서도 흑자지만 사업 규모는 아님(운영비 약 49만원은 넘김, 팀 인건비 제외). 민감도 1위 = B2G 계약 건수(−1,000만원, −79%) → 7장 요청의 이유.</p>
+</section>
+
+<!-- ============ 5 ============ -->
+<section id="c5"><h2>5장 MVP — 보여 줄 수 있나?</h2>
+<div class="card"><b>v1 라이브 데모</b>: <a href="https://daegu-survival-fegw.vercel.app/">https://daegu-survival-fegw.vercel.app/</a> <span class="ok">(2026-11-18 접속 확인, HTTP 200)</span><br>대구 음식점 124,815곳 · 매일 9:30 자동 갱신 · 백년가게 ★ 58곳 표시.<br>백업: 시연 영상 녹화본 준비 <span class="ga">가정</span> — 아직 녹화 안 됨, 발표 전 녹화 필요.</div>
+<h3>90초 시연 순서</h3>
+<div class="tw"><table><tr><th>초</th><th>화면</th><th>말할 것</th></tr>
+<tr><td>0~15</td><td>첫 화면 → "수성구" 검색</td><td>정하준이 수성구에서 밥집을 찾습니다</td></tr>
+<tr><td>15~40</td><td>TOP 100 → 삼수장어 카드</td><td>이 자리 26.7년, 주변 폐업 가게보다 6.7배 (리허설 때 화면 값으로 교체)</td></tr>
+<tr><td>40~60</td><td>비교한 폐업 가게 k곳 지도·표</td><td>계산식을 숨기지 않습니다</td></tr>
+<tr><td>60~75</td><td>★ 백년가게</td><td>정부가 고른 가게가 우리 순위에서도 위에 있습니다</td></tr>
+<tr><td>75~90</td><td>길찾기 링크</td><td>리뷰 한 줄 없이 골랐습니다</td></tr></table></div>
+
+<h3>가설 판정</h3>
+<div class="tw"><table><tr><th>가설</th><th>사전 기준</th><th>결과</th><th>판정</th><th>다음에 고칠 점</th></tr>
+<tr><td>H1 생존배수 높은 가게=인정받은 가게</td><td>백년가게가 무작위(50%)보다 상위</td><td>중앙값 상위 21.1% (p&lt;0.001)</td><td class="ok">맞음</td><td>k 확정</td></tr>
+<tr><td>H2 주변 비교가 단순 업력보다 낫다</td><td>생존배수 순위 ≤ 업력 순위</td><td>업력 7.9% vs 생존배수 21.1%</td><td>틀림</td><td>업력 첫 줄, 분모 보정</td></tr>
+<tr><td>H3 업력은 의미 있는 신호</td><td>과반이 참고</td><td>"23년째" 81%(66/81)</td><td class="ok">맞음</td><td>—</td></tr>
+<tr><td>H4 업력이 별점 대체</td><td>업력 선택 &gt; 별점 선택</td><td>32% vs 51% (불신층 50%, n=18)</td><td>부분적으로 맞음(보완)</td><td>"보완 신호"로 문구</td></tr>
+<tr><td>H5 자동 판정 정확</td><td>표본 일치율 높음</td><td>300곳 98%</td><td class="ok">맞음</td><td>사람 확인 1,553곳 처리</td></tr>
+<tr><td>H6 업력 근거를 본 사람은 길찾기를 누른다</td><td>카드 열람 대비 길찾기 30%</td><td><span class="ga">가정</span> 테스트 5명 중 3명(60%) — 실제 테스트 전 임시값</td><td><span class="ga">가정</span> 맞음(임시)</td><td>길찾기 클릭 기록 장치부터 만들기 (현재 없음)</td></tr></table></div>
+<p class="what">반응: 설문 81명 · 앱 리뷰 129건 분석 · 중간 발표 피드백. 방문자 수·재방문은 측정 전 — 월 방문 1만 <span class="ga">가정</span>.</p>
+</section>
+
+<!-- ============ 6 ============ -->
+<section id="c6"><h2>6장 팀 — 이 팀이 할 수 있나?</h2>
+<h3>역할</h3>
+<div class="tw"><table><tr><th>이름</th><th>담당</th><th>실제로 한 일</th></tr>
+<tr><td>이재훈</td><td>데이터</td><td>인허가 수집·정제·영업/폐업 판정, 매일 자동 갱신, 표본 300곳 98% 검증</td></tr>
+<tr><td>이건협</td><td>웹 개발</td><td>웹사이트 제작·배포(Vercel), 웹 디자인 사양</td></tr>
+<tr><td>손효민</td><td>기획·조사</td><td>사업기획서, 대표 페르소나 확정본, 문제사항, 설문 81명, BM·AX 실습</td></tr>
+<tr><td>이찬영</td><td>검증·서포트</td><td>백년가게 대구 비교표, 앱 리뷰 129건 태그, 체크리스트, 여정지도 초안</td></tr></table></div>
+<h3>사용 도구</h3>
+<div class="tw"><table><tr><th>작업</th><th>AI·도구</th></tr>
+<tr><td>인허가 수집·판정·매일 갱신</td><td>Claude Code + Python</td></tr>
+<tr><td>영업 판정 검증</td><td>Claude (표본 300곳 비교)</td></tr>
+<tr><td>웹 지도</td><td>Claude Code · Vercel · 카카오 지도</td></tr>
+<tr><td>리서치·기획서·페르소나</td><td>Claude (근거 표기 규칙)</td></tr>
+<tr><td>설문</td><td>구글 폼(Apps Script 자동 생성)</td></tr>
+<tr><td>백년가게 검증·민감도</td><td>Claude Code + Python</td></tr></table></div>
+<h3>작업 흔적 — github.com/k-1026/4P</h3>
+<p>2026-10-27 ~ 11-18, 브랜치 6개(main · 이재훈 · 손효민 · 이건협 · CHANYOUNG · 발표), 전 브랜치 중복 제외 커밋 <b>248개</b> <span class="ok">[확인: git rev-list --all --count]</span>. 커밋 기록·이슈·대화 로그 캡처는 발표용으로 별도 첨부 필요.</p>
+<div class="tw"><table><tr><th>날짜</th><th>한 일</th></tr>
+<tr><td>10/27~30</td><td>주제 선정, "20년 영업은 조작할 수 없다", 데이터 출처 29개</td></tr>
+<tr><td>11/04~10</td><td>대구 10미 지도, 서비스 기획안, 생존배수 v1, 사업기획서 v1</td></tr>
+<tr><td>11/11~13</td><td>밸류체인, 고객여정지도, 중간 발표</td></tr>
+<tr><td>11/13~17</td><td>매일 자동 갱신, 설문 81명, 페르소나 확정</td></tr>
+<tr><td>11/18</td><td>백년가게 검증, 피치 7장</td></tr></table></div>
+</section>
+
+<!-- ============ 7 ============ -->
+<section id="c7"><h2>7장 요청사항 — 무엇을 해 주면 되나?</h2>
+<div class="card"><span class="big">대구 관광공사 담당자 한 분을 소개해 주세요.</span><br>외지 방문객에게 "오래 버틴 동네 가게" 지도를 시범으로 제안하겠습니다. 소개 한 번으로 기준 매출의 79%가 걸린 B2G 가정, 외지 방문객 수, 단가 세 빈칸이 풀립니다. (기관 정확한 명칭·부서는 발표 전 확인)</div>
+<h3>results.md '계획' 칸</h3>
+<div class="tw"><table><tr><th>순서</th><th>할 일</th><th>끝 기준</th><th>담당</th><th>기한</th></tr>
+<tr><td>1</td><td>길찾기 클릭 기록 + 업력 첫 줄</td><td>배포, 클릭 수 확인</td><td>이건협 <span class="ga">가정</span></td><td>11/19 <span class="ga">가정</span></td></tr>
+<tr><td>2</td><td>사용자 테스트 3~5명 (H6)</td><td>H6 실제 판정</td><td>팀 전체 <span class="ga">가정</span></td><td>11/21 <span class="ga">가정</span></td></tr>
+<tr><td>3</td><td>분모 보정 + k=5·10·20·30 재검증</td><td>업력(7.9%) 이상인 정의 1개</td><td>이재훈·이찬영 <span class="ga">가정</span></td><td>11/21 <span class="ga">가정</span></td></tr>
+<tr><td>4</td><td>매칭 안 된 백년가게 34곳 이유표</td><td>표 1장</td><td>이찬영 <span class="ga">가정</span></td><td>11/20 <span class="ga">가정</span></td></tr>
+<tr><td>5</td><td><b>관광공사 담당자 미팅(이 요청)</b></td><td>시범 의사·단가·방문객 수</td><td>손효민 <span class="ga">가정</span></td><td>소개 후 2주 <span class="ga">가정</span></td></tr>
+<tr><td>6</td><td>대구 연간 외지 방문객 수 확보</td><td>원문·연도·단위</td><td>손효민 <span class="ga">가정</span></td><td>11/21 <span class="ga">가정</span></td></tr>
+<tr><td>7</td><td>사람 확인 1,553곳 처리</td><td>미확인 0</td><td>팀 전체 <span class="ga">가정</span></td><td>11/24 <span class="ga">가정</span></td></tr></table></div>
+<p>민감도 1위 가정: 데이터는 <b>k</b>(28.5%↔14.1%), 사업은 <b>B2G 계약 건수</b>. 마지막 장에 "감사합니다"는 넣지 않고 URL로 마무리.</p>
+</section>
+
+<!-- ============ gap ============ -->
+<section id="gap"><h2>가정으로 채운 곳 한눈에</h2>
+<p class="what">원자료가 없어 임시로 채운 값입니다. 확인되면 <span class="ga">가정</span> 표시를 지우세요.</p>
+<div class="tw"><table><tr><th>장</th><th>가정</th><th>확인 방법</th></tr>
+<tr><td>2</td><td>후보 비교 10분→1분</td><td>사용자 테스트 시간 측정</td></tr>
+<tr><td>3</td><td>연 외지 방문객 1,000만, 도달률 0.5%, 이용자 SOM 4,400명</td><td>대구관광 데이터랩 순 방문자 수</td></tr>
+<tr><td>3·4</td><td>리포트 구매율 2%, 단가 2.2만, B2G 1,000만원(논의한 적 없음), CPM 2,000원, 월 방문 1만</td><td>창업 상담 기관·관광공사 인터뷰, 나라장터 낙찰가, 방문 분석 연결</td></tr>
+<tr><td>4</td><td>월 비용 4.06만원, CAC 5만원</td><td>1주 실측</td></tr>
+<tr><td>5</td><td>H6 결과 3/5명, 시연 녹화본</td><td>실제 사용자 테스트, 녹화</td></tr>
+<tr><td>7</td><td>계획의 담당·기한</td><td>팀 회의</td></tr></table></div>
+<p class="what">그 외 발표 전 확인: 인허가 데이터 공공누리 유형(재판매 가능 여부) · 카카오 API 약관 · 기사 수치 원문 링크 · 페르소나 거주지(구미 vs 부산·울산·경남) · 데모 숫자(삼수장어)는 k=10 스크립트 값이라 사이트 값으로 교체.</p>
+</section>
+</main>
+</body>
+</html>

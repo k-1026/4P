@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><title>대표 썸네일</title>
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{width:1080px;height:1350px;overflow:hidden;font-family:"Malgun Gothic","Apple SD Gothic Neo",sans-serif;color:#3a2a1c}
+/* 피드 4:5 (1080x1350). 프로필 격자는 가운데 810x1080(x135~945, y135~1215)만 보임 → 모든 내용을 그 안에 */
+.c{width:1080px;height:1350px;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:135px 135px}
+.or{background:#ffe3c2}.yl{background:#fff2c9}
+h1{font-size:132px;font-weight:800;line-height:1.1;letter-spacing:-2px}
+.sub{font-size:46px;font-weight:800;color:#8a5a2b;margin-top:22px}
+.mg{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;width:810px;margin-top:70px}
+.mg img{width:154px;height:154px;object-fit:contain}
+.hero{width:400px;height:400px;object-fit:contain;margin-bottom:34px}
+.tags{font-size:38px;font-weight:800;color:#e8650f;margin-top:40px;line-height:1.5}
+.guide{position:absolute;left:135px;top:135px;width:810px;height:1080px;border:3px dashed rgba(220,0,0,.7);display:none}
+.g .guide{display:block}
+</style></head><body><div id="r"></div>
+<script>
+const D='../캐릭터_png/';
+const F=['Lv01_꼬밥이_삼각김밥.png','Lv02_뽀글이_국밥.png','Lv03_호로리_라멘.png','Lv04_몽실이_오므라이스.png','Lv05_도담이_정식도시락.png','Lv06_초롱이_초밥.png','Lv07_통통이_한우스테이크.png','Lv08_꼬물이_대게.png','Lv09_빨강이_랍스터.png','Lv10_반짝이_파인다이닝코스.png'];
+const im=(i,c='')=>`<img class="${c}" src="${D+encodeURI(F[i])}" alt="">`;
+const q=new URLSearchParams(location.search);const n=q.get('n')||'a';
+const html = n==='a'
+ ? `<div class="c or"><h1>밥톨이 도감</h1><div class="sub">혼밥을 같이 먹는 친구 10마리</div><div class="mg">${F.map((_,i)=>im(i)).join('')}</div><div class="guide"></div></div>`
+ : `<div class="c yl">${im(0,'hero')}<h1>이렇게 써요</h1><div class="sub">혼밥친구 앱 기능 가이드</div><div class="tags">AI 추천 · 상의 과정 · 지도<br>혼밥일기 · 마이</div><div class="guide"></div></div>`;
+document.getElementById('r').innerHTML=html;
+if(q.get('g'))document.body.classList.add('g');
+</script></body></html>

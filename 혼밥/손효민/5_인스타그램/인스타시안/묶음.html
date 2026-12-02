@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><title>묶음 게시물 슬라이드</title>
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{width:1080px;height:1350px;overflow:hidden;background:#fbf4ea;font-family:"Malgun Gothic","Apple SD Gothic Neo",sans-serif;color:#3a2a1c}
+.s{width:1080px;height:1350px;position:relative;display:flex;flex-direction:column;align-items:center;padding:58px 70px 0}
+.or{background:#ffe3c2}.yl{background:#fff2c9}.pk{background:#fde4df}.gr{background:#e6efdc}.cr{background:#fbf4ea}
+.pill{background:#fff;color:#e8650f;font-weight:800;font-size:34px;border-radius:50px;padding:8px 30px}
+h1{font-size:72px;font-weight:800;line-height:1.2;text-align:center;margin:18px 0 6px}
+img{object-fit:contain}
+.brand{position:absolute;bottom:28px;left:0;right:0;text-align:center;font-size:28px;font-weight:800;color:#8a7560}.brand b{color:#e8650f}
+.card{width:940px;background:#fff;border-radius:38px;padding:26px 40px;margin-top:18px;box-shadow:0 4px 14px rgba(80,50,20,.07)}
+.card h2{font-size:42px;margin-bottom:8px;display:flex;align-items:center;gap:14px}
+.card h2 span{background:#e8650f;color:#fff;border-radius:50%;width:54px;height:54px;display:grid;place-items:center;font-size:30px;flex:none}
+.card p{font-size:33px;line-height:1.45;color:#4b3a2a;font-weight:700;word-break:keep-all}
+.card em{font-style:normal;color:#e8650f}
+.mascot{width:190px;height:190px;margin-top:14px}
+.steps{width:940px;margin-top:20px;display:flex;flex-direction:column;gap:12px}
+.st{display:flex;align-items:center;gap:26px;background:#fff;border-radius:34px;height:106px;padding:0 34px}
+.st span{background:#e8650f;color:#fff;border-radius:50%;width:66px;height:66px;display:grid;place-items:center;font-size:36px;font-weight:800;flex:none}
+.st b{font-size:42px;line-height:1.1}.st small{font-size:28px;color:#8a7560;font-weight:700;display:block}
+.rows{width:940px;margin-top:18px;display:flex;flex-direction:column;gap:9px}
+.row{display:flex;align-items:center;gap:22px;background:#fff;border-radius:34px;height:114px;padding:0 30px 0 14px;box-shadow:0 4px 14px rgba(80,50,20,.07)}
+.row img{width:96px;height:96px;flex:none}
+.row b{font-size:40px;display:block;line-height:1.1}.row b i{font-style:normal;color:#e8650f;font-size:32px;margin-left:10px}
+.row small{font-size:27px;color:#6b5a48;font-weight:700;display:block;margin-top:3px;word-break:keep-all}
+/* thumbnails */
+.t{padding-top:84px}
+.t .big{font-size:150px;font-weight:800;line-height:1.1;margin:26px 0 0;text-align:center;letter-spacing:-2px}
+.t .sub{font-size:48px;color:#6b5a48;font-weight:800;text-align:center;margin-top:10px}
+.mg{width:940px;margin-top:50px;display:grid;grid-template-columns:repeat(5,1fr);gap:24px 8px}
+.mg div{text-align:center}.mg img{width:178px;height:178px}.mg b{display:block;font-size:34px;margin-top:0}.mg small{font-size:24px;color:#e8650f;font-weight:800}
+.chips{margin-top:46px;display:flex;gap:16px}
+.chips span{background:#fff;color:#e8650f;font-weight:800;font-size:38px;border-radius:50px;padding:12px 30px}
+.hint{position:absolute;bottom:92px;left:0;right:0;text-align:center;font-size:40px;font-weight:800;color:#8a7560}
+.fg{width:940px;margin-top:50px;display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.fc{background:#fff;border-radius:38px;height:150px;display:flex;align-items:center;gap:20px;padding:0 24px;box-shadow:0 4px 14px rgba(80,50,20,.07)}
+.fc span{background:#e8650f;color:#fff;border-radius:50%;width:62px;height:62px;display:grid;place-items:center;font-size:34px;font-weight:800;flex:none}
+.fc b{font-size:42px;display:block;line-height:1.1}.fc small{font-size:27px;color:#8a7560;font-weight:700;display:block;margin-top:4px}
+.tm{position:absolute;bottom:150px;left:0;right:0;display:flex;justify-content:center}.tm img{width:250px;height:250px}
+</style></head><body><div id="root"></div>
+<script>
+const D='../캐릭터_png/';
+const C=[
+['Lv01_꼬밥이_삼각김밥.png','삼김이','삼각김밥'],['Lv02_뽀글이_국밥.png','국빱이','국밥'],['Lv03_호로리_라멘.png','라멩이','라멘'],
+['Lv04_몽실이_오므라이스.png','오물이','오므라이스'],['Lv05_도담이_정식도시락.png','정돈이','정식 도시락'],['Lv06_초롱이_초밥.png','스심이','초밥'],
+['Lv07_통통이_한우스테이크.png','하눙이','한우 스테이크'],['Lv08_꼬물이_대게.png','영덕이','대게'],['Lv09_빨강이_랍스터.png','락스타','랍스터'],
+['Lv10_반짝이_파인다이닝코스.png','앙성재','파인다이닝 코스']];
+const im=(i,c='')=>`<img class="${c}" src="${D+encodeURI(C[i][0])}" alt="">`;
+const brand='<div class="brand">혼밥<b>친구</b> · 밥톨이들</div>';
+const S={};
+S.tA=`<div class="s t or"><span class="pill">혼밥친구 · 캐릭터 소개</span><div class="big">밥톨이 도감</div><div class="sub">혼밥을 같이 먹는 친구 10마리</div><div class="mg">${C.map((c,i)=>`<div>${im(i)}<b>${c[1]}</b><small>Lv.${i+1}</small></div>`).join('')}</div><div class="chips"><span>10총사</span><span>레벨업</span><span>메뉴판</span></div><div class="hint">옆으로 넘겨 보세요 ▶</div>${brand}</div>`;
+const F=[['밥톨이 7명','점심을 같이 정해요'],['AI 추천','물어보면 골라 줘요'],['상의 과정','7단계로 추천해요'],['지도','내 주변 혼밥 가게'],['혼밥일기','사진과 함께 기록'],['마이','나만의 밥톨이 도감']];
+S.tB=`<div class="s t yl"><span class="pill">혼밥친구 · 앱 기능 가이드</span><div class="big">이렇게 써요</div><div class="sub">점심 추천부터 혼밥일기까지</div><div class="fg">${F.map((f,i)=>`<div class="fc"><span>${i+1}</span><div><b>${f[0]}</b><small>${f[1]}</small></div></div>`).join('')}</div><div class="tm">${im(0)}</div><div class="hint" style="bottom:60px;font-size:36px">옆으로 넘겨 보세요 ▶</div></div>`;
+const crew=[[9,'조율','밥톨이들의 의견을 모아 최종 추천을 해요'],[0,'혼밥','혼자 가기 좋은 정도를 점수로 매겨요'],[2,'거리','내 위치 1km 안, 걸어서 걸리는 시간을 따져요'],[5,'가격','1인 가격을 비교하고 예산을 넘으면 빼요'],[4,'취향','좋아하는 음식·별로인 음식을 살펴요'],[1,'날씨','내 위치의 지금 날씨를 챙겨요'],[3,'메뉴','1인분으로 시킬 수 있는 메뉴를 정리해요']];
+S.crew=`<div class="s cr"><span class="pill">앱 기능 ① 밥톨이 7명</span><h1>점심을 같이 정하는<br>밥톨이 7명</h1><div class="rows">${crew.map(c=>`<div class="row">${im(c[0])}<div><b>${C[c[0]][1]}<i>${c[1]}</i></b><small>${c[2]}</small></div></div>`).join('')}</div>${brand}</div>`;
+S.ai=`<div class="s or"><span class="pill">앱 기능 ② AI 추천</span><h1>밥톨이들이<br>같이 골라 줘요</h1>
+<div class="card"><h2><span>1</span>먼저 물어봐요</h2><p>좋아하는 음식 · <em>예산</em> · 중요하게 보는 순서<br>(혼밥·거리·가격·취향·날씨)</p></div>
+<div class="card"><h2><span>2</span>위치를 허용하면</h2><p>내 위치 <em>1km 안</em> 가게, 걸어서 걸리는 시간,<br>지금 날씨를 챙겨요 <small style="font-size:26px;color:#8a7560">(허용 안 하면 동성로 가운데 기준)</small></p></div>
+<div class="card"><h2><span>3</span>말로 물어봐도 돼요</h2><p>예) <em>“비 오는데 따뜻한 거 1만원 이하”</em></p></div>${im(0,'mascot')}${brand}</div>`;
+const steps=[['첫 의견','밥톨이들이 먼저 말해요'],['후보 고르기','가까운 가게를 모아요'],['탈락 확인','조건에 안 맞으면 빼요'],['1차 점수','기준별로 점수를 매겨요'],['상의','서로 의견이 다르면 반론 1회'],['최종 추천','앙성재가 정리해요'],['검증','마지막으로 다시 확인해요']];
+S.steps=`<div class="s gr"><span class="pill">앱 기능 ③ 상의 과정</span><h1>추천은 이렇게<br>7단계로 나와요</h1><div class="steps">${steps.map((s,i)=>`<div class="st"><span>${i+1}</span><div><b>${s[0]}</b><small>${s[1]}</small></div></div>`).join('')}</div>${brand}</div>`;
+S.map=`<div class="s pk"><span class="pill">앱 기능 ④ 지도</span><h1>내 주변<br>혼밥 지도</h1>
+<div class="card"><h2><span>1</span>지도에서 바로 보기</h2><p>내 주변 혼밥 가게를 지도에서 확인해요</p></div>
+<div class="card"><h2><span>2</span>찾아보기</h2><p><em>가게 이름 · 메뉴 · 업종</em>으로 검색하고<br>업종별로 걸러 볼 수 있어요</p></div>
+<div class="card"><h2><span>3</span>가게 카드</h2><p>마음에 드는 곳은 <em>♥ 찜</em>해 두면<br>마이에서 다시 볼 수 있어요</p></div>${im(1,'mascot')}${brand}</div>`;
+S.diary=`<div class="s yl"><span class="pill">앱 기능 ⑤ 혼밥일기</span><h1>혼밥러들이<br>진짜 다녀온 곳</h1>
+<div class="card"><h2><span>1</span>사진과 함께 기록</h2><p>혼밥일기는 <em>사진 1장 이상</em>으로 써요</p></div>
+<div class="card"><h2><span>2</span>공개 범위 선택</h2><p><em>나만 보기</em> · <em>이웃 공유</em> · 전체 공개 중에<br>고를 수 있어요</p></div>
+<div class="card"><h2><span>3</span>쓸수록 레벨 업</h2><p>같은 가게는 하루 한 번만 세고<br>새 밥톨이를 만나요</p></div>${im(0,'mascot')}${brand}</div>`;
+S.my=`<div class="s or"><span class="pill">앱 기능 ⑥ 마이</span><h1>나만의<br>밥톨이 도감</h1>
+<div class="card"><h2><span>1</span>캐릭터 도감</h2><p>지금 몇 레벨인지, 다음 친구까지<br>몇 번 남았는지 볼 수 있어요</p></div>
+<div class="card"><h2><span>2</span>찜한 혼밥 맛집</h2><p><em>♥</em> 눌러 둔 가게를 모아 봐요</p></div>
+<div class="card"><h2><span>3</span>나의 기록</h2><p>다녀온 곳 · 혼밥일기 · 이웃 수를<br>한눈에 확인해요</p></div>${im(9,'mascot')}${brand}</div>`;
+const n=new URLSearchParams(location.search).get('n')||'tA';
+document.getElementById('root').innerHTML=S[n];
+</script></body></html>

@@ -1,0 +1,10 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+*{margin:0}html,body{width:1080px;height:1920px;overflow:hidden}
+body{display:flex;align-items:center;justify-content:center}
+img{width:760px;height:760px;object-fit:contain}
+</style></head><body><img id="i"><script>
+const n=new URLSearchParams(location.search).get('n')||'1';
+const L={1:['Lv01_꼬밥이_삼각김밥.png','#ffe3c2'],2:['Lv10_반짝이_파인다이닝코스.png','#fff2c9']};
+document.body.style.background=L[n][1];
+document.getElementById('i').src='../캐릭터_png/'+encodeURI(L[n][0]);
+</script></body></html>

@@ -14,6 +14,7 @@ PC 서버용이다. Vercel은 파일을 저장할 수 없어 배포하려면 저
 """
 import base64
 import binascii
+import copy
 import hashlib
 import hmac
 import json
@@ -32,7 +33,8 @@ DATA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
 MAX_BODY = 2_300_000          # 사진 한 장까지
 MAX_PHOTO = 1_500_000
 MIN_TEXT = 15
-LIMITS = {"posts": 300, "visits": 400, "friends": 500, "likes": 2000, "shares": 2000, "comments": 1000}
+LIMITS = {"posts": 300, "visits": 400, "friends": 500, "likes": 2000, "shares": 2000, "comments": 1000, "saved": 200}
+OWN_ONLY = ("gone", "tallied", "tallied_seat")   # 서버가 쓰는 표시. 화면으로 보내지 않는다
 PHOTO_NAME = re.compile(r"^[0-9a-f]{32}\.(jpg|png)$")
 PHOTO_URL = re.compile(r"^/photos/[0-9a-f]{32}\.(jpg|png)$")
 PRIVATE_PHOTO = re.compile(r"^private:([0-9a-f]{32}\.(?:jpg|png))$")
@@ -346,10 +348,13 @@ def _save_all(folder, data, touched):
         _write(folder, data)
 
 
-def _put(folder, data, uid):
-    """바뀐 계정의 문서만 저장 (PC는 파일 전체)"""
+def _put(folder, data, uid, extra=None):
+    """바뀐 계정의 문서만 저장 (PC는 파일 전체). extra: 같이 바뀐 다른 문서(가게별 합계)의 번호.
+    합계는 내 문서를 쓴 다음에 써서, 중간에 멈추면 합계가 모자랄 뿐 두 번 더해지지는 않게 한다"""
     if _cloud(folder):
         _put_cloud(uid, data[uid])
+        if extra:
+            _put_cloud(extra, data[extra])
     else:
         _write(folder, data)
         _sweep(folder, data)
@@ -412,8 +417,10 @@ def clean_doc(d):
                              "text": str(c["text"]).strip()[:200], "ts": _num(c.get("ts"))})
     keys = lambda name: list(dict.fromkeys(k for k in _list(d.get(name), LIMITS[name])
                                            if isinstance(k, str) and KEY.match(k)))
+    saved = [r for r in _list(d.get("saved"), LIMITS["saved"]) if isinstance(r, int) and not isinstance(r, bool) and r >= 0]
     return {"nick": str(d.get("nick") or "혼밥러")[:12], "av": str(d.get("av") or "")[:8],
             "photo": photo if len(photo) <= 60_000 and AVATAR.match(photo) else None,
+            "saved": list(dict.fromkeys(saved)),   # 찜한 가게 번호 (12-03). 본인에게만 보이고 남에게는 보내지 않는다
             "visits": [{"rid": v["rid"], "ts": _num(v.get("ts"))} for v in _list(d.get("visits"), LIMITS["visits"])
                        if isinstance(v, dict) and isinstance(v.get("rid"), int)],
             "friends": [f for f in _list(d.get("friends"), LIMITS["friends"]) if isinstance(f, str) and SHORT.match(f)],
@@ -441,9 +448,11 @@ def _counted(doc):
            [p for p in doc.get("private", []) if isinstance(p, dict) and p.get("use")]
 
 
-def _add_totals(totals, posts):
-    """posts의 별점·태그를 가게별 합계에 더한다. 한 가게에서 한 사람은 사람 수(writers)·1인석(seat)을 한 번만"""
-    seen = set()
+def _add_totals(totals, posts, done=None):
+    """posts의 별점·태그를 가게별 합계에 더한다. 한 가게에서 한 사람은 사람 수(writers)·1인석(seat)을 한 번만.
+    done: {"w": 사람 수를 이미 더한 가게 번호들, "s": 1인석을 이미 더한 가게 번호들}. 그 사람이 일기를 하나씩 지우거나
+    탈퇴할 때 여러 번 불려도 한 번만 세게 하려고 그 사람 문서에 남겨 두는 값이고, 더하면 여기에 채워 돌려준다"""
+    done = done if done is not None else {"w": set(), "s": set()}
     for p in posts:
         try:
             rid = str(int(p["rid"]))
@@ -456,12 +465,37 @@ def _add_totals(totals, posts):
             row["sum"] += rate
         for tag in set(t for t in p.get("points", []) if isinstance(t, str)):
             row["tags"][tag] = row["tags"].get(tag, 0) + 1
-        if rid not in seen:
-            seen.add(rid)
+        if rid not in done["w"]:
+            done["w"].add(rid)
             row["writers"] += 1
-        if any("1인석 있음" in t for t in p.get("points", []) if isinstance(t, str)) and (rid, "seat") not in seen:
-            seen.add((rid, "seat"))
+        if any("1인석 있음" in t for t in p.get("points", []) if isinstance(t, str)) and rid not in done["s"]:
+            done["s"].add(rid)
             row["seat"] += 1
+
+
+def _tally_deleted(data, old, doc, fresh):
+    """본인이 지운 일기(fresh: 이번에 지웠다고 온 번호)의 별점·태그를 가게별 합계에 더한다 (12-03 팀 결정).
+    글·사진은 지우고 숫자만 이름 없이 남긴다. 탈퇴(B′+)와 같은 합계 문서를 쓴다.
+    더하는 일기: 모두·이웃 공개, 모아 쓰기(use)를 켠 나만 보기. 고치기만 한 일기(번호가 남아 있음)와 관리자가 내린 일기는 더하지 않는다.
+    더했으면 True (그때는 합계 문서도 저장해야 한다)"""
+    if not fresh:
+        return False
+    dead = {"posts": [p for p in old.get("posts", []) if isinstance(p, dict) and p.get("id") in fresh],
+            "private": [p for p in old.get("private", []) if isinstance(p, dict) and p.get("id") in fresh]}
+    counted = _counted(dead)
+    if not counted:
+        return False
+    totals = data.get(TOTALS_UID, {}).get("totals")
+    totals = copy.deepcopy(totals) if isinstance(totals, dict) else {}
+    done = {"w": set(doc.get("tallied", [])), "s": set(doc.get("tallied_seat", []))}
+    _add_totals(totals, counted, done)
+    doc["tallied"], doc["tallied_seat"] = sorted(done["w"]), sorted(done["s"])
+    data[TOTALS_UID] = {"totals": totals}
+    return True
+
+
+def _sent_gone(body):
+    return {i for i in _list(body.get("gone"), 1000) if isinstance(i, str) and SHORT.match(i)}
 
 
 def view(data, me):
@@ -553,7 +587,7 @@ def load(body, folder=DATA, path=auth.USERS):
     with _lock:
         data = _read(folder)
     ids = {uid: public_id(uid) for uid in {me, *data}}
-    users = {ids[uid]: _rename({k: v for k, v in doc.items() if k != "gone"}, ids)
+    users = {ids[uid]: _rename({k: v for k, v in doc.items() if k not in OWN_ONLY}, ids)
              for uid, doc in view(data, me).items()}
     import store_photos            # 서로 불러 쓰는 모듈이라 여기서 불러온다
     return {"ok": True, "storePhotos": store_photos.published(data, folder), "me": ids[me], "old": me, "write": write, "owner": auth.is_admin(body),
@@ -572,14 +606,16 @@ def save(body, folder=DATA):
         sent = body.get("doc") if isinstance(body.get("doc"), dict) else {}
         doc = clean_doc(_rename(sent, {public_id(uid): uid for uid in {me, *data}}))
         doc["gone"] = _gone(old, body)
+        doc["tallied"], doc["tallied_seat"] = list(old.get("tallied", [])), list(old.get("tallied_seat", []))
         doc["posts"], doc["private"] = _merge(old, doc["posts"], "posts", set(doc["gone"]))
         # 댓글도 다른 기기에서 쓴 것을 남긴다. 지운 내 일기에 달았던 것은 뺀다
         comments = {(c["id"], c["post"]): c for c in old.get("comments", []) + doc["comments"]}
         dead = {f"{me}:{i}" for i in doc["gone"]}
         doc["comments"] = [c for c in comments.values() if c["post"] not in dead][-LIMITS["comments"]:]
+        counted = _tally_deleted(data, old, doc, _sent_gone(body))   # 지운 일기의 별점·태그는 가게 합계 숫자로 남긴다
         data[me] = doc
         _settle(folder, data, me)
-        _put(folder, data, me)
+        _put(folder, data, me, TOTALS_UID if counted else None)
         _drop_unused(folder, data, before)
     return {"ok": True}
 
@@ -592,12 +628,14 @@ def save_private(body, folder=DATA):
         data = _read(folder)
         doc = data.get(me) or clean_doc({})
         before = _photo_names(doc)
+        old = copy.deepcopy(doc)       # 지우기 전 모습 (지운 일기를 합계에 더하려고)
         sent = [x for x in map(clean_post, _list(body.get("posts"), LIMITS["posts"])) if x]
         doc["gone"] = _gone(doc, body)
         doc["posts"], doc["private"] = _merge(doc, sent, "private", set(doc["gone"]))
+        counted = _tally_deleted(data, old, doc, _sent_gone(body))
         data[me] = doc
         _settle(folder, data, me)
-        _put(folder, data, me)
+        _put(folder, data, me, TOTALS_UID if counted else None)
         _drop_unused(folder, data, before)
     return {"ok": True}
 
@@ -710,7 +748,8 @@ def _erase(email, folder, path):
         # 가게별 합계 한 문서에 더한다. 예전 방식(B)으로 남은 이름 없는 일기도 이때 합계로 옮기고 지운다 (날짜가 남지 않게)
         totals = data.get(TOTALS_UID, {}).get("totals")
         totals = dict(totals) if isinstance(totals, dict) else {}
-        _add_totals(totals, counted)
+        # 이미 지운 일기로 사람 수·1인석을 더한 가게는 다시 더하지 않는다 (12-03)
+        _add_totals(totals, counted, {"w": set(mine.get("tallied", [])), "s": set(mine.get("tallied_seat", []))})
         for uid in [u for u, doc in data.items()
                     if u != TOTALS_UID and any(isinstance(p, dict) and p.get("ghost") for p in doc.get("posts", []))]:
             for p in data[uid]["posts"]:
@@ -771,12 +810,16 @@ def seat_stores(folder=DATA):
     people = {}                                   # 가게 번호 -> 서로 다른 글쓴이 수
     writers = {}                                  # 가게 번호 -> 글쓴이들
     for uid, doc in data.items():
+        # 지운 일기로 이미 합계(seat)에 들어간 가게는, 그 사람의 남은 일기를 또 세지 않는다 (한 사람 한 번)
+        counted_seat = set(doc.get("tallied_seat", [])) if isinstance(doc.get("tallied_seat"), list) else set()
         for p in doc.get("posts", []) + [q for q in doc.get("private", []) if q.get("use")]:
             if not isinstance(p, dict) or not any("1인석 있음" in str(t) for t in p.get("points", [])):
                 continue
             try:
                 rid = int(p["rid"])
             except (KeyError, TypeError, ValueError):
+                continue
+            if str(rid) in counted_seat:
                 continue
             writers.setdefault(rid, set()).add((uid, p.get("id")) if p.get("ghost") else uid)
     for rid, who in writers.items():
