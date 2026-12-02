@@ -99,6 +99,21 @@ def take_agents(email, path=PATH):
     return True
 
 
+def give_back_agents(email, path=PATH):
+    """밥톨이 한마디를 못 받았으면 센 것을 하나 돌려준다 (AI가 바빠서 실패한 때)"""
+    if not email or auth.is_admin_email(email):
+        return
+    data = _load(path)
+    key = "agents-" + _key(email)
+    used = max(0, data["used"].get(key, 0) - 1)
+    data["used"][key] = used
+    if store.cloud() and path == PATH:
+        store.put(f"usage:{data['day']}:{key}", used)
+    else:
+        with open(path, "w", encoding="utf-8") as file:
+            json.dump(data, file)
+
+
 def status(body, path=PATH):
     email = auth.email_of(body)
     if not email:

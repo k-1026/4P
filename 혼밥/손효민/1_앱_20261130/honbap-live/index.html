@@ -2481,6 +2481,13 @@ function crewBox(c){
     +(c.summary?`<p style="margin:8px 0 0"><b>${esc(CREW['조율자'][1])}</b><br>${esc(c.summary)}</p>`:'')
     +`<p style="margin:8px 0 0;color:var(--sub)"><small>${esc(c.provider)}가 쓴 설명이라 틀릴 수 있어요. 순위와 점수는 앱 규칙이 정해요.</small></p></div>`;
 }
+// 밥톨이 한마디가 없을 때 이유 한 줄 (말없이 사라지면 고장처럼 보여서)
+function crewNote(res){
+  if(res.crew||!res.crew_note)return '';
+  const t=res.crew_note==='limit'?'오늘 밥톨이들의 한마디를 다 들었어요. 오후 5시가 지나면 다시 들을 수 있어요.'
+    :'밥톨이들이 지금 바빠서 한마디를 못 했어요. 추천 결과는 그대로예요. 잠시 뒤 다시 상의하면 들을 수 있어요.';
+  return `<div class="crewnote" style="color:var(--sub)"><b>💬 밥톨이들의 한마디</b><p style="margin:6px 0 0">${t}</p></div>`;
+}
 function final(res){
   track('reco_shown',{ctx:'reco'});
   lastRun={taste:tastePick,said};redo=false;
@@ -2488,7 +2495,7 @@ function final(res){
   const last=res.log.filter(l=>l.step[0]==='⑥').pop();
   const m=crewSay('조율자',`<div class="crewfinal">${crewDone()}<b>🍽 앙성재의 최종 답</b>${fromArea(res)?`<p class="areanote">${areaNote} <button type="button" class="crewbtn" data-a="loc">📍 위치 켜기</button></p>`:''}${(res.final||[]).map(f=>`<h4>${routeLink(f)?`<a class="routelink" data-route="${+f.id}" data-ctx="reco" href="${routeLink(f)}" target="_blank" rel="noopener">${esc(areaHead(res,f.head))}${branch(f.id)}<em>🧭 길찾기 ›</em></a>`:esc(areaHead(res,f.head))}<span class="ai-badge">AI 추천</span></h4>${f.notes.map(n=>`<p>${esc(n)}</p>`).join('')}`).join('')}`+
     `<div class="crewnote">${(res.notes||[]).map(n=>'· '+esc(n)).join('<br>')}<br>· 가게는 <b>혼밥DB 동성로 최종본</b>의 실제 가게예요 (1인분 가능 · 혼밥 좋아요 5명 이상).</div>`+
-    (last?`<p style="margin-top:8px;color:var(--text)"><b>${esc(last.text)}</b></p>`:'')+crewBox(res.crew)+verifyBox(res.verify)+resAd(res)+
+    (last?`<p style="margin-top:8px;color:var(--text)"><b>${esc(last.text)}</b></p>`:'')+crewBox(res.crew)+crewNote(res)+verifyBox(res.verify)+resAd(res)+
     `<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="crewbtn" data-a="again">🔁 다시 상의하기</button><button class="crewbtn" data-a="loc">📍 위치 다시 가져오기</button></div></div>`);
   m.classList.add('wide');
   m.querySelectorAll('.crewbtn').forEach(b=>b.onclick=()=>act(b.dataset.a));

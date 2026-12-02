@@ -148,30 +148,46 @@ def recommend_signed(body):
     """추천은 로그인한 사람만"""
     if not auth.email_of(body):
         return {"ok": False, "login": True, "text": "로그인한 뒤에 추천을 받을 수 있어요."}
-    keep = {}
+    keep, note = {}, {}
     answer = recommend(body, keep=keep)
     try:
-        said = explain(auth.email_of(body), answer, keep)
+        said = explain(auth.email_of(body), answer, keep, note)
     except Exception as error:      # 설명이 실패해도 추천은 그대로
         print("crew failed:", type(error).__name__)
         said = None
-    return {**answer, "crew": said} if said else answer
+        if note.get("taken"):
+            quota.give_back_agents(auth.email_of(body))
+            note["why"] = "busy"
+    if said:
+        return {**answer, "crew": said}
+    if note.get("why"):             # 한마디가 없는 이유를 화면에 알려 준다 (12-02)
+        return {**answer, "crew_note": note["why"]}
+    return answer
 
 
-def explain(email, answer, keep):
+def explain(email, answer, keep, note=None):
     """확정된 추천에 밥톨이 서브에이전트(LLM)의 의견을 붙인다. 사용자가 고르는 중이면 아직 부르지 않는다.
     보내는 것: 가게 정보·점수 이유·이번에 고른 조건. 위치 좌표, 일기 글, 이름·이메일은 보내지 않는다"""
     if not answer.get("ok") or not keep or (answer.get("choice") and not answer.get("chosen")):
         return None
-    if not crew.enabled() or not quota.take_agents(email):
+    note = {} if note is None else note
+    if not crew.enabled():
         return None
+    if not quota.take_agents(email):
+        note["why"] = "limit"          # 오늘 횟수를 다 씀
+        return None
+    note["taken"] = True
     result, ctx = keep["result"], keep["ctx"]
     pref = ctx.get("pref") or {}
     condition = (f"이번 조건 — 업종: {keep.get('category') or '상관없음'}, "
                  f"예산: {str(ctx['budget']) + '원 이하' if ctx.get('budget') else '상관없음'}, "
                  f"좋아하는 음식: {', '.join(pref.get('likes') or []) or '없음'}, "
                  f"별로인 음식: {', '.join(pref.get('dislikes') or []) or '없음'}")
-    return crew.run(result["ranking"], result["final"], result.get("failed", []), condition)
+    said = crew.run(result["ranking"], result["final"], result.get("failed", []), condition)
+    if not said:                       # AI가 바쁘거나 한도를 넘음 → 이번 것은 세지 않는다
+        quota.give_back_agents(email)
+        note["why"] = "busy"
+    return said
 
 
 def features():
