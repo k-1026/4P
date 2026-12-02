@@ -2159,28 +2159,34 @@ function showLogo(){
 }
 function renderMy(){
   showLogo();
-  $('#myProfile').innerHTML=`<div class="phead">
-    <label class="photo-slot" for="photoIn" title="프로필 사진 넣기">${S.photo?`<img src="${esc(S.photo)}" alt="내 프로필 사진">`:`<span class="ph-emo" title="Lv.${myLevel()} ${lvFood(myLevel())}">${lvEmo(myLevel())}</span>`}<span class="ph-cam">📷</span></label>
+  // 12-02 디자인: 혼밥일기처럼 유리 카드 · 큰 캐릭터 · 굵은 숫자 (기능은 그대로)
+  const _l=myLevel(),_e=meals(),_need=lvNeed(_l),_in=_e.length-lvStart(_l),_pct=_need?_in/_need*100:100,_posts=myPostsForAgent().length;
+  $('#myProfile').innerHTML=`<div class="mh">
+    <label class="mh-ph${S.photo?' photo':''}" for="photoIn" title="프로필 사진 넣기">${S.photo?`<img src="${esc(S.photo)}" alt="내 프로필 사진">`:`<img src="${BOBIMG[Math.min(Math.max(_l,1),10)]}" alt="Lv.${_l} ${BOBNAME[Math.min(Math.max(_l,1),10)-1]}">`}<span class="mh-glow"></span><span class="mh-cam">📷</span></label>
     <input type="file" id="photoIn" accept="image/*" hidden>
-    <div class="ph-btns"><label class="help" for="photoIn">${S.photo?'사진 바꾸기':'📷 사진 넣기'}</label>${S.photo?'<button class="help" onclick="removePhoto()">사진 삭제</button>':''}</div>
-    <b class="ph-nick">${esc(S.nick)} <button class="help" onclick="changeNick()">닉네임 변경</button></b>
-    <div class="ph-badges"><span class="lvbadge">${lvEmo(myLevel())} Lv.${myLevel()} ${lvName(myLevel())}</span></div>
-    <button type="button" class="ph-nb" onclick="neighborList()">👥 이웃 <b>${S.friends.length}</b>명 ›</button>
-    <button type="button" class="ph-nb" onclick="manageMine()">📝 내 일기 관리 ›</button></div>`;
+    <span class="mh-chip">Lv.${_l} · ${lvName(_l)}</span>
+    <h2 class="mh-name">${esc(S.nick)}<button type="button" class="mh-edit" onclick="changeNick()" aria-label="닉네임 변경">✏️</button></h2>
+    <p class="mh-sub">${_need?`${_need-_in}번만 더 다녀오면 <b>${BOBNAME[Math.min(_l,9)]}</b>를 만나요`:'가장 높은 레벨이에요!'}</p>
+    <div class="mh-prog"><span style="width:${Math.max(4,_pct)}%"></span></div>
+    <div class="mh-pt"><span>${_need?`${_in} / ${_need}`:'완료'}</span>${_need?`<span><img src="${BOBIMG[Math.min(_l+1,10)]}" alt=""> Lv.${_l+1}</span>`:''}</div>
+    <div class="mh-photo">${S.photo?'<button class="help" onclick="removePhoto()">사진 삭제</button>':''}</div>
+  </div>
+  <div class="mh-stats">
+    <button type="button" onclick="go('map')"><b>${new Set(_e.map(v=>v.rid)).size}</b><small>다녀온 곳</small></button>
+    <button type="button" onclick="manageMine()"><b>${_posts}</b><small>혼밥일기</small></button>
+    <button type="button" onclick="neighborList()"><b>${S.friends.length}</b><small>이웃</small></button>
+  </div>`;
   $('#photoIn').onchange=e=>{const f=e.target.files&&e.target.files[0];if(!f)return;
     if(!/^image\//.test(f.type)){snack('사진 파일만 넣을 수 있어요');return}
     squareImg(f,240,url=>{const old=S.photo;S.photo=url;if(!save()){S.photo=old;snack('저장 공간이 부족해요');return}renderMy();syncProfile();if(curView==='diary')renderDiary();snack('프로필 사진을 넣었어요 📷')})};
   const eaten=meals(),n=eaten.length,l=myLevel(),need=lvNeed(l),inLv=n-lvStart(l),pct=need?inLv/need*100:100;
   const uniq=new Set(eaten.map(v=>v.rid)).size;
   const recent=eaten.slice(-3).reverse();
-  $('#myLevel').innerHTML=`<div class="mc-h"><span>🍚 나의 혼밥 레벨</span><small>올라갈수록 더 많이 가야 해요</small></div>
-    <div class="lvtitle"><span class="lvemo">${lvEmo(l)}</span><b>Lv.${l}</b> ${lvName(l)}</div>
-    <div class="track"><div class="tfill" style="width:${pct}%"></div><div class="runner" style="left:${pct}%">${bobSVG(l)}</div><span class="flag">🏁</span></div>
-    <div class="tmeta">${need?`<span>${inLv} / ${need}</span><span>다음 <b>${lvEmo(l+1)} Lv.${l+1}</b>까지 ${need-inLv}번</span>`:'<span>가장 높은 레벨이에요!</span>'}</div>
-    <div class="lvfoods">${LVE.map(([e,n],i)=>`<span class="${i<l?'got':''}${i===l-1?' now':''}" title="Lv.${i+1} ${n}">${e}</span>`).join('<i>›</i>')}</div>
-    <div class="vstat">총 방문 <b>${n}</b>번 · 가본 가게 <b>${uniq}</b>곳</div>
-    ${recent.length?`<div class="vlist">${recent.map(v=>{const r=byId(v.rid);return r?`<div onclick="detail(${r.id})">${r.ic} ${r.name}${branch(r.id)}<small>${ago(v.ts)}</small></div>`:''}).join('')}</div>`:''}
-      ${`<div class="vhint"><b>혼밥일기를 쓰면</b> 밥톨이가 앞으로 달려가요! 🏃<br><span class="note">📌 유의사항: 일기에는 <b>사진을 1장 이상</b> 꼭 첨부해야 해요. 같은 가게는 하루 한 번만 레벨에 세고, 일기를 지우면 함께 줄어요.</span></div>`}`;
+  $('#myLevel').innerHTML=`<div class="mc-h"><span>캐릭터 도감</span><small>${l} / 10</small></div>
+    <div class="dex">${BOBNAME.map((nm,i)=>`<div class="dx ${i<l?'got':i===l?'nx':'lk'}${i===l-1?' now':''}" title="Lv.${i+1} ${nm}"><img src="${BOBIMG[i+1]}" alt=""><span>${i<=l?nm:'Lv.'+(i+1)}</span></div>`).join('')}</div>
+    <p class="dex-note">혼밥일기를 쓰면 다음 친구를 만나요 · 사진 1장 이상, 같은 가게는 하루 한 번만 세요</p>
+    <div class="mc-h" style="margin-top:14px"><span>최근 다녀온 곳</span><small>총 ${n}번</small></div>
+    ${recent.length?`<div class="vis">${recent.map(v=>{const r=byId(v.rid);return r?`<button type="button" onclick="detail(${r.id})"><span class="vis-ic">${r.ic}</span><span class="vis-t"><b>${r.name}${branch(r.id)}</b><small>${esc(r.dong||'')}${r.dong?' · ':''}${ago(v.ts)}</small></span><i>›</i></button>`:''}).join('')}</div>`:'<div class="vhint" style="margin:0">아직 다녀온 곳이 없어요. AI 추천에서 가게를 골라 보세요.</div>'}`;
   $('#myAccount').innerHTML=`<div class="mc-h"><span>👤 계정</span><small>${isAdmin()?'관리자':'사용자'}</small></div>
     <div class="vhint" style="margin-top:0">${AUTH?esc(AUTH.email):'로그인하지 않았어요'}</div>
     ${AUTH?`<div class="ustat">오늘 남은 AI <b data-gemleft>-</b></div>`:''}
@@ -2501,13 +2507,8 @@ const RUN_MS=1100;   // 한 명이 화면을 가로지르는 시간
 const RUNNERS=['조율자','날씨','취향','거리','혼밥','가격','메뉴'];
 const crewName=k=>CREW[k][1].split(' · ')[0];
 function showLoading(){
-  if($('#crewLoading'))return;
+  // 12-02: 달리는 캐릭터는 없앴다. 기다리는 동안은 '…' 입력 중 말풍선(typing)만 보인다
   loadStart=Date.now();
-  const total=RUN_MS*RUNNERS.length/2.75;            // 한 바퀴(약 2.8초) 동안 7명이 고르게 지나가게
-  const phone=$('.phone'),bar=$('#homebar');
-  phone.insertAdjacentHTML('beforeend',`<div id="crewLoading" role="status" aria-live="polite" style="bottom:${phone.clientHeight-bar.offsetTop}px"><span class="ld-sr">밥톨이들이 상의하는 중이에요</span>
-    ${RUNNERS.map((k,i)=>`<img class="ld-r" src="${BOBIMG[CREW[k][0]]}" alt="" style="--run:${total.toFixed(0)}ms;--d:${(-i*total/RUNNERS.length).toFixed(0)}ms">`).join('')}</div>`);
-  chat.style.paddingBottom='86px';down();       // 마지막 말풍선이 달리는 줄에 가리지 않게
 }
 function hideLoading(){
   clearInterval(loadTimer);loadTimer=null;
@@ -2546,8 +2547,8 @@ async function runCrew(){
   try{await play(res)}finally{hideLoading();busy=false}
 }
 // 밥톨이들의 대화는 화면에 그리지 않고, 로딩 화면을 보여 준 뒤 결과만 낸다
-const MIN_LOADING_MS=RUN_MS*RUNNERS.length;   // 일곱 명이 한 번씩 다 달리는 시간
-const REPICK_LOADING_MS=RUN_MS*3;             // 고른 뒤 다시 계산할 때는 짧게
+const MIN_LOADING_MS=0;      // 12-02: 달리기 애니메이션을 없애서 일부러 기다리지 않는다 (결과가 오면 바로)
+const REPICK_LOADING_MS=0;
 async function play(res){
   await wait(Math.max(0,MIN_LOADING_MS-(Date.now()-loadStart)));
   hideLoading();
@@ -3207,4 +3208,43 @@ nav button.on .i .ic{fill:currentColor;fill-opacity:.22;stroke-width:2}
   })).observe(document.body,{childList:true,subtree:true,characterData:true});
 })();
 </script>
+
+<style id="my-glass">
+/* 마이 (12-02): 혼밥일기와 같은 유리 느낌 */
+#v-my{background:radial-gradient(120% 55% at 0% 0%,#ffd9bd 0%,rgba(255,217,189,0) 60%),radial-gradient(90% 45% at 100% 35%,#f9c9bd 0%,rgba(249,201,189,0) 60%),radial-gradient(100% 50% at 20% 100%,#ffe8c2 0%,rgba(255,232,194,0) 60%),var(--bg)}
+#v-my .mycard{background:rgba(255,255,255,.55);-webkit-backdrop-filter:blur(18px) saturate(160%);backdrop-filter:blur(18px) saturate(160%);
+  border:1px solid rgba(255,255,255,.8);border-radius:22px;box-shadow:0 8px 24px rgba(120,70,40,.10),inset 0 1px 0 rgba(255,255,255,.9)}
+#myProfile{background:none!important;border:0!important;box-shadow:none!important;padding:0!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+.mh{text-align:center;padding:12px 16px 16px;border-radius:22px;background:rgba(255,255,255,.55);-webkit-backdrop-filter:blur(18px) saturate(160%);backdrop-filter:blur(18px) saturate(160%);border:1px solid rgba(255,255,255,.8);box-shadow:0 8px 24px rgba(120,70,40,.10),inset 0 1px 0 rgba(255,255,255,.9)}
+.mh-ph{position:relative;display:block;width:150px;height:140px;margin:0 auto;cursor:pointer}
+.mh-ph img{position:relative;z-index:1;width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 12px 14px rgba(120,60,20,.22))}
+.mh-ph.photo img{width:120px;height:120px;margin:10px auto 0;display:block;border-radius:50%;object-fit:cover;border:3px solid rgba(255,255,255,.9)}
+.mh-glow{position:absolute;left:50%;bottom:2px;width:140px;height:40px;transform:translateX(-50%);background:radial-gradient(closest-side,rgba(184,67,15,.25),transparent);filter:blur(4px)}
+.mh-cam{position:absolute;right:6px;bottom:8px;z-index:2;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.85);border:1px solid #fff;color:var(--brand);box-shadow:0 2px 8px rgba(0,0,0,.12)}
+.mh-cam .ic{margin:0}
+.mh-chip{display:inline-block;margin-top:4px;padding:4px 11px;border-radius:999px;background:rgba(255,255,255,.75);border:1px solid #fff;font-size:12px;font-weight:700;color:var(--brand)}
+.mh-name{margin:8px 0 2px;font-size:25px;font-weight:800;letter-spacing:-.6px;display:flex;justify-content:center;align-items:center;gap:4px}
+.mh-edit{border:0;background:none;color:var(--sub);padding:4px;cursor:pointer;font-size:14px}
+.mh-sub{margin:0;font-size:13px;color:var(--sub)}.mh-sub b{color:var(--text)}
+.mh-prog{height:8px;border-radius:99px;background:rgba(255,255,255,.75);margin:14px 0 6px;overflow:hidden;box-shadow:inset 0 1px 2px rgba(0,0,0,.06)}
+.mh-prog span{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#c8501e,#ff9a5a);box-shadow:0 0 10px rgba(255,140,80,.6)}
+.mh-pt{display:flex;justify-content:space-between;font-size:11.5px;color:var(--sub)}.mh-pt span{display:inline-flex;align-items:center;gap:3px}.mh-pt img{width:18px;height:18px;object-fit:contain}
+.mh-photo{margin-top:4px}.mh-photo:empty{display:none}
+.mh-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
+.mh-stats button{border:1px solid rgba(255,255,255,.8);background:rgba(255,255,255,.55);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-radius:18px;padding:12px 0;cursor:pointer;font-family:inherit;color:var(--text);box-shadow:0 6px 16px rgba(120,70,40,.08)}
+.mh-stats b{display:block;font-size:22px;font-weight:800;letter-spacing:-.5px}.mh-stats small{font-size:11.5px;color:var(--sub)}
+#v-my .mc-h span{font-size:15px}
+.dex{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.dx{display:flex;flex-direction:column;align-items:center;gap:2px;padding:7px 0 5px;border-radius:14px;background:rgba(255,255,255,.6);border:1px solid rgba(255,255,255,.9)}
+.dx img{width:40px;height:40px;object-fit:contain}.dx span{font-size:10px;font-weight:700;color:var(--sub);white-space:nowrap}
+.dx.got span{color:var(--brand)}.dx.now{box-shadow:0 0 0 2px var(--brand) inset}
+.dx.nx img{opacity:.45;filter:saturate(.4)}.dx.lk img{filter:grayscale(1) brightness(1.3);opacity:.22}.dx.lk span{opacity:.6}
+.dex-note{margin:10px 0 0;font-size:11.5px;color:var(--sub);text-align:center}
+.vis{display:flex;flex-direction:column;gap:8px}
+.vis button{display:flex;align-items:center;gap:10px;width:100%;border:1px solid rgba(255,255,255,.9);background:rgba(255,255,255,.6);border-radius:16px;padding:9px 12px;cursor:pointer;font-family:inherit;text-align:left;color:var(--text)}
+.vis-ic{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;background:linear-gradient(135deg,#f5b27a,#c8501e);color:#fff;flex:none}
+.vis-ic .ic{width:22px;height:22px;margin:0;stroke-width:1.7}
+.vis-t{flex:1;min-width:0}.vis-t b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.vis-t small{font-size:11.5px;color:var(--sub)}
+.vis i{font-style:normal;color:var(--sub)}
+</style>
 
