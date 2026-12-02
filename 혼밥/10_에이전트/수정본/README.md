@@ -14,66 +14,94 @@
 | `메뉴에이전트_1126` | 메뉴 에이전트 1단계: 대표메뉴·대표가격 고르기 | 이건협 |
 | `날씨_취향_에이전트_1125-26` | 날씨 · 취향 에이전트, 조율자, 앱 서버, 시험 코드 | 이찬영 |
 
-## 파일 (61개)
+## 12-02 팀원 작업 추가
 
-- `날씨_취향_에이전트_1125-26/README.md`
-- `날씨_취향_에이전트_1125-26/agent_template.py`
-- `날씨_취향_에이전트_1125-26/api_key.txt`
-- `날씨_취향_에이전트_1125-26/app.py`
-- `날씨_취향_에이전트_1125-26/app_data.py`
-- `날씨_취향_에이전트_1125-26/coordinator.py`
-- `날씨_취향_에이전트_1125-26/db_update.py`
-- `날씨_취향_에이전트_1125-26/distance_agent.py`
-- `날씨_취향_에이전트_1125-26/mbti.py`
-- `날씨_취향_에이전트_1125-26/mbti_percent_demo.py`
-- `날씨_취향_에이전트_1125-26/menu_agent.py`
-- `날씨_취향_에이전트_1125-26/mock_agents.py`
-- `날씨_취향_에이전트_1125-26/phone_app.py`
-- `날씨_취향_에이전트_1125-26/real_stores.py`
-- `날씨_취향_에이전트_1125-26/role_check.json`
-- `날씨_취향_에이전트_1125-26/role_check.py`
-- `날씨_취향_에이전트_1125-26/run.bat`
-- `날씨_취향_에이전트_1125-26/sample_stores.py`
-- `날씨_취향_에이전트_1125-26/scenario_demo.py`
-- `날씨_취향_에이전트_1125-26/simulate.py`
-- `날씨_취향_에이전트_1125-26/taste.py`
-- `날씨_취향_에이전트_1125-26/taste_agent.py`
-- `날씨_취향_에이전트_1125-26/test_coordinator.py`
-- `날씨_취향_에이전트_1125-26/test_menu.py`
-- `날씨_취향_에이전트_1125-26/test_real_stores.py`
-- `날씨_취향_에이전트_1125-26/test_taste.py`
-- `날씨_취향_에이전트_1125-26/test_total.py`
-- `날씨_취향_에이전트_1125-26/test_weather.py`
-- `날씨_취향_에이전트_1125-26/total.py`
-- `날씨_취향_에이전트_1125-26/user_location.py`
-- `날씨_취향_에이전트_1125-26/weather.py`
-- `날씨_취향_에이전트_1125-26/weather_agent.py`
-- `날씨_취향_에이전트_1125-26/weather_result.json`
-- `날씨_취향_에이전트_1125-26/가게정보.csv`
-- `날씨_취향_에이전트_1125-26/앱데이터.json`
-- `날씨_취향_에이전트_1125-26/취향요약.json`
-- `날씨_취향_에이전트_1125-26/혼밥일기.json`
+| 폴더 · 파일 | 내용 | 만든 사람 |
+|---|---|---|
+| `1126proto_이찬영` | 11-26 프로토타입: 점수 규칙, 가격·메뉴 코드화 초안, 피칭 슬라이드 재료, 시장 모델 | 이찬영 |
+| `에이전트도구_손효민` | 날씨 에이전트, 초기 에이전트 코드, PC 실행 소스, 백업 켜기 도구 | 손효민 |
+| `날씨에이전트_이찬영` | 날씨 에이전트 작업 파일 | 이찬영 |
+| `설계_손효민_1202` | 멀티 에이전트 설계, Aside 자료수집 프롬프트 | 손효민 |
+| `검색비교실험_1125` | 에이전트 검색과 사람 정답지 비교 실험 | 이재훈·이찬영 |
+
+## 파일 (194개)
+
+- `1126proto_이찬영/` (71개)
+  - `1126proto_이찬영/00_전체구조.md`
+  - `1126proto_이찬영/01_필요데이터_수정사항.md`
+  - `1126proto_이찬영/02_가격_메뉴_비에이전트_전환_영향.md`
+  - `1126proto_이찬영/README.md`
+  - `1126proto_이찬영/criteria.json`
+  - `1126proto_이찬영/data/` (13개)
+  - `1126proto_이찬영/market/` (5개)
+  - `1126proto_이찬영/prompts/` (8개)
+  - `1126proto_이찬영/ref/` (2개)
+  - `1126proto_이찬영/scoring.py`
+  - `1126proto_이찬영/spec/` (4개)
+  - `1126proto_이찬영/test_scoring.py`
+  - `1126proto_이찬영/v2_가격메뉴_코드화_초안/` (13개)
+  - `1126proto_이찬영/추가_1202/` (4개)
+  - `1126proto_이찬영/피칭_슬라이드/` (15개)
+- `검색비교실험_1125/이재훈/0_실험설계.md`
+- `검색비교실험_1125/이재훈/5_조율자흐름_검토.md`
+- `검색비교실험_1125/이재훈/9_봉인_기존근거.md`
+- `검색비교실험_1125/이찬영사본/1_에이전트_입력.csv`
+- `날씨_취향_에이전트_1125-26/` (37개)
+  - `날씨_취향_에이전트_1125-26/README.md`
+  - `날씨_취향_에이전트_1125-26/agent_template.py`
+  - `날씨_취향_에이전트_1125-26/api_key.txt`
+  - `날씨_취향_에이전트_1125-26/app.py`
+  - `날씨_취향_에이전트_1125-26/app_data.py`
+  - `날씨_취향_에이전트_1125-26/coordinator.py`
+  - `날씨_취향_에이전트_1125-26/db_update.py`
+  - `날씨_취향_에이전트_1125-26/distance_agent.py`
+  - `날씨_취향_에이전트_1125-26/mbti.py`
+  - `날씨_취향_에이전트_1125-26/mbti_percent_demo.py`
+  - `날씨_취향_에이전트_1125-26/menu_agent.py`
+  - `날씨_취향_에이전트_1125-26/mock_agents.py`
+  - `날씨_취향_에이전트_1125-26/phone_app.py`
+  - `날씨_취향_에이전트_1125-26/real_stores.py`
+  - `날씨_취향_에이전트_1125-26/role_check.json`
+  - `날씨_취향_에이전트_1125-26/role_check.py`
+  - `날씨_취향_에이전트_1125-26/run.bat`
+  - `날씨_취향_에이전트_1125-26/sample_stores.py`
+  - `날씨_취향_에이전트_1125-26/scenario_demo.py`
+  - `날씨_취향_에이전트_1125-26/simulate.py`
+  - `날씨_취향_에이전트_1125-26/taste.py`
+  - `날씨_취향_에이전트_1125-26/taste_agent.py`
+  - `날씨_취향_에이전트_1125-26/test_coordinator.py`
+  - `날씨_취향_에이전트_1125-26/test_menu.py`
+  - `날씨_취향_에이전트_1125-26/test_real_stores.py`
+  - `날씨_취향_에이전트_1125-26/test_taste.py`
+  - `날씨_취향_에이전트_1125-26/test_total.py`
+  - `날씨_취향_에이전트_1125-26/test_weather.py`
+  - `날씨_취향_에이전트_1125-26/total.py`
+  - `날씨_취향_에이전트_1125-26/user_location.py`
+  - `날씨_취향_에이전트_1125-26/weather.py`
+  - `날씨_취향_에이전트_1125-26/weather_agent.py`
+  - `날씨_취향_에이전트_1125-26/weather_result.json`
+  - `날씨_취향_에이전트_1125-26/가게정보.csv`
+  - `날씨_취향_에이전트_1125-26/앱데이터.json`
+  - `날씨_취향_에이전트_1125-26/취향요약.json`
+  - `날씨_취향_에이전트_1125-26/혼밥일기.json`
+- `날씨에이전트_이찬영/keep_running.sh`
+- `날씨에이전트_이찬영/weather-agent/history.csv`
+- `날씨에이전트_이찬영/weather-agent/history_old.csv`
 - `메뉴에이전트_1126/README.md`
 - `메뉴에이전트_1126/build_menus.py`
 - `메뉴에이전트_1126/menu_parse.py`
 - `메뉴에이전트_1126/test_menu_parse.py`
 - `메뉴에이전트_1126/결과/menus.csv`
 - `메뉴에이전트_1126/결과/stores_signature.csv`
-- `에이전트뼈대_1125/honbap_agents/.env.example`
-- `에이전트뼈대_1125/honbap_agents/.gitignore`
-- `에이전트뼈대_1125/honbap_agents/README.md`
-- `에이전트뼈대_1125/honbap_agents/agents/__init__.py`
-- `에이전트뼈대_1125/honbap_agents/agents/context.py`
-- `에이전트뼈대_1125/honbap_agents/agents/explore.py`
-- `에이전트뼈대_1125/honbap_agents/agents/honbap.py`
-- `에이전트뼈대_1125/honbap_agents/agents/orchestrator.py`
-- `에이전트뼈대_1125/honbap_agents/agents/verify.py`
-- `에이전트뼈대_1125/honbap_agents/board.py`
-- `에이전트뼈대_1125/honbap_agents/config.py`
-- `에이전트뼈대_1125/honbap_agents/llm.py`
-- `에이전트뼈대_1125/honbap_agents/main.py`
-- `에이전트뼈대_1125/honbap_agents/server.py`
-- `에이전트뼈대_1125/honbap_agents/store_lookup.py`
-- `에이전트뼈대_1125/honbap_agents/tools.py`
-- `에이전트뼈대_1125/honbap_agents/web/index.html`
-- `에이전트뼈대_1125/대화기록_탐색에이전트.md`
+- `설계_손효민_1202/Aside_자료수집_프롬프트.md`
+- `설계_손효민_1202/혼밥추천_멀티에이전트_설계.md`
+- `에이전트도구_손효민/` (53개)
+  - `에이전트도구_손효민/data/` (2개)
+  - `에이전트도구_손효민/honbap-pc-source/` (1개)
+  - `에이전트도구_손효민/tools/` (1개)
+  - `에이전트도구_손효민/weather-agent/` (39개)
+  - `에이전트도구_손효민/백업_켜기/` (2개)
+  - `에이전트도구_손효민/초기_에이전트_코드/` (8개)
+- `에이전트뼈대_1125/` (18개)
+  - `에이전트뼈대_1125/honbap_agents/` (17개)
+  - `에이전트뼈대_1125/대화기록_탐색에이전트.md`

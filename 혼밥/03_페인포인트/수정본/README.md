@@ -14,31 +14,35 @@
 | `불편리뷰_묶음요약_1120` | 혼밥 불편 리뷰 묶음 요약 (md · xlsx) | 이찬영 |
 | `VOC재분류_JTBD_AX기회_1125-26` | 고객 글 331행 다시 분류, 잡 스토리(JTBD) 16개, AX 기회 표, 위임 규칙·루브릭·채점 기록 (고객 글 조각 칸은 비움) | 이찬영 |
 
-## 파일 (39개)
+## 12-02 팀원 작업 추가
 
-- `VOC재분류_JTBD_AX기회_1125-26/VOC분류_최종_20261125.csv`
-- `VOC재분류_JTBD_AX기회_1125-26/demo_log.md`
-- `VOC재분류_JTBD_AX기회_1125-26/jtbd.md`
-- `VOC재분류_JTBD_AX기회_1125-26/opportunity_grid.csv`
-- `VOC재분류_JTBD_AX기회_1125-26/opportunity_matrix.csv`
-- `VOC재분류_JTBD_AX기회_1125-26/루브릭/jtbd.md`
-- `VOC재분류_JTBD_AX기회_1125-26/루브릭/source_check.md`
-- `VOC재분류_JTBD_AX기회_1125-26/루브릭/voc_tagging.md`
-- `VOC재분류_JTBD_AX기회_1125-26/묶음별_결과/batch_01.csv`
-- `VOC재분류_JTBD_AX기회_1125-26/묶음별_결과/batch_02.csv`
-- `VOC재분류_JTBD_AX기회_1125-26/묶음별_결과/batch_03.csv`
-- `VOC재분류_JTBD_AX기회_1125-26/묶음별_결과/batch_04.csv`
-- `VOC재분류_JTBD_AX기회_1125-26/서브에이전트/jtbd-writer.md`
-- `VOC재분류_JTBD_AX기회_1125-26/서브에이전트/review-grader.md`
-- `VOC재분류_JTBD_AX기회_1125-26/서브에이전트/source-checker.md`
-- `VOC재분류_JTBD_AX기회_1125-26/서브에이전트/voc-tagger.md`
-- `VOC재분류_JTBD_AX기회_1125-26/서브에이전트/위임규칙_CLAUDE.md`
-- `VOC재분류_JTBD_AX기회_1125-26/작업카드/jtbd.md`
-- `VOC재분류_JTBD_AX기회_1125-26/작업카드/source_check.md`
-- `VOC재분류_JTBD_AX기회_1125-26/작업카드/voc_tagging.md`
-- `VOC재분류_JTBD_AX기회_1125-26/채점_대조/grade_report.md`
-- `VOC재분류_JTBD_AX기회_1125-26/채점_대조/voc_compare_1123_1125.md`
-- `달서구_무작위표본_2인분식당_기본예비114_결과_20261121.md`
+| 폴더 · 파일 | 내용 | 만든 사람 |
+|---|---|---|
+| `AX기회_이찬영` | AX 기회 표·격자 | 이찬영 |
+| `painpoint_이찬영` | 페인포인트 작업 파일 | 이찬영 |
+
+## 파일 (48개)
+
+- `AX기회_이찬영/agent_jtbd_trace.md`
+- `AX기회_이찬영/jtbd.md`
+- `AX기회_이찬영/jtbd_데이터대응.md`
+- `AX기회_이찬영/opportunity_grid.csv`
+- `AX기회_이찬영/opportunity_matrix.csv`
+- `VOC재분류_JTBD_AX기회_1125-26/` (22개)
+  - `VOC재분류_JTBD_AX기회_1125-26/VOC분류_최종_20261125.csv`
+  - `VOC재분류_JTBD_AX기회_1125-26/demo_log.md`
+  - `VOC재분류_JTBD_AX기회_1125-26/jtbd.md`
+  - `VOC재분류_JTBD_AX기회_1125-26/opportunity_grid.csv`
+  - `VOC재분류_JTBD_AX기회_1125-26/opportunity_matrix.csv`
+  - `VOC재분류_JTBD_AX기회_1125-26/루브릭/` (3개)
+  - `VOC재분류_JTBD_AX기회_1125-26/묶음별_결과/` (4개)
+  - `VOC재분류_JTBD_AX기회_1125-26/서브에이전트/` (5개)
+  - `VOC재분류_JTBD_AX기회_1125-26/작업카드/` (3개)
+  - `VOC재분류_JTBD_AX기회_1125-26/채점_대조/` (2개)
+- `painpoint_이찬영/journey_map.html`
+- `painpoint_이찬영/journey_map.md`
+- `painpoint_이찬영/페인포인트정의서_A2-A4.md`
+- `painpoint_이찬영/혼밥페인포인트_최종본.md`
 - `리뷰수집_고객니즈_1118/02_동구.md`
 - `리뷰수집_고객니즈_1118/07_달서구.md`
 - `리뷰수집_고객니즈_1118/08_달성군.md`
@@ -48,6 +52,7 @@
 - `리뷰수집_고객니즈_1118/대구_음식점_고객_니즈_분석.md`
 - `불편리뷰_묶음요약_1120/혼밥불편리뷰_묶음요약_정리.md`
 - `불편리뷰_묶음요약_1120/혼밥불편리뷰_묶음요약_정리.xlsx`
+- `달서구_무작위표본_2인분식당_기본예비114_결과_20261121.md`
 - `이전_README_1123.md`
 - `페인포인트_빈곳_보완표_20261121.md`
 - `페인포인트_수정목록_및_2번구체화_20261121.md`
