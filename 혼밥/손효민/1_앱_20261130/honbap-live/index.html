@@ -360,6 +360,77 @@ button.pav.who{border:0;padding:0;cursor:pointer;font-family:inherit}.post-h .wh
   .kv{display:grid;grid-template-columns:80px 1fr;gap:6px 10px;font-size:13px;padding:12px 16px;background:#fff;margin:0 16px 14px;border-radius:14px;border:1px solid var(--line)}
   .kv span:nth-child(odd){color:var(--sub)}
   .btns{display:flex;gap:8px;padding:0 16px}
+
+.tl-more-note{font-size:12px;color:var(--sub);text-align:center;margin:4px 0 10px}
+.cal{background:#fff;border:1px solid var(--line);border-radius:16px;padding:12px;margin:8px 0 12px}
+.cal-h{display:flex;align-items:center;gap:8px;margin-bottom:8px}.cal-h b{font-size:15px}.cal-h small{color:var(--sub);font-size:11.5px;flex:1}
+.cal-a{border:1px solid var(--line);background:#fff;border-radius:10px;width:32px;height:32px;color:var(--brand);font-size:13px}
+.cal-a:disabled{opacity:.3;cursor:default}
+.cal-w,.cal-g{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.cal-w span{text-align:center;font-size:11px;color:var(--sub)}
+.cal-c{position:relative;aspect-ratio:1;border-radius:8px;border:0;background:#faf6f2;padding:0;overflow:hidden;display:block}
+.cal-c.empty{background:none}
+.cal-c b{position:absolute;left:4px;top:2px;font-size:10.5px;color:var(--sub);font-weight:600}
+.cal-c.has{cursor:pointer;background:var(--brand-soft)}
+.cal-c.has img{width:100%;height:100%;object-fit:cover;display:block}
+.cal-c.has b{color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+.cal-c em{position:absolute;right:3px;bottom:3px;font-style:normal;font-size:10px;background:var(--brand);color:#fff;border-radius:8px;padding:0 5px}
+.cal-c.today{box-shadow:inset 0 0 0 2px var(--brand)}
+.cal-c.pick{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--brand)}
+.tl-picked{border-top:1px dashed var(--line);padding-top:4px}
+/* 혼밥일기 카드 (12-02): 유리 느낌 카드 + 큰 사진 + 사진 위 반투명 한 줄 후기 */
+#v-diary{background:radial-gradient(120% 60% at 0% 0%,#fde3cf 0%,rgba(253,227,207,0) 60%),radial-gradient(90% 50% at 100% 30%,#f9d7c6 0%,rgba(249,215,198,0) 60%),radial-gradient(100% 60% at 30% 100%,#fbe9d0 0%,rgba(251,233,208,0) 60%),var(--bg)}
+.post.dk{background:rgba(255,255,255,.55);-webkit-backdrop-filter:blur(18px) saturate(160%);backdrop-filter:blur(18px) saturate(160%);
+  color:var(--text);border:1px solid rgba(255,255,255,.75);border-radius:22px;padding:0 0 4px;overflow:hidden;
+  box-shadow:0 8px 28px rgba(120,70,40,.12),inset 0 1px 0 rgba(255,255,255,.9)}
+.post.dk .post-h{padding:12px 14px 10px}
+.post.dk .post-h h5{color:var(--text)}
+.post.dk .post-h small{color:var(--sub)}
+.post.dk .menu-b,.post.dk .nbbtn{background:rgba(255,255,255,.55);color:var(--brand);border:1px solid rgba(184,67,15,.35);border-radius:10px}
+.post.dk .nbbtn.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+.post.dk .private{background:rgba(255,255,255,.7);color:#6b5d52}
+.dk-media{position:relative;margin:0 10px;border-radius:16px;overflow:hidden;background:rgba(255,255,255,.4);box-shadow:0 4px 14px rgba(0,0,0,.08)}
+.dk-imgs{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
+.dk-imgs::-webkit-scrollbar{display:none}
+.dk-imgs img{flex:0 0 100%;width:100%;aspect-ratio:4/5;max-height:440px;object-fit:cover;scroll-snap-align:start;display:block}
+.dk-emo{aspect-ratio:4/3;display:grid;place-items:center;font-size:84px}
+.dk-badge,.dk-cnt{position:absolute;top:10px;background:rgba(255,255,255,.28);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+  border:1px solid rgba(255,255,255,.55);color:#fff;font-size:11.5px;font-weight:700;border-radius:999px;padding:4px 10px;text-shadow:0 1px 2px rgba(0,0,0,.35)}
+.dk-badge{left:10px}.dk-cnt{right:10px;font-size:11px;padding:3px 8px}
+.dk-cap{position:absolute;left:10px;right:10px;bottom:42px;background:rgba(255,255,255,.26);-webkit-backdrop-filter:blur(14px) saturate(150%);backdrop-filter:blur(14px) saturate(150%);
+  border:1px solid rgba(255,255,255,.55);color:#fff;border-radius:14px;padding:9px 12px;font-size:13px;line-height:1.45;text-shadow:0 1px 3px rgba(0,0,0,.45)}
+.dk-cap b{font-weight:800}.dk-cap .st{color:#ffd166;font-size:11.5px;letter-spacing:-1px}
+.dk-loc{position:absolute;right:10px;bottom:10px;max-width:calc(100% - 20px);border:1px solid rgba(255,255,255,.5);background:rgba(255,255,255,.22);
+  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);color:#fff;font-size:12px;font-weight:700;text-shadow:0 1px 3px rgba(0,0,0,.5);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:3px 10px;border-radius:999px;cursor:pointer}
+.post.dk .ptags{padding:8px 14px 0}
+.post.dk .ptag{background:rgba(255,255,255,.65);border:1px solid rgba(255,255,255,.8)}
+.post.dk .acts{border-top:0;margin:4px 6px 0;padding-top:4px}
+.post.dk .acts button{color:#5b4d43;font-size:15px}
+.post.dk .acts button.on{color:#e5484d}
+.post.dk .acts button[data-act="save"]{font-size:12.5px}
+.post.dk .cmts{background:rgba(255,255,255,.5);margin:6px 10px 6px;border-radius:12px}
+.post.dk .cmt-in input{background:rgba(255,255,255,.8)}
+/* 내 일기 타임라인 (가로: 하루 일기를 왼쪽부터 먹은 순서대로) */
+.tl{padding:4px 16px 16px}
+.tl-day{font-size:17px;font-weight:800;margin:14px 0 8px;color:var(--text);display:flex;align-items:baseline;gap:6px}
+.tl-day small{font-size:12px;color:var(--sub);font-weight:600}
+.tl-row{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px 2px 10px;margin:0 -16px;padding-left:16px;padding-right:16px;scrollbar-width:none}
+.tl-row::-webkit-scrollbar{display:none}
+.tl-item{position:relative;flex:0 0 168px;scroll-snap-align:start;padding-top:38px}
+.tl-item::before{content:"";position:absolute;left:30px;right:-12px;top:14px;border-top:2px dashed var(--line)}
+.tl-item:last-child::before{display:none}
+.tl-n{position:absolute;left:0;top:0;width:28px;height:28px;border-radius:50%;background:var(--brand-soft);border:2px solid #fff;box-shadow:0 0 0 1.5px var(--brand-soft);color:var(--brand);font-weight:800;font-size:13px;display:grid;place-items:center;z-index:1}
+.tl-b{cursor:pointer;background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px}
+.tl-item.open .tl-b{border-color:var(--brand)}
+.tl-h{display:flex;align-items:center;gap:4px}.tl-h b{font-size:14.5px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tl-more{border:0;background:none;color:var(--sub);font-size:16px;line-height:1;padding:0 2px}
+.tl-b small{display:block;color:var(--sub);font-size:11.5px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tl-ph{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 6px}
+.tl-ph img{width:64px;height:64px;object-fit:cover;background:#fff;padding:3px;border-radius:3px;box-shadow:0 2px 8px rgba(0,0,0,.15)}
+.tl-ph img.big{width:136px;height:136px;padding:4px}
+.tl-st i{font-style:normal;font-size:16px;color:#e6ded6;margin-right:1px}.tl-st i.on{color:var(--amber)}
+#feedScope button.on{background:var(--brand-soft);border-color:var(--brand);color:var(--brand);font-weight:700}
 </style>
 <div class="phone">
   <div class="scroll home" id="scroll">
@@ -1163,19 +1234,88 @@ function hoodEmpty(){
   if(hood.state==='fail')return `${hood.why}<br><button class="fb" onclick="locateHood()">📍 위치 다시 가져오기</button>`;
   return `내 위치 ${HOOD_M}m 안 가게의 일기가 아직 없어요.<br><button class="fb" onclick="locateHood()">📍 위치 다시 가져오기</button>`;
 }
+/* ---------- 내 일기 타임라인 (12-02): 최근 3일은 타임라인, 그 아래 달력(그날 사진) · ◀ ▶로 지난달 · 날짜를 누르면 그날 일기 ---------- */
+let mineView='tl';
+const tlOpen=new Set();
+let calMonth=null, calPick=null;      // 달력이 보여 주는 달(1일), 누른 날짜(toDateString)
+const WD=['일','월','화','수','목','금','토'];
+function tlDay(ts){
+  const d=new Date(ts),t=new Date(),y=new Date(Date.now()-864e5),same=(a,b)=>a.toDateString()===b.toDateString();
+  return same(d,t)?'오늘':same(d,y)?'어제':`${d.getMonth()+1}월 ${d.getDate()}일, ${WD[d.getDay()]}`;
+}
+function tlTime(ts){const d=new Date(ts),h=d.getHours();return `${h<12?'오전':'오후'} ${h%12||12}:${String(d.getMinutes()).padStart(2,'0')}`}
+function tlGroups(list){
+  const groups=[];
+  [...list].sort((a,b)=>b.ts-a.ts).forEach(p=>{
+    const k=new Date(p.ts).toDateString();
+    const g=groups.find(x=>x.k===k);g?g.items.push(p):groups.push({k,label:tlDay(p.ts),items:[p]});
+  });
+  return groups;
+}
+function tlGroupHTML(g,list){
+  const order=[...g.items].sort((a,b)=>a.ts-b.ts);         // 그날 먹은 순서대로 왼쪽부터 (아침이 1)
+  const visits=rid=>list.filter(p=>p.rid===rid).length;
+  const cards=order.map((p,i)=>{
+    const r=byId(p.rid)||{name:'가게',cat:'',area:0},ims=postImgs(p),v=visits(p.rid);
+    const ph=ims.slice(0,4).map((u,j)=>`<img src="${esc(u)}" alt="${esc(r.name)} 사진 ${j+1}" class="${ims.length===1?'big':''}" style="transform:rotate(${[-3,2,-1.5,3][j%4]}deg)">`).join('');
+    return `<div class="tl-item${tlOpen.has(p.key)?' open':''}"><span class="tl-n">${i+1}</span>
+      <div class="tl-b" data-tl="${esc(p.key)}">
+        <div class="tl-h"><b>${esc(r.name)}${branch(r.id)}</b><button type="button" class="tl-more" data-tl="${esc(p.key)}" aria-label="일기 자세히 보기">⋯</button></div>
+        <small>${esc(r.dong||(AREAS[r.area]||{}).name||'')}${r.cat?` | ${esc(r.cat)}`:''}</small>
+        <small>${tlTime(p.ts)}${v>1?` | ${v}번 기록함`:''}${p.vis==='me'?' · 🔒':p.vis==='friends'?' · 👥':''}</small>
+        ${ph?`<div class="tl-ph${ims.length>1?' many':''}">${ph}</div>`:''}
+        <div class="tl-st">${[1,2,3,4,5].map(k=>`<i class="${k<=p.rate?'on':''}">★</i>`).join('')}</div>
+      </div></div>`;
+  }).join('');
+  const opened=order.filter(p=>tlOpen.has(p.key)).map(postHTML).join('');   // 누른 일기는 줄 아래에 카드로
+  return `<div class="tl-group"><h4 class="tl-day">${g.label}<small>${order.length}곳</small></h4><div class="tl-row">${cards}</div>${opened}</div>`;
+}
+function calHTML(groups){
+  const now=new Date(),first=calMonth||new Date(now.getFullYear(),now.getMonth(),1);
+  const y=first.getFullYear(),m=first.getMonth(),days=new Date(y,m+1,0).getDate(),start=new Date(y,m,1).getDay();
+  const byDay={};groups.forEach(g=>{byDay[g.k]=g});
+  const earliest=groups.length?new Date(groups[groups.length-1].items.slice(-1)[0].ts):now;
+  const canPrev=new Date(y,m,1)>new Date(earliest.getFullYear(),earliest.getMonth(),1);
+  const canNext=new Date(y,m,1)<new Date(now.getFullYear(),now.getMonth(),1);
+  let cells='';
+  for(let i=0;i<start;i++)cells+='<span class="cal-c empty"></span>';
+  for(let d=1;d<=days;d++){
+    const k=new Date(y,m,d).toDateString(),g=byDay[k],today=k===now.toDateString();
+    const img=g&&g.items.map(postImgs).find(x=>x.length);
+    const cnt=g?g.items.length:0;
+    cells+=g?`<button type="button" class="cal-c has${calPick===k?' pick':''}${today?' today':''}" data-day="${k}" aria-label="${m+1}월 ${d}일 일기 ${cnt}개">
+        ${img?`<img src="${esc(img[0])}" alt="">`:''}<b>${d}</b>${cnt>1?`<em>${cnt}</em>`:''}</button>`
+      :`<span class="cal-c${today?' today':''}"><b>${d}</b></span>`;
+  }
+  const monthCount=groups.filter(g=>{const t=new Date(g.items[0].ts);return t.getFullYear()===y&&t.getMonth()===m}).reduce((n,g)=>n+g.items.length,0);
+  return `<div class="cal"><div class="cal-h"><button type="button" class="cal-a" data-cal="prev" ${canPrev?'':'disabled'} aria-label="지난달">◀</button>
+      <b>${y}년 ${m+1}월</b><small>${monthCount?`일기 ${monthCount}개`:'일기 없음'}</small>
+      <button type="button" class="cal-a" data-cal="next" ${canNext?'':'disabled'} aria-label="다음 달">▶</button></div>
+    <div class="cal-w">${WD.map(w=>`<span>${w}</span>`).join('')}</div><div class="cal-g">${cells}</div></div>`;
+}
+function timelineHTML(list){
+  const groups=tlGroups(list),recent=groups.slice(0,3);
+  const picked=calPick&&groups.find(g=>g.k===calPick);
+  return `<div class="tl">${recent.map(g=>tlGroupHTML(g,list)).join('')}
+    ${groups.length>3?'<p class="tl-more-note">더 지난 일기는 아래 달력에서 날짜를 눌러 보세요 👇</p>':''}
+    ${calHTML(groups)}
+    ${picked?`<div class="tl-picked">${tlGroupHTML(picked,list)}</div>`:''}</div>`;
+}
 function renderDiary(){
   $('#feedStatus').textContent=feedStatus();$('#feedStatus').hidden=!SH.on;
   $('.writebox').hidden=!canWrite();
   $('#feedTabs').innerHTML=Object.entries(FT).map(([k,v])=>`<button class="fb ${k===feedTab?'on':''}" data-tab="${k}">${v}</button>`).join('');
   if(SH.on&&!SH.ready){$('#feed').innerHTML='<div class="empty">불러오는 중…</div>';return}
   // '이웃' 칸에는 내가 이웃으로 추가한 사람의 글만, 나머지 칸에는 볼 수 있는 글을 모두
-  $('#feedScope').innerHTML=feedTab==='nb'?`<button type="button" data-scope="list">👥 내 이웃 ${S.friends.length}명 목록 보기 ›</button>`:'';
+  $('#feedScope').innerHTML=feedTab==='nb'?`<button type="button" data-scope="list">👥 내 이웃 ${S.friends.length}명 목록 보기 ›</button>`
+    :feedTab==='mine'?`<button type="button" class="${mineView==='tl'?'on':''}" data-mv="tl">🗓 타임라인</button><button type="button" class="${mineView==='card'?'on':''}" data-mv="card">🃏 카드로 보기</button>`:'';
   let list=allPosts().filter(canSee);
   if(feedTab!=='mine')list=list.filter(p=>p.vis!=='me');
   if(feedTab==='nb')list=list.filter(p=>!p.mine&&isNb(p));
   if(feedTab==='area')list=list.filter(p=>inHood(byId(p.rid)));
   if(feedTab==='mine')list=list.filter(p=>p.mine);
   list.sort(feedTab==='hot'?(a,b)=>hotScore(b)-hotScore(a)||b.ts-a.ts:(a,b)=>b.ts-a.ts);
+  if(feedTab==='mine'&&list.length&&mineView==='tl'){$('#feed').innerHTML=timelineHTML(list);return}
   $('#feed').innerHTML=list.length?list.map(postHTML).join(''):
     `<div class="empty">${feedTab==='mine'?'아직 내가 쓴 일기가 없어요.<br>첫 혼밥을 기록하고 공유해 보세요 ✍️':
       feedTab==='area'?hoodEmpty():
@@ -1184,35 +1324,50 @@ function renderDiary(){
   openCmts.forEach(k=>{const e=document.getElementById('cm-'+domId(k));e&&e.classList.add('on')});
 }
 function postHTML(p){
+  // 12-02 디자인: 어두운 카드 · 사진을 크게 · 사진 위에 한 줄 후기와 가게 위치 (버튼과 기능은 그대로)
   const r=byId(p.rid), liked=isLiked(p), cm=cmtsOf(p), d=domId(p.key);
   const ims=postImgs(p);
-  const img=ims.length>1?`<div class="pimgs">${ims.map((u,i)=>`<img src="${esc(u)}" alt="${esc(r.name)} 사진 ${i+1}">`).join('')}<span class="pcount">📷 ${ims.length}장</span></div>`
-    :p.img?(/^(https:|\/photos\/|\/_blob\/|data:image\/)/.test(p.img)?`<img class="pimg" src="${esc(p.img)}" alt="${esc(r.name)} 사진">`:`<div class="pimg" style="height:140px;display:grid;place-items:center;font-size:64px;background:linear-gradient(135deg,${r.bg})">${esc(p.img)}</div>`):'';
+  const fresh=Date.now()-p.ts<6*36e5, hot=likeCnt(p)>=3||cm.length>=3;
+  const badge=hot?'🔥 인기 일기':fresh?'✨ 방금 올라온':'';
+  const media=ims.length?`<div class="dk-imgs">${ims.map((u,i)=>`<img src="${esc(u)}" alt="${esc(r.name)} 사진 ${i+1}">`).join('')}</div>${ims.length>1?`<span class="dk-cnt">📷 ${ims.length}장</span>`:''}`
+    :`<div class="dk-emo" style="background:linear-gradient(135deg,${r.bg})">${esc(p.img||r.ic)}</div>`;
   const canMod=SH.on&&SH.owner&&!p.mine;
-  return `<div class="post" data-k="${esc(p.key)}">
+  return `<div class="post dk" data-k="${esc(p.key)}">
     <div class="post-h"><button type="button" class="pav who" data-act="who" aria-label="${esc(p.nick)} 프로필 보기">${avHTML(p.photo,p.av)}</button>
       <div><h5><span class="who" data-act="who">${esc(p.nick)}</span> ${p.lvl?`<span class="lvbadge" title="${lvName(p.lvl)}">${lvEmo(p.lvl)} Lv.${p.lvl}</span>`:''}${p.vis==='me'?'<span class="private">🔒 나만 보기</span>':p.vis==='friends'?'<span class="private nbtag">👥 이웃 공유</span>':''}${p.example?'<span class="private">예시</span>':''}</h5><small>${ago(p.ts)}${p.mine?' · 내 일기':''}</small></div>
       ${p.mine&&canWrite()?`<button class="menu-b" data-act="edit">수정</button>`:''}
       ${canMod?`<button class="menu-b" data-act="mod">내리기</button>`:''}
       ${!p.mine?`<button class="nbbtn ${isNb(p)?'on':''}" data-act="nb">${isNb(p)?'✓ 이웃':'+ 이웃'}</button>`:''}
       </div>
-    <div class="place" data-act="place"><span style="font-size:18px">${r.ic}</span><b>${r.name}${branch(r.id)}</b><small style="color:var(--sub)">${AREAS[r.area].name}</small><span class="st">${'★'.repeat(p.rate)}${'☆'.repeat(5-p.rate)}</span></div>
-    <p>${esc(p.text)}</p>${img}
+    <div class="dk-media">${media}${badge?`<span class="dk-badge">${badge}</span>`:''}
+      <div class="dk-cap"><b>${esc(r.name)}</b> <span class="st">${'★'.repeat(p.rate)}${'☆'.repeat(5-p.rate)}</span><br>${esc(p.text)}</div>
+      <button type="button" class="dk-loc" data-act="place">📍 ${esc(r.name)}${branch(r.id)} · ${esc(r.dong||AREAS[r.area].name)}</button>
+    </div>
     ${p.points&&p.points.length?`<div class="ptags">${p.points.map(t=>`<span class="ptag">${esc(t)}</span>`).join('')}</div>`:''}
     <div class="acts">
-      <button class="${liked?'on':''}" data-act="like" ${canWrite()?'':'disabled'}>${liked?'♥':'♡'} 공감 ${likeCnt(p)}</button>
-      <button data-act="cmt">💬 댓글 ${cm.length}</button>
-      <button data-act="share">↗ 공유 ${shareCnt(p)}</button>
+      <button class="${liked?'on':''}" data-act="like" ${canWrite()?'':'disabled'} aria-label="공감">${liked?'♥':'♡'} ${likeCnt(p)}</button>
+      <button data-act="cmt" aria-label="댓글">💬 ${cm.length}</button>
+      <button data-act="share" aria-label="공유">↗ ${shareCnt(p)}</button>
       <button style="margin-left:auto" data-act="save">${S.saved.includes(r.id)?'♥ 찜함':'♡ 식당 찜'}</button>
     </div>
     <div class="cmts" id="cm-${d}">
-      ${cm.map(c=>`<div class="cmt"><b>${esc(c.nick)}</b>${esc(c.text)}</div>`).join('')||'<div class="cmt" style="color:var(--sub)">첫 댓글을 남겨보세요</div>'}
+      ${cm.map(c=>`<div class="cmt"><b>${esc(c.nick)}</b>${esc(c.text)}</div>`).join('')||'<div class="cmt" style="opacity:.7">첫 댓글을 남겨보세요</div>'}
       ${canWrite()?`<div class="cmt-in"><input id="ci-${d}" maxlength="200" placeholder="댓글 달기…" data-act="cmtin"><button data-act="cmtsend">등록</button></div>`:''}
     </div></div>`;
 }
 const openCmts=new Set();
 $('#feedScope').addEventListener('click',e=>{if(e.target.closest('[data-scope]'))neighborList()});
 $('#feedTabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b){feedTab=b.dataset.tab;renderDiary();if(feedTab==='area')locateHood()}});
+$('#feed').addEventListener('click',e=>{const t=e.target.closest('[data-tl]');if(t&&!e.target.closest('.post')){const k=t.dataset.tl;
+  if(tlOpen.has(k))tlOpen.delete(k);
+  else{t.closest('.tl-group')?.querySelectorAll('.tl-b[data-tl]').forEach(b=>tlOpen.delete(b.dataset.tl));tlOpen.add(k)}   // 그날 일기는 하나만 펼친다
+  renderDiary();}});
+$('#feed').addEventListener('click',e=>{
+  const c=e.target.closest('[data-cal]'),d=e.target.closest('[data-day]');
+  if(c&&!c.disabled){const now=new Date(),f=calMonth||new Date(now.getFullYear(),now.getMonth(),1);calMonth=new Date(f.getFullYear(),f.getMonth()+(c.dataset.cal==='next'?1:-1),1);calPick=null;renderDiary()}
+  if(d){calPick=calPick===d.dataset.day?null:d.dataset.day;renderDiary();if(calPick)setTimeout(()=>document.querySelector('.tl-picked')?.scrollIntoView({behavior:'smooth',block:'start'}),50)}
+});
+$('#feedScope').addEventListener('click',e=>{const b=e.target.closest('[data-mv]');if(b){mineView=b.dataset.mv;renderDiary()}});
 $('#feed').addEventListener('click',e=>{
   const b=e.target.closest('[data-act]'),post=e.target.closest('.post');if(!b||!post)return;
   const k=post.dataset.k,p=postByKey(k);if(!p)return;
