@@ -7,17 +7,16 @@
 """
 import glob
 import json
-import math
 import os
 from datetime import datetime
 
+import distance_rules   # 도보 분은 거리 에이전트와 같은 식 (12-03)
 import user_location
 
 FOLDER = os.path.dirname(os.path.abspath(__file__))
 FILE = "앱데이터.json"
 DOWNLOAD_PATTERN = "honbap_agent_data*.json"
 MAX_BYTES = 2_000_000
-WALK_M_PER_MIN = 67  # 걷는 속도 (분당 약 67m = 시속 4km)
 
 # 앱의 가게 분류(cat) -> 취향 에이전트의 11가지 음식 종류. 메뉴 이름이 더 정확하면 MENU_WORDS가 먼저
 CAT_MAP = {"국밥": "국밥·탕", "라멘": "면", "우동": "면", "국수": "면", "한식": "밥·덮밥",
@@ -128,7 +127,7 @@ def stores(data):
         if place and all(isinstance(r.get(k), (int, float)) for k in ("lat", "lng")):
             dist, src = round(user_location.distance_m(place["lat"], place["lng"], r["lat"], r["lng"])), "내 위치"
         result.append({**r, "kind": food_kind(r), "weather_type": weather_type(r), "dist_m": dist, "dist_from": src,
-                       "walk_min": None if dist is None else max(1, math.ceil(dist / WALK_M_PER_MIN))})
+                       "walk_min": distance_rules.walk_min(dist)})
     return result
 
 

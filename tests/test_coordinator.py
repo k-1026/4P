@@ -50,7 +50,7 @@ class AppDataTest(unittest.TestCase):
         self.assertEqual(stores["D 돈까스집"]["kind"], "튀김·까스")
         self.assertEqual(stores["먼 냉면집"]["weather_type"], "차가운 요리")
         self.assertEqual(stores["A 국밥집"]["weather_type"], "따뜻한 국물")
-        self.assertEqual(stores["A 국밥집"]["walk_min"], 8)          # 530m / 분당 67m
+        self.assertEqual(stores["A 국밥집"]["walk_min"], 10)         # 530m x 1.3(돌아가는 길) / 분당 70m
 
     def test_diary(self):
         entries = app_data.diary(app_data.validate(EXPORT))
@@ -175,7 +175,7 @@ class CoordinatorTest(unittest.TestCase):
         self.assertEqual(len(set(steps)), 7)  # 조율자가 ①~⑦ 모든 단계에서 말한다
         for part in ("① 에이전트 의견", "② 후보 선정", "③ 혼밥 확인", "④ 1차 점수", "⑤ 상의", "⑥ 최종 추천",
                      "중요 순위가 없어요", "아직 없는 에이전트: 가격", "준비하지 못한 에이전트: 날씨",
-                     "1순위: A 국밥집 (도보 8분, 9,000원)", "🧭 조율자: 오늘은 A 국밥집을 추천해요."):
+                     "1순위: A 국밥집 (도보 10분, 9,000원)", "🧭 조율자: 오늘은 A 국밥집을 추천해요."):
             self.assertIn(part, result["text"])
 
     def test_someone_objects_even_when_own_rules_are_quiet(self):

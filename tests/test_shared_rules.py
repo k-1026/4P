@@ -4,9 +4,13 @@ import os
 import re
 import tempfile
 import unittest
+from unittest import mock
 
+import app_data
 import coordinator
 import diaries
+import distance_rules
+import menu_agent
 import phone_app
 import price_agent
 import real_stores
@@ -370,6 +374,66 @@ class PriceChipTest(unittest.TestCase):
         self.assertEqual([int(v) for _, v in choices], [8000, 10000, 15000, 20000])
         self.assertEqual(re.findall(r"\['([^']+)',(\d+)\]", pick("PRICE_CHIPS")), [("전체", "0")] + choices)
         self.assertIn("(!pickBand||(r.price!=null&&r.price<=max))", html)
+
+
+class WalkMinutesTest(unittest.TestCase):
+    """기준 (2026-12-03): 도보 시간은 식 하나. 직선거리 x 1.3(돌아가는 길) ÷ 분당 70m, 올림, 최소 1분.
+    전에는 지도 탭·가게 목록이 ÷ 67m(돌아가는 길 없음)이라 추천과 분이 달랐다 (300m: 5분 vs 6분)"""
+    PLACE = {"lat": 35.869, "lng": 128.5955}
+
+    def test_minutes(self):
+        self.assertEqual([distance_rules.walk_min(m) for m in (0, 50, 300, 530, None)], [1, 1, 6, 10, None])
+
+    def test_store_lists_use_the_distance_agent_rule(self):
+        stores = real_stores.agent_stores(self.PLACE)
+        self.assertTrue(stores)
+        self.assertEqual([s["walk_min"] for s in stores], [distance_rules.walk_min(s["dist_m"]) for s in stores])
+        rows = app_data.stores({"location": self.PLACE, "restaurants": [{"id": 1, "name": "가", "lat": 35.872, "lng": 128.598},
+                                                                        {"id": 2, "name": "나", "dist": 300},
+                                                                        {"id": 3, "name": "다"}]})
+        self.assertEqual([r["walk_min"] for r in rows], [distance_rules.walk_min(rows[0]["dist_m"]), 6, None])
+
+    def test_distance_agent_report_says_the_same(self):
+        places = [{"id": str(i), "place_name": f"가게{i}", "distance": d, "x": "128.5", "y": "35.8"}
+                  for i, d in enumerate((0, 120, 300, 530, 999))]
+        report = distance_rules.build_report(places, {"lat": 35.8, "lng": 128.5, "accuracy_m": 10, "source": "gps"},
+                                             {"radius_m": 1000, "truncated": False})
+        walks = {c["name"]: c["walk_min"] for c in report["candidates"]}
+        self.assertEqual(walks, {p["place_name"]: distance_rules.walk_min(p["distance"]) for p in places})
+
+    def test_screen_uses_the_same_rule(self):
+        if not os.path.exists(SCREEN):
+            self.skipTest("화면 파일이 없는 곳 (배포 묶음)")
+        with open(SCREEN, encoding="utf-8") as file:
+            self.assertIn("const walk = d=>Math.max(1,Math.ceil(Math.round(d*1.3)/70));", file.read())
+
+
+class DiaryKindTest(unittest.TestCase):
+    """기준 (2026-12-03): 혼밥일기 속 가게의 음식 종류는 후보와 같은 대표 메뉴(메뉴 에이전트가 고른 첫 1인분 메뉴)로 정한다.
+    전에는 일기는 DB 대표 메뉴로 정해서, 같은 가게가 일기에선 '냉면·국수', 후보에선 '돈까스'가 되기도 했다"""
+
+    def test_diary_and_candidate_get_the_same_kind(self):
+        store = {"id": 1, "area": 0, "name": "가 식당", "cat": "음식점 > 한식", "category": "한식", "menu": "물냉면",
+                 "price": 9000, "soup": False, "lat": 35.869, "lng": 128.5955, "rate": None, "cnt": 3,
+                 "solo_seat": None, "dist_m": 50, "dist_from": "내 위치", "walk_min": 1, "real": True, "seen": None}
+        menus = {1: [{"name": "돈까스 정식", "price": 9000, "soup": False}, {"name": "물냉면", "price": 8000, "soup": False}]}
+        seen = {}
+
+        class Stop(Exception):
+            pass
+
+        def grab(diary, kinds, today):
+            seen.update(kinds)
+            raise Stop
+
+        with mock.patch.object(phone_app.real_stores, "agent_stores", return_value=[store]),                 mock.patch.object(phone_app.real_stores, "menus", return_value=(menus, "12/03")),                 mock.patch.object(phone_app.taste, "build_profile", side_effect=grab):
+            with self.assertRaises(Stop):
+                phone_app.recommend({"location": {"lat": 35.869, "lng": 128.5955, "accuracy_m": 20}})
+        shared, _ = menu_agent.share(menu_agent.prepare({"menus": menus}), [store], {})
+        self.assertEqual(taste_agent.main_kind(store), "냉면·국수")           # DB 대표 메뉴로 보면
+        self.assertEqual(taste_agent.main_kind(shared[0]), "돈까스")          # 후보로 넘어갈 때
+        self.assertEqual(seen[1], "돈까스")                                    # 일기도 후보와 같게
+        self.assertEqual(seen["가 식당"], "돈까스")
 
 
 if __name__ == "__main__":

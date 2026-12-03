@@ -27,7 +27,7 @@ class RealStoresTest(unittest.TestCase):
         stores, _ = real_stores.app_stores()
         self.assertEqual(len(stores), 391)
         self.assertTrue(all(s["rate"] is None and s["seat"] is None and s["wait"] is None for s in stores))
-        self.assertEqual(sum(s["verified"] for s in stores), 20)
+        self.assertEqual(sum(s["verified"] for s in stores), 98)
         self.assertEqual(len({s["id"] for s in stores}), len(stores))
 
 
@@ -95,6 +95,20 @@ class DatabaseEditionTest(unittest.TestCase):
 
 
 class PriceFixTest(unittest.TestCase):
+    def test_person_checked_one_person_menu(self):
+        """12-03 사람 확인(이찬영): DB 메뉴 3개에 없던 1인 메뉴를 넣고, 점심 앱이라 런치코스를 대표 메뉴로"""
+        stores = {x["id"]: x for x in real_stores.load(real_stores.DB)[0]}
+        self.assertEqual((stores[1146]["menu"], stores[1146]["price"]), ("모츠나베 1인", 17000))   # 모토이시 종로점
+        self.assertEqual((stores[1030]["menu"], stores[1030]["price"]), ("런치코스", 54000))       # 셀리우
+        self.assertEqual(real_stores.menus()[0][1146], [{"name": "모츠나베 1인", "price": 17000, "soup": False}])
+
+    def test_fix_can_add_a_menu_and_pick_the_main_one(self):
+        listed = [{"name": "세트 2~3인", "price": 88000, "unit": "무게", "side": False}]
+        fix = {"add": [{"name": "1인 메뉴", "price": 9000}], "main": "1인 메뉴"}
+        menu, price, menus = real_stores.fix_menus(fix, "세트 2~3인", None, listed)
+        self.assertEqual((menu, price, [m["name"] for m in menus]), ("1인 메뉴", 9000, ["1인 메뉴", "세트 2~3인"]))
+        self.assertEqual(real_stores.fix_menus({}, "가", 1000, listed), ("가", 1000, listed))   # 고칠 것이 없으면 그대로
+
     def test_checked_prices_override_the_database(self):
         stores = {x["id"]: x for x in real_stores.load(real_stores.DB)[0]}
         self.assertEqual(stores[1244]["price"], 7500)

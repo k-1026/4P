@@ -9,8 +9,8 @@ DB에 없는 값(별점, 대기, 1인석, 키오스크 …)은 지어내지 않�
   menus() / solo()       가정 메뉴·혼밥 에이전트에게 넘길 메뉴와 1인분 정보
   python real_stores.py  앱 HTML 안의 가게 목록을 DB 내용으로 다시 만든다
 """
+import distance_rules
 import json
-import math
 import os
 import re
 import price_agent
@@ -145,7 +145,8 @@ FIXES = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def price_fixes(path=FIXES):
-    """사람이 확인해 고친 메뉴 값 {가게 번호: {"prices": {메뉴: 값}, "remove": [메뉴]}}. 파일이 없으면 빈 값"""
+    """사람이 확인해 고친 메뉴 값 {가게 번호: {"prices": {메뉴: 값}, "remove": [메뉴], "add": [{"name", "price"}], "main": 메뉴}}.
+    파일이 없으면 빈 값"""
     try:
         with open(path, encoding="utf-8") as file:
             data = json.load(file)
@@ -155,10 +156,17 @@ def price_fixes(path=FIXES):
 
 
 def fix_menus(fix, menu, price, listed):
-    """고친 값을 메뉴 목록과 대표 메뉴 값에 덮어쓴다"""
+    """고친 값을 메뉴 목록과 대표 메뉴 값에 덮어쓴다 -> (대표 메뉴, 값, 메뉴 목록).
+    12-03: "add"는 DB에 없던 메뉴(사람이 지도 메뉴 화면에서 본 1인 메뉴)를 목록 맨 앞에 넣고,
+    "main"은 대표(1인) 메뉴를 목록의 그 메뉴로 바꾼다 (DB에 메뉴가 3개까지만 있어 더 맞는 1인 메뉴를 모르는 가게)"""
     prices, gone = fix.get("prices") or {}, set(fix.get("remove") or [])
-    listed = [{**m, "price": prices.get(m["name"], m["price"])} for m in listed if m["name"] not in gone]
-    return prices.get(menu, price), listed
+    added = [{"name": a["name"], "price": a["price"], "unit": a.get("unit", "단품"), "side": False}
+             for a in fix.get("add") or [] if isinstance(a, dict) and a.get("name")]
+    listed = added + [{**m, "price": prices.get(m["name"], m["price"])} for m in listed if m["name"] not in gone]
+    main = next((m for m in listed if m["name"] == fix.get("main")), None)
+    if main:
+        return main["name"], main["price"], listed
+    return menu, prices.get(menu, price), listed
 
 
 def load(path=DB, ids_path=IDS):
@@ -183,7 +191,7 @@ def _load(path, ids_path):
         menu, price = ev.get("메뉴명"), ev.get("가격")
         menu = menu or (s["일인메뉴"] or "").split(";")[0].strip() or None
         listed = [m for m in mains.get(s["식당ID"], [])][:3]
-        price, listed = fix_menus(fixes.get(ids[s["식당ID"]], {}), menu, price, listed)
+        menu, price, listed = fix_menus(fixes.get(ids[s["식당ID"]], {}), menu, price, listed)
         raw_price = price
         price, price_note, calc_menus = meal_price(menu, price, listed)
         # 값을 다른 메뉴에서 가져왔으면 대표 메뉴 이름도 그 메뉴로 (이름과 가격이 어긋나지 않게)
@@ -233,7 +241,7 @@ def agent_stores(place, path=DB):
         result.append({"id": s["id"], "area": 0, "name": s["name"], "cat": s["kcat"], "category": category(s["cat"]), "menu": s["menu"] or "",
                        "price": s["price"], "soup": s["soup"], "lat": s["lat"], "lng": s["lng"],
                        "rate": None, "cnt": s["cnt"], "solo_seat": s["solo_seat"], "dist_m": dist, "dist_from": "내 위치",
-                       "walk_min": math.ceil(dist / 67), "real": True,
+                       "walk_min": distance_rules.walk_min(dist), "real": True,
                        "seen": s["seen"] or s["checked"]})  # 가격 확인한 날 (가격 에이전트의 확실도)
     return result
 
