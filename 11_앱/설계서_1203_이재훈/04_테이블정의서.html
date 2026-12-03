@@ -1,0 +1,501 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>혼밥친구 테이블 정의서</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400..800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="설계서.css">
+<style>
+/* 16:9 (13.33in x 7.5in) */
+.page { width: 338.67mm; min-height: 190.5mm; padding: 11mm 15mm 11mm; }
+.cover { min-height: 168mm; }
+@media print {
+  @page { size: 338.67mm 190.5mm; margin: 10mm 14mm 10mm; }
+  .page { width: auto; min-height: 0; padding: 0; }
+  .cover { min-height: 0; padding-top: 0; justify-content: flex-start; }
+  .cover .lead { margin-bottom: 14px; }
+  .cover .meta th, .cover .meta td { padding: 4px 0; }
+  .cover .box { margin-top: 12px !important; }
+  .cover .foot { margin-top: 12px; }
+  .page + .page { break-before: auto; }
+  .blk { break-inside: avoid; page-break-inside: avoid; }
+  .blk > h2 { margin-top: 0; }
+  .blk + .blk { margin-top: 4px; }
+}
+body { font-size: 13px; }
+.blk { break-inside: avoid; }
+h2 { font-size: 20px; margin-top: 22px; }
+/* 표 머리 상자 */
+.tinfo { width: 100%; border-collapse: collapse; font-size: 12px; margin: 4px 0 6px; break-inside: avoid; }
+.tinfo th { background: var(--soft); color: var(--navy); text-align: left; width: 92px; padding: 4px 8px; border: 1px solid var(--line); font-weight: 700; white-space: nowrap; }
+.tinfo td { padding: 4px 8px; border: 1px solid var(--line); }
+.tname { display: flex; align-items: baseline; gap: 12px; margin: 18px 0 4px; break-after: avoid; }
+.tname b { font-size: 16px; color: var(--navy); font-family: Consolas, monospace; }
+.tname span { font-size: 15px; font-weight: 700; }
+.tname em { font-style: normal; font-size: 12px; color: var(--gray); }
+/* 칸 정의 표 */
+table.col { width: 100%; border-collapse: collapse; font-size: 11.5px; margin-bottom: 8px; }
+table.col th { background: var(--navy); color: #fff; padding: 4px 6px; text-align: left; font-weight: 600; white-space: nowrap; }
+table.col td { padding: 3.5px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.col tr { break-inside: avoid; }
+table.col tr:nth-child(even) td { background: #F7F9FB; }
+table.col td:nth-child(1) { width: 26px; text-align: center; color: var(--gray); }
+table.col td:nth-child(2) { width: 118px; font-family: Consolas, monospace; font-weight: 700; color: var(--navy); }
+table.col td:nth-child(3) { width: 92px; font-weight: 600; }
+table.col td:nth-child(4) { width: 78px; font-family: Consolas, monospace; color: #444; }
+table.col td:nth-child(5) { width: 34px; text-align: center; }
+table.col td:nth-child(6) { width: 44px; text-align: center; }
+table.col td:nth-child(7) { width: 82px; font-family: Consolas, monospace; font-size: 11px; }
+table.col td:nth-child(8) { width: 230px; }
+.kv table.col td:nth-child(2) { width: 120px; }
+.pk2 { background: #FFE8A3; color: #7A5C00; font-size: 10px; font-weight: 800; padding: 0 4px; border-radius: 3px; }
+.fk2 { background: #DCE7F5; color: var(--navy); font-size: 10px; font-weight: 800; padding: 0 4px; border-radius: 3px; }
+.uq2 { background: #E7F2EC; color: var(--ok); font-size: 10px; font-weight: 800; padding: 0 4px; border-radius: 3px; }
+.n { color: var(--warm); font-weight: 700; }
+.y { color: var(--gray); }
+.ex { color: var(--gray); }
+.ex::before { content: "예) "; }
+table.list { width: 100%; border-collapse: collapse; font-size: 12px; }
+table.list th { background: var(--navy); color: #fff; padding: 5px 7px; text-align: left; }
+table.list td { padding: 2px 7px; line-height: 1.45; border-bottom: 1px solid var(--line); }
+table.list td.m { font-family: Consolas, monospace; font-weight: 700; color: var(--navy); }
+table.list tr.grp td { background: var(--soft); font-weight: 700; color: var(--navy); }
+</style>
+</head>
+<body>
+
+<div class="page cover">
+  <div class="bar"></div>
+  <p class="kicker">혼밥 · 팀 4P · DB 설계서 부속</p>
+  <h1>혼밥친구 테이블 정의서</h1>
+  <p class="lead">표마다 칸 이름 · 논리명 · 데이터 형식 · NULL · 키 · 기본값 · 제약 · 허용 값 · 설명 · 예시</p>
+  <table class="meta">
+    <tr><th>DB</th><td>Supabase PostgreSQL (서울) · 스키마 honbap, taste, app, private, public, auth</td></tr>
+    <tr><th>기준</th><td>2026-12-03 실제 DB에서 읽은 정의 (표 16개 · 보기 1개 · 제약 64개 · 인덱스 27개)</td></tr>
+    <tr><th>앱 저장소</th><td>public.kv 안의 JSON 칸은 앱 저장소 main <code>e663d5f</code> 코드와 실제 데이터로 확인</td></tr>
+    <tr><th>작성</th><td>이재훈 (DB 담당)</td></tr>
+  </table>
+  <div class="box" style="margin-top:24px; max-width:860px">
+    <b class="h">읽는 법</b>
+    <b>NULL</b>: <span class="n">N</span> 비울 수 없음 · <span class="y">Y</span> 비워도 됨 &nbsp;|&nbsp;
+    <b>키</b>: <span class="pk2">PK</span> 기본키 · <span class="fk2">FK</span> 외래키 · <span class="uq2">UQ</span> 겹치면 안 됨 &nbsp;|&nbsp;
+    <b>자동 번호</b>: identity(ALWAYS), 직접 넣을 수 없고 DB가 1부터 매김 &nbsp;|&nbsp;
+    <b>CASCADE</b>: 위 표 줄을 지우면 이 표의 딸린 줄도 같이 지워짐 &nbsp;|&nbsp;
+    <b>시각</b>: timestamptz는 UTC로 저장하고 화면에서 한국 시각으로 보여 줌
+  </div>
+  <p class="foot" style="max-width:860px">근거: Supabase 실제 정의(2026-12-03 조회: information_schema, pg_constraint, pg_indexes, pg_policies, pg_views, 실제 kv 키·칸 이름), 앱 저장소 <code>honbap-vercel/agents/</code> diaries.py · auth.py · quota.py · feedback.py · ads.py · store_photos.py. 프로젝트 주소·키·메일 값은 넣지 않았습니다.</p>
+</div>
+
+<div class="page">
+<div class="blk">
+<h2>0. 테이블 목록</h2>
+<table class="list">
+  <thead><tr><th style="width:30px">No</th><th style="width:70px">스키마</th><th style="width:150px">테이블</th><th style="width:120px">논리명</th><th style="width:70px">줄 수</th><th>하는 일</th></tr></thead>
+  <tr class="grp"><td colspan="6">가게 DB — 동성로 혼밥 가게 원본 (누구나 읽기, 고치기는 관리자)</td></tr>
+  <tr><td>1</td><td>honbap</td><td class="m">restaurants</td><td>혼밥 가게</td><td>391</td><td>1인분이 되고 혼밥 후기 5명 이상인 가게</td></tr>
+  <tr><td>2</td><td>honbap</td><td class="m">evidence</td><td>판단 근거</td><td>782</td><td>가게를 넣은 근거: 1인분 메뉴, 혼밥 후기 수, 1인석</td></tr>
+  <tr><td>3</td><td>honbap</td><td class="m">main_menus</td><td>대표 메뉴</td><td>1,127</td><td>가게별 주요 요리와 가격</td></tr>
+  <tr><td>4</td><td>honbap</td><td class="m">search_log</td><td>지도 검색 기록</td><td>391</td><td>지도에서 같은 가게를 찾은 기록</td></tr>
+  <tr><td>5</td><td>taste</td><td class="m">solo_seats</td><td>1인석 기록</td><td>0</td><td>1인석·바 좌석 있음/없음 기록</td></tr>
+  <tr><td>6</td><td>honbap</td><td class="m">restaurant_summary</td><td>혼밥 가게 요약 (보기)</td><td>391</td><td>가게 + 1인분 메뉴 + 혼밥 후기 수 + 1인석을 한 줄로</td></tr>
+  <tr class="grp"><td colspan="6">매주 갱신 — 새로 연 가게·폐업·후기 다시 보기 (관리자만 읽기)</td></tr>
+  <tr><td>7</td><td>honbap</td><td class="m">known_shops</td><td>본 가게 전체</td><td>1,348</td><td>처음 수집 때 본 동성로 가게 전체. 새 가게 가리기</td></tr>
+  <tr><td>8</td><td>honbap</td><td class="m">check_queue</td><td>확인 대기</td><td>8</td><td>사람(브라우저)이 지도에서 확인할 일 목록</td></tr>
+  <tr><td>9</td><td>honbap</td><td class="m">recheck_targets</td><td>다시 볼 가게</td><td>124</td><td>1인분은 되는데 혼밥 후기가 5명 미만인 가게</td></tr>
+  <tr><td>10</td><td>honbap</td><td class="m">recheck_log</td><td>다시 본 기록</td><td>0</td><td>다시 볼 가게를 다시 본 결과</td></tr>
+  <tr><td>11</td><td>honbap</td><td class="m">closed_log</td><td>폐업 기록</td><td>0</td><td>폐업으로 뺀 가게</td></tr>
+  <tr><td>12</td><td>honbap</td><td class="m">weekly_runs</td><td>매주 갱신 실행</td><td>1</td><td>매주 갱신이 돈 기록</td></tr>
+  <tr><td>13</td><td>honbap</td><td class="m">settings</td><td>설정</td><td>10</td><td>DB 기준 값과 처리방침 판</td></tr>
+  <tr class="grp"><td colspan="6">회원과 운영</td></tr>
+  <tr><td>14</td><td>auth</td><td class="m">users</td><td>구글 계정</td><td>10</td><td>Supabase가 관리하는 로그인 계정 (쓰는 칸만 정리)</td></tr>
+  <tr><td>15</td><td>app</td><td class="m">consents</td><td>가입 동의</td><td>10</td><td>필수 동의 3개와 처리방침 판</td></tr>
+  <tr><td>16</td><td>app</td><td class="m">events</td><td>이용 통계</td><td>446</td><td>익명 방문자 행동 (400일 뒤 자동 삭제)</td></tr>
+  <tr><td>17</td><td>private</td><td class="m">admins</td><td>관리자 명단</td><td>4</td><td>관리자 계정</td></tr>
+  <tr class="grp"><td colspan="6">앱 저장소</td></tr>
+  <tr><td>18</td><td>public</td><td class="m">kv</td><td>앱 저장소</td><td>47</td><td>앱 서버가 키 + JSON으로 저장하는 사용자 데이터 (5장에 키별 JSON 칸 정의)</td></tr>
+</table>
+</div>
+</div>
+
+<!-- =================== 가게 DB =================== -->
+<div class="page">
+<div class="blk">
+<h2>1. 가게 DB</h2>
+
+<div class="tname"><b>honbap.restaurants</b><span>혼밥 가게</span><em>391줄</em></div>
+<table class="col">
+  <thead><tr><th>No</th><th>칸 이름</th><th>논리명</th><th>형식</th><th>NULL</th><th>키</th><th>기본값</th><th>제약 · 허용 값</th><th>설명 · 예시</th></tr></thead>
+  <tr><td>1</td><td>restaurant_id</td><td>식당ID</td><td>text</td><td class="n">N</td><td><span class="pk2">PK</span></td><td></td><td>겹치면 안 됨</td><td>상가정보 번호 20자. 매주 갱신으로 들어온 새 가게는 <code>L</code>로 시작 <span class="ex">MA0101…</span></td></tr>
+  <tr><td>2</td><td>name</td><td>상호</td><td>text</td><td class="n">N</td><td></td><td></td><td></td><td>가게 이름</td></tr>
+  <tr><td>3</td><td>category</td><td>업종</td><td>text</td><td class="y">Y</td><td></td><td></td><td></td><td>상가정보 업종 (지금 26종) <span class="ex">국수/칼국수, 일식 카레/돈가스/덮밥</span></td></tr>
+  <tr><td>4</td><td>gu</td><td>구군</td><td>text</td><td class="n">N</td><td></td><td></td><td></td><td><span class="ex">중구</span></td></tr>
+  <tr><td>5</td><td>dong</td><td>행정동</td><td>text</td><td class="y">Y</td><td></td><td></td><td></td><td>성내1동 211 · 성내2동 169 · 성내3동 11</td></tr>
+  <tr><td>6</td><td>road_address</td><td>도로명주소</td><td>text</td><td class="n">N</td><td></td><td></td><td></td><td>대구 중구 …로 00</td></tr>
+  <tr><td>7</td><td>lat</td><td>위도</td><td>float8</td><td class="n">N</td><td></td><td></td><td>33 이상 39 이하 (한국 안)</td><td>거리 계산에 씀 <span class="ex">35.869</span></td></tr>
+  <tr><td>8</td><td>lng</td><td>경도</td><td>float8</td><td class="n">N</td><td></td><td></td><td>124 이상 132 이하</td><td><span class="ex">128.596</span></td></tr>
+  <tr><td>9</td><td>map_url</td><td>지도 링크</td><td>text</td><td class="y">Y</td><td></td><td></td><td></td><td>네이버 지도(없으면 카카오맵) 가게 주소. 공개 저장소에 올리지 않음</td></tr>
+  <tr><td>10</td><td>map_place_id</td><td>지도 가게 번호</td><td>text</td><td class="y">Y</td><td></td><td></td><td>N(네이버) / K(카카오) + 번호</td><td>같은 지도 가게인지 가리는 데 씀</td></tr>
+  <tr><td>11</td><td>first_added</td><td>처음 넣은 날</td><td>date</td><td class="n">N</td><td></td><td></td><td></td><td><span class="ex">2026-11-26</span></td></tr>
+  <tr><td>12</td><td>last_checked</td><td>마지막 확인일</td><td>date</td><td class="n">N</td><td></td><td></td><td></td><td>지도에서 마지막으로 본 날</td></tr>
+  <tr><td>13</td><td>merged_ids</td><td>겹친 ID</td><td>text</td><td class="y">Y</td><td></td><td></td><td>"; "로 나눔</td><td>같은 지도 가게라 합친 다른 목록 번호</td></tr>
+</table>
+</div>
+
+<div class="blk">
+<div class="tname"><b>honbap.evidence</b><span>판단 근거</span><em>782줄 (일인메뉴 391 · 혼밥후기수 391)</em></div>
+<table class="col">
+  <thead><tr><th>No</th><th>칸 이름</th><th>논리명</th><th>형식</th><th>NULL</th><th>키</th><th>기본값</th><th>제약 · 허용 값</th><th>설명 · 예시</th></tr></thead>
+  <tr><td>1</td><td>evidence_id</td><td>근거 번호</td><td>bigint</td><td class="n">N</td><td><span class="pk2">PK</span></td><td>자동 번호</td><td></td><td></td></tr>
+  <tr><td>2</td><td>restaurant_id</td><td>식당ID</td><td>text</td><td class="n">N</td><td><span class="fk2">FK</span></td><td></td><td>restaurants에 있어야 함</td><td></td></tr>
+  <tr><td>3</td><td>item</td><td>항목</td><td>text</td><td class="n">N</td><td></td><td></td><td>일인메뉴 · 최소주문 · 크기세트만 · 혼밥후기수 · 1인석</td><td>무엇에 대한 근거인지</td></tr>
+  <tr><td>4</td><td>menu_name</td><td>메뉴명</td><td>text</td><td class="y">Y</td><td></td><td></td><td></td><td><span class="ex">김치찌개</span></td></tr>
+  <tr><td>5</td><td>servings</td><td>인분</td><td>int</td><td class="y">Y</td><td></td><td></td><td>1 이상</td><td>몇 인분 메뉴인지</td></tr>
+  <tr><td>6</td><td>price</td><td>가격(원)</td><td>int</td><td class="y">Y</td><td></td><td></td><td>0보다 큼</td><td><span class="ex">9000</span></td></tr>
+  <tr><td>7</td><td>count_value</td><td>수</td><td>int</td><td class="y">Y</td><td></td><td></td><td>0 이상</td><td>혼밥후기수: '혼밥하기 좋아요' 수 · 1인석: 1=있음 0=없음</td></tr>
+  <tr><td>8</td><td>summary</td><td>요지</td><td>text</td><td class="n">N</td><td></td><td></td><td></td><td>화면에 보인 글 그대로</td></tr>
+  <tr><td>9</td><td>judgment</td><td>판단</td><td>text</td><td class="y">Y</td><td></td><td></td><td></td><td>어떻게 그렇게 봤는지</td></tr>
+  <tr><td>10</td><td>source</td><td>출처</td><td>text</td><td class="n">N</td><td></td><td></td><td>메뉴글 · 메뉴사진 · 카카오메뉴 · 리뷰키워드 · 혼밥일기 · 정보탭</td><td>지금 메뉴글 368 · 리뷰키워드 391 · 카카오메뉴 14 · 메뉴사진 9</td></tr>
+  <tr><td>11</td><td>source_url</td><td>주소 링크</td><td>text</td><td class="y">Y</td><td></td><td></td><td></td><td>근거를 본 화면 주소</td></tr>
+  <tr><td>12</td><td>seen_on</td><td>본 날</td><td>date</td><td class="n">N</td><td></td><td></td><td></td><td></td></tr>
+  <tr><td>13</td><td>status</td><td>상태</td><td>text</td><td class="n">N</td><td></td><td></td><td>사람확인 · 검토전</td><td>AI가 본 값은 검토전, 사람이 확인하면 사람확인</td></tr>
+  <tr><td>14</td><td>checker</td><td>확인자</td><td>text</td><td class="y">Y</td><td></td><td></td><td>사람확인이면 필수</td><td>확인한 사람 이름</td></tr>
+</table>
+</div>
+</div>
+
+<div class="page">
+<div class="blk">
+<div class="tname" style="margin-top:0"><b>honbap.main_menus</b><span>대표 메뉴</span><em>1,127줄 (단품 1,052 · 크기·세트 64 · 무게 11)</em></div>
+<table class="col">
+  <thead><tr><th>No</th><th>칸 이름</th><th>논리명</th><th>형식</th><th>NULL</th><th>키</th><th>기본값</th><th>제약 · 허용 값</th><th>설명 · 예시</th></tr></thead>
+  <tr><td>1</td><td>main_menu_id</td><td>메뉴 번호</td><td>bigint</td><td class="n">N</td><td><span class="pk2">PK</span></td><td>자동 번호</td><td></td><td></td></tr>
+  <tr><td>2</td><td>restaurant_id</td><td>식당ID</td><td>text</td><td class="n">N</td><td><span class="fk2">FK</span></td><td></td><td></td><td></td></tr>
+  <tr><td>3</td><td>menu_name</td><td>메뉴명</td><td>text</td><td class="n">N</td><td></td><td></td><td></td><td><span class="ex">돈코츠라멘</span></td></tr>
+  <tr><td>4</td><td>price</td><td>가격(원)</td><td>int</td><td class="y">Y</td><td></td><td></td><td>0보다 큼</td><td>메뉴판에 가격이 없으면 비움</td></tr>
+  <tr><td>5</td><td>price_unit</td><td>가격 단위</td><td>text</td><td class="y">Y</td><td></td><td></td><td>단품 · 크기·세트 · 무게</td><td>크기·세트만 있으면 혼자 먹기 어려운 메뉴로 봄</td></tr>
+  <tr><td>6</td><td>maybe_side</td><td>곁들임일 수 있음</td><td>bool</td><td class="n">N</td><td></td><td>false</td><td></td><td>사이드 메뉴일 수 있어 한 끼 값에서 뺄지 볼 때</td></tr>
+  <tr><td>7</td><td>seen_on</td><td>본 날</td><td>date</td><td class="n">N</td><td></td><td></td><td></td><td></td></tr>
+</table>
+</div>
+
+<div class="blk">
+<div class="tname"><b>honbap.search_log</b><span>지도 검색 기록</span><em>391줄</em></div>
+<table class="col">
+  <thead><tr><th>No</th><th>칸 이름</th><th>논리명</th><th>형식</th><th>NULL</th><th>키</th><th>기본값</th><th>제약 · 허용 값</th><th>설명 · 예시</th></tr></thead>
+  <tr><td>1</td><td>log_id</td><td>기록 번호</td><td>bigint</td><td class="n">N</td><td><span class="pk2">PK</span></td><td>자동 번호</td><td></td><td></td></tr>
+  <tr><td>2</td><td>restaurant_id</td><td>식당ID</td><td>text</td><td class="n">N</td><td><span class="fk2">FK</span></td><td></td><td></td><td></td></tr>
+  <tr><td>3</td><td>searched_on</td><td>찾은 날</td><td>date</td><td class="n">N</td><td></td><td></td><td></td><td></td></tr>
+  <tr><td>4</td><td>place</td><td>찾은 곳</td><td>text</td><td class="n">N</td><td></td><td></td><td></td><td>네이버 지도 387 · 카카오맵 4</td></tr>
+  <tr><td>5</td><td>result</td><td>결과</td><td>text</td><td class="n">N</td><td></td><td></td><td>있음 · 없음 · 못 찾음 · 막힘</td><td>DB에 든 가게는 모두 '있음'</td></tr>
+  <tr><td>6</td><td>memo</td><td>메모</td><td>text</td><td class="y">Y</td><td></td><td></td><td></td><td></td></tr>
+</table>
+</div>
+
+<div class="blk">
+<div class="tname"><b>taste.solo_seats</b><span>1인석 기록</span><em>0줄</em></div>
+<table class="col">
+  <thead><tr><th>No</th><th>칸 이름</th><th>논리명</th><th>형식</th><th>NULL</th><th>키</th><th>기본값</th><th>제약 · 허용 값</th><th>설명 · 예시</th></tr></thead>
+  <tr><td>1</td><td>seat_id</td><td>기록 번호</td><td>bigint</td><td class="n">N</td><td><span class="pk2">PK</span></td><td>자동 번호</td><td></td><td></td></tr>
+  <tr><td>2</td><td>restaurant_id</td><td>식당ID</td><td>text</td><td class="n">N</td><td><span class="fk2">FK</span></td><td></td><td></td><td></td></tr>
+  <tr><td>3</td><td>has_solo_seat</td><td>1인석 있음</td><td>bool</td><td class="n">N</td><td></td><td></td><td></td><td>있음 true · 없음 false</td></tr>
+  <tr><td>4</td><td>seen_on</td><td>본 날</td><td>date</td><td class="n">N</td><td></td><td></td><td></td><td>일기를 쓴 날 또는 확인한 날</td></tr>
+  <tr><td>5</td><td>note</td><td>요지</td><td>text</td><td class="y">Y</td><td></td><td></td><td>200자 이하</td><td></td></tr>
+  <tr><td>6</td><td>checker</td><td>확인자</td><td>text</td><td class="y">Y</td><td></td><td></td><td></td><td>사람이 확인했으면 이름</td></tr>
+  <tr><td>7</td><td>created_at</td><td>넣은 시각</td><td>timestamptz</td><td class="n">N</td><td></td><td>now()</td><td></td><td></td></tr>
+</table>
+</div>
+
+<div class="blk">
+<div class="tname"><b>honbap.restaurant_summary</b><span>혼밥 가게 요약 (보기 VIEW)</span><em>391줄</em></div>
+<table class="col">
+  <thead><tr><th>No</th><th>칸 이름</th><th>논리명</th><th>형식</th><th>NULL</th><th>키</th><th>기본값</th><th>계산 방법</th><th>설명</th></tr></thead>
+  <tr><td>1~8</td><td>restaurant_id … map_url</td><td>가게 기본 정보</td><td></td><td></td><td></td><td></td><td>restaurants 그대로 (id, 상호, 업종, 동, 주소, 위도, 경도, 지도 링크)</td><td></td></tr>
+  <tr><td>9</td><td>solo_review_count</td><td>혼밥 후기 수</td><td>int</td><td class="y">Y</td><td></td><td></td><td>evidence '혼밥후기수' 중 가장 최근 값</td><td>혼밥 점수의 바탕</td></tr>
+  <tr><td>10</td><td>one_serving_menus</td><td>1인분 메뉴</td><td>text</td><td class="y">Y</td><td></td><td></td><td>evidence '일인메뉴'의 메뉴명 + 가격을 "; "로 이음</td><td><span class="ex">김치찌개 9000원</span></td></tr>
+  <tr><td>11</td><td>last_checked</td><td>마지막 확인일</td><td>date</td><td></td><td></td><td></td><td>restaurants 그대로</td><td></td></tr>
+  <tr><td>12</td><td>solo_seat</td><td>1인석</td><td>text</td><td class="y">Y</td><td></td><td></td><td>출처별 최신 기록 중 하나라도 있으면 '있음', 기록은 있는데 다 없으면 '없음', 기록이 없으면 비움</td><td>evidence '1인석' + taste.solo_seats</td></tr>
+  <tr><td>13</td><td>solo_seat_sources</td><td>1인석 출처</td><td>text</td><td class="y">Y</td><td></td><td></td><td>'있음'이라고 한 출처를 ", "로 이음</td><td><span class="ex">혼밥일기</span></td></tr>
+</table>
+</div>
+</div>
+
+<!-- =================== 매주 갱신 =================== -->
+<div class="page">
+<div class="blk">
+<h2>2. 매주 갱신 표</h2>
+<p class="muted">매주 월요일 09:00(한국) 예약 작업 <code>honbap-weekly</code>가 공공 인허가 자료를 받아 새 가게·폐업을 비교하고, 확인할 일을 쌓습니다. 이 표들은 <b>관리자만 읽을 수 있고</b>, 갱신 함수가 서비스 키로 씁니다. 아직 DB에 없는 가게나 이미 지운 가게를 다루므로 restaurants와 외래키로 잇지 않았습니다.</p>
+
+<div class="tname"><b>honbap.known_shops</b><span>본 가게 전체</span><em>1,348줄 · RLS 켬, 규칙 없음(서비스 키만)</em></div>
+<table class="col">
+  <thead><tr><th>No</th><th>칸 이름</th><th>논리명</th><th>형식</th><th>NULL</th><th>키</th><th>기본값</th><th>제약 · 허용 값</th><th>설명 · 예시</th></tr></thead>
+  <tr><td>1</td><td>collect_id</td><td>수집ID</td><td>text</td><td class="n">N</td><td><span class="pk2">PK</span></td><td></td><td></td><td>처음 수집 목록의 번호</td></tr>
+  <tr><td>2</td><td>name</td><td>상호</td><td>text</td><td class="n">N</td><td></td><td></td><td></td><td></td></tr>
+  <tr><td>3</td><td>road_address</td><td>도로명주소</td><td>text</td><td class="n">N</td><td></td><td></td><td></td><td></td></tr>
+  <tr><td>4</td><td>lat · lng</td><td>위도 · 경도</td><td>float8</td><td class="y">Y</td><td></td><td></td><td></td><td></td></tr>
+  <tr><td>5</td><td>dong</td><td>행정동</td><td>text</td><td class="y">Y</td><td></td><td></td><td></td><td></td></tr>
+</table>
+</div>
+
+<div class="blk">
+<div class="tname"><b>honbap.check_queue</b><span>확인 대기</span><em>8줄 · 관리자 읽기·고치기</em></div>
+<table class="col">
+  <thead><tr><th>No</th><th>칸 이름</th><th>논리명</th><th>형식</th><th>NULL</th><th>키</th><th>기본값</th><th>제약 · 허용 값</th><th>설명 · 예시</th></tr></thead>
+  <tr><td>1</td><td>queue_id</td><td>대기 번호</td><td>bigint</td><td class="n">N</td><td><span class="pk2">PK</span></td><td>자동 번호</td><td></td><td></td></tr>
+  <tr><td>2</td><td>kind</td><td>종류</td><td>text</td><td class="n">N</td><td><span class="uq2">UQ</span></td><td></td><td>새가게 · 후기다시보기</td><td></td></tr>
+  <tr><td>3</td><td>target_key</td><td>대상</td><td>text</td><td class="n">N</td><td><span class="uq2">UQ</span></td><td></td><td></td><td>인허가 관리번호 또는 식당ID</td></tr>
+  <tr><td>4</td><td>name</td><td>상호</td><td>text</td><td class="y">Y</td><td></td><td></td><td></td><td></td></tr>
+  <tr><td>5</td><td>road_address</td><td>도로명주소</td><td>text</td><td class="y">Y</td><td></td><td></td><td></td><td></td></tr>
+  <tr><td>6</td><td>map_url</td><td>지도 링크</td><td>text</td><td class="y">Y</td><td></td><td></td><td></td><td>이미 아는 가게면</td></tr>
+  <tr><td>7</td><td>due_on</td><td>볼 날</td><td>date</td><td class="n">N</td><td><span class="uq2">UQ</span></td><td></td><td></td><td>못 찾은 새 가게는 2·4·8주 뒤로 다시 쌓음</td></tr>
+  <tr><td>8</td><td>status</td><td>상태</td><td>text</td><td class="n">N</td><td></td><td>'대기'</td><td>대기 · 처리중 · 완료 · 멈춤</td><td>멈춤: 캡차 등으로 사람이 봐야 함</td></tr>
+  <tr><td>9</td><td>result</td><td>결과</td><td>jsonb</td><td class="y">Y</td><td></td><td></td><td></td><td>지도에서 본 판정 결과</td></tr>
+  <tr><td>10</td><td>note</td><td>메모</td><td>text</td><td class="y">Y</td><td></td><td></td><td></td><td></td></tr>
+  <tr><td>11</td><td>created_at</td><td>쌓은 시각</td><td>timestamptz</td><td class="n">N</td><td></td><td>now()</td><td></td><td></td></tr>
+  <tr><td>12</td><td>done_at</td><td>끝낸 시각</td><td>timestamptz</td><td class="y">Y</td><td></td><td></td><td></td><td></td></tr>
+  <tr><td>13</td><td>info</td><td>후보 정보</td><td>jsonb</td><td class="y">Y</td><td></td><td></td><td></td><td>인허가: 관리번호 · 업태 · 인허가일 · 좌표 · 행정동 추정</td></tr>
+</table>
+</div>
+
+<div class="blk">
+<div class="tname"><b>honbap.recheck_targets</b><span>다시 볼 가게</span><em>124줄 · 관리자 읽기</em></div>
+<table class="col">
+  <thead><tr><th>No</th><th>칸 이름</th><th>논리명</th><th>형식</th><th>NULL</th><th>키</th><th>기본값</th><th>제약 · 허용 값</th><th>설명 · 예시</th></tr></thead>
+  <tr><td>1</td><td>target_key</td><td>대상</td><td>text</td><td class="n">N</td><td><span class="pk2">PK</span></td><td></td><td></td><td>식당ID 또는 인허가 관리번호</td></tr>
+  <tr><td>2</td><td>kind</td><td>종류</td><td>text</td><td class="n">N</td><td></td><td></td><td>새가게 · 기존</td><td>기존: 처음 수집 때 후기가 모자랐던 가게</td></tr>
+  <tr><td>3</td><td>name</td><td>상호</td><td>text</td><td class="n">N</td><td></td><td></td><td></td><td></td></tr>
+  <tr><td>4</td><td>road_address · map_url</td><td>주소 · 지도 링크</td><td>text</td><td class="y">Y</td><td></td><td></td><td></td><td></td></tr>
+  <tr><td>5</td><td>first_seen</td><td>처음 본 날</td><td>date</td><td class="n">N</td><td></td><td></td><td></td><td>새 가게는 이 날부터 2·4·8주 뒤, 그 뒤엔 매달 다시 봄</td></tr>
+  <tr><td>6</td><td>judgment</td><td>판정</td><td>jsonb</td><td class="y">Y</td><td></td><td></td><td></td><td>1인분 판정 결과. 후기가 5명을 넘으면 이것으로 DB에 넣음</td></tr>
+  <tr><td>7</td><td>created_at</td><td>넣은 시각</td><td>timestamptz</td><td class="n">N</td><td></td><td>now()</td><td></td><td></td></tr>
+</table>
+</div>
+</div>
+
+<div class="page">
+<div class="blk">
+<div class="tname" style="margin-top:0"><b>honbap.recheck_log</b><span>다시 본 기록</span><em>0줄 · 인덱스 recheck_log_target_idx (target_key, seen_on DESC)</em></div>
+<table class="col">
+  <thead><tr><th>No</th><th>칸 이름</th><th>논리명</th><th>형식</th><th>NULL</th><th>키</th><th>기본값</th><th>제약 · 허용 값</th><th>설명 · 예시</th></tr></thead>
+  <tr><td>1</td><td>log_id</td><td>기록 번호</td><td>bigint</td><td class="n">N</td><td><span class="pk2">PK</span></td><td>자동 번호</td><td></td><td></td></tr>
+  <tr><td>2</td><td>target_key</td><td>대상</td><td>text</td><td class="n">N</td><td><span class="fk2">FK</span></td><td></td><td>→ recheck_targets (CASCADE)</td><td></td></tr>
+  <tr><td>3</td><td>seen_on</td><td>본 날</td><td>date</td><td class="n">N</td><td></td><td></td><td></td><td></td></tr>
+  <tr><td>4</td><td>found</td><td>찾음</td><td>text</td><td class="n">N</td><td></td><td></td><td>예 · 아니오</td><td>지도에서 찾았는지</td></tr>
+  <tr><td>5</td><td>count_value</td><td>후기 수</td><td>int</td><td class="y">Y</td><td></td><td></td><td>0 이상</td><td>'혼밥하기 좋아요' 수</td></tr>
+  <tr><td>6</td><td>link · memo</td><td>링크 · 메모</td><td>text</td><td class="y">Y</td><td></td><td></td><td></td><td></td></tr>
+</table>
+</div>
+
+<div class="blk">
+<div class="tname"><b>honbap.closed_log</b><span>폐업 기록</span><em>0줄</em></div>
+<table class="col">
+  <thead><tr><th>No</th><th>칸 이름</th><th>논리명</th><th>형식</th><th>NULL</th><th>키</th><th>기본값</th><th>제약 · 허용 값</th><th>설명 · 예시</th></tr></thead>
+  <tr><td>1</td><td>log_id</td><td>기록 번호</td><td>bigint</td><td class="n">N</td><td><span class="pk2">PK</span></td><td>자동 번호</td><td></td><td></td></tr>
+  <tr><td>2</td><td>restaurant_id</td><td>식당ID</td><td>text</td><td class="n">N</td><td></td><td></td><td>외래키 아님</td><td>가게 줄은 이미 지웠으므로 번호만 남김</td></tr>
+  <tr><td>3</td><td>name</td><td>상호</td><td>text</td><td class="n">N</td><td></td><td></td><td></td><td></td></tr>
+  <tr><td>4</td><td>permit_name</td><td>인허가 상호</td><td>text</td><td class="y">Y</td><td></td><td></td><td></td><td>인허가 자료의 이름</td></tr>
+  <tr><td>5</td><td>closed_on</td><td>폐업일</td><td>date</td><td class="y">Y</td><td></td><td></td><td></td><td></td></tr>
+  <tr><td>6</td><td>mng_no</td><td>관리번호</td><td>text</td><td class="y">Y</td><td></td><td></td><td></td><td>인허가 관리번호</td></tr>
+  <tr><td>7</td><td>road_address</td><td>도로명주소</td><td>text</td><td class="y">Y</td><td></td><td></td><td></td><td></td></tr>
+  <tr><td>8</td><td>applied_at</td><td>반영 시각</td><td>timestamptz</td><td class="n">N</td><td></td><td>now()</td><td></td><td></td></tr>
+</table>
+</div>
+
+<div class="blk">
+<div class="tname"><b>honbap.weekly_runs</b><span>매주 갱신 실행</span><em>1줄</em></div>
+<table class="col">
+  <thead><tr><th>No</th><th>칸 이름</th><th>논리명</th><th>형식</th><th>NULL</th><th>키</th><th>기본값</th><th>제약 · 허용 값</th><th>설명 · 예시</th></tr></thead>
+  <tr><td>1</td><td>run_id</td><td>실행 번호</td><td>bigint</td><td class="n">N</td><td><span class="pk2">PK</span></td><td>자동 번호</td><td></td><td></td></tr>
+  <tr><td>2</td><td>started_at</td><td>시작</td><td>timestamptz</td><td class="n">N</td><td></td><td>now()</td><td></td><td></td></tr>
+  <tr><td>3</td><td>finished_at</td><td>끝</td><td>timestamptz</td><td class="y">Y</td><td></td><td></td><td></td><td></td></tr>
+  <tr><td>4</td><td>since</td><td>기준일</td><td>date</td><td class="n">N</td><td></td><td></td><td></td><td>이 날 이후 바뀐 인허가를 봄</td></tr>
+  <tr><td>5</td><td>status</td><td>상태</td><td>text</td><td class="n">N</td><td></td><td></td><td>도는중 · 끝 · 멈춤</td><td></td></tr>
+  <tr><td>6</td><td>read_rows</td><td>읽은 줄</td><td>int</td><td class="y">Y</td><td></td><td></td><td></td><td>받은 인허가 줄 수</td></tr>
+  <tr><td>7</td><td>new_count · closed_count · recheck_count</td><td>새 가게 · 폐업 · 다시 볼 수</td><td>int</td><td class="y">Y</td><td></td><td></td><td></td><td></td></tr>
+  <tr><td>8</td><td>message</td><td>메시지</td><td>text</td><td class="y">Y</td><td></td><td></td><td></td><td>멈췄을 때 이유</td></tr>
+</table>
+</div>
+
+<div class="blk">
+<div class="tname"><b>honbap.settings</b><span>설정</span><em>10줄 · 읽기 누구나</em></div>
+<table class="col">
+  <thead><tr><th>No</th><th>칸 이름</th><th>논리명</th><th>형식</th><th>NULL</th><th>키</th><th>기본값</th><th>제약 · 허용 값</th><th>설명 · 예시</th></tr></thead>
+  <tr><td>1</td><td>name</td><td>이름</td><td>text</td><td class="n">N</td><td><span class="pk2">PK</span></td><td></td><td></td><td>지금 들어 있는 이름: policy_version(처리방침 판, 2026-12-03) · 대상 · 넣는조건 · 뺀것 · 혼밥후기_기준(5) · 혼밥점수_기준 · 1인석 · 매주갱신 · last_compare · 만든날</td></tr>
+  <tr><td>2</td><td>value</td><td>값</td><td>text</td><td class="n">N</td><td></td><td></td><td></td><td><span class="ex">넣는조건 = 찾음=예 + 주요 요리 1인분 + 혼밥하기 좋아요 5명 이상</span></td></tr>
+</table>
+</div>
+</div>
+
+<!-- =================== 회원과 운영 =================== -->
+<div class="page">
+<div class="blk">
+<h2>3. 회원과 운영</h2>
+
+<div class="tname" style="margin-top:6px"><b>auth.users</b><span>구글 계정</span><em>10줄 · Supabase Auth가 관리 (앱이 쓰는 칸만)</em></div>
+<table class="col">
+  <thead><tr><th>No</th><th>칸 이름</th><th>논리명</th><th>형식</th><th>NULL</th><th>키</th><th>기본값</th><th>제약 · 허용 값</th><th>설명 · 예시</th></tr></thead>
+  <tr><td>1</td><td>id</td><td>계정 번호</td><td>uuid</td><td class="n">N</td><td><span class="pk2">PK</span></td><td>자동</td><td></td><td>consents · admins가 봄</td></tr>
+  <tr><td>2</td><td>email</td><td>구글 메일</td><td>text</td><td class="y">Y</td><td></td><td></td><td></td><td>앱 저장소에서는 이 메일의 해시로 사용자를 가림</td></tr>
+  <tr><td>3</td><td>created_at · last_sign_in_at</td><td>만든 시각 · 마지막 로그인</td><td>timestamptz</td><td class="y">Y</td><td></td><td></td><td></td><td>하루 넘게 동의가 없는 빈 계정 정리에 씀</td></tr>
+</table>
+</div>
+
+<div class="blk">
+<div class="tname"><b>app.consents</b><span>가입 동의</span><em>10줄</em></div>
+<table class="col">
+  <thead><tr><th>No</th><th>칸 이름</th><th>논리명</th><th>형식</th><th>NULL</th><th>키</th><th>기본값</th><th>제약 · 허용 값</th><th>설명 · 예시</th></tr></thead>
+  <tr><td>1</td><td>user_id</td><td>계정 번호</td><td>uuid</td><td class="n">N</td><td><span class="pk2">PK</span> <span class="fk2">FK</span></td><td>auth.uid()</td><td></td><td>로그인한 사람으로 자동</td></tr>
+  <tr><td>2</td><td>policy_version</td><td>처리방침 판</td><td>text</td><td class="n">N</td><td></td><td></td><td>1~40자 · 트리거가 지금 판인지 확인</td><td><span class="ex">2026-12-03</span></td></tr>
+  <tr><td>3</td><td>privacy</td><td>개인정보 수집·이용 동의</td><td>bool</td><td class="n">N</td><td></td><td></td><td>반드시 true</td><td>[필수]</td></tr>
+  <tr><td>4</td><td>ai</td><td>AI 추천 전송 동의</td><td>bool</td><td class="n">N</td><td></td><td></td><td>반드시 true</td><td>[필수] 추천에 보내는 내용</td></tr>
+  <tr><td>5</td><td>age14</td><td>만 14세 이상</td><td>bool</td><td class="n">N</td><td></td><td></td><td>반드시 true</td><td>[필수]</td></tr>
+  <tr><td>6</td><td>source</td><td>동의한 곳</td><td>text</td><td class="n">N</td><td></td><td>'app'</td><td>app · web</td><td>웹을 닫아 지금은 app</td></tr>
+  <tr><td>7</td><td>agreed_at</td><td>동의 시각</td><td>timestamptz</td><td class="n">N</td><td></td><td>now()</td><td>트리거가 서버 시각으로 덮어씀</td><td></td></tr>
+</table>
+</div>
+
+<div class="blk">
+<div class="tname"><b>private.admins</b><span>관리자 명단</span><em>4줄 · RLS 켬, 규칙 없음(서비스 키만) · 확인은 private.is_admin()</em></div>
+<table class="col">
+  <thead><tr><th>No</th><th>칸 이름</th><th>논리명</th><th>형식</th><th>NULL</th><th>키</th><th>기본값</th><th>제약 · 허용 값</th><th>설명 · 예시</th></tr></thead>
+  <tr><td>1</td><td>user_id</td><td>계정 번호</td><td>uuid</td><td class="n">N</td><td><span class="pk2">PK</span> <span class="fk2">FK</span></td><td></td><td>→ auth.users (CASCADE)</td><td>관리자는 탈퇴 불가(실수 방지)</td></tr>
+  <tr><td>2</td><td>email</td><td>메일</td><td>text</td><td class="n">N</td><td></td><td></td><td></td><td></td></tr>
+  <tr><td>3</td><td>note</td><td>메모</td><td>text</td><td class="y">Y</td><td></td><td></td><td></td><td>맡은 일</td></tr>
+  <tr><td>4</td><td>added_at</td><td>넣은 시각</td><td>timestamptz</td><td class="n">N</td><td></td><td>now()</td><td></td><td></td></tr>
+</table>
+</div>
+</div>
+
+<div class="page">
+<div class="blk">
+<div class="tname" style="margin-top:0"><b>app.events</b><span>이용 통계</span><em>446줄 · 400일 지나면 매일 03:30 자동 삭제</em></div>
+<table class="col">
+  <thead><tr><th>No</th><th>칸 이름</th><th>논리명</th><th>형식</th><th>NULL</th><th>키</th><th>기본값</th><th>제약 · 허용 값</th><th>설명 · 예시</th></tr></thead>
+  <tr><td>1</td><td>event_id</td><td>번호</td><td>bigint</td><td class="n">N</td><td><span class="pk2">PK</span></td><td>자동 번호</td><td></td><td></td></tr>
+  <tr><td>2</td><td>at</td><td>시각</td><td>timestamptz</td><td class="n">N</td><td></td><td>now()</td><td></td><td></td></tr>
+  <tr><td>3</td><td>app</td><td>보낸 앱</td><td>text</td><td class="n">N</td><td></td><td></td><td>app · web</td><td></td></tr>
+  <tr><td>4</td><td>visitor</td><td>방문자</td><td>text</td><td class="n">N</td><td></td><td></td><td>16진수 16~32자</td><td>기기에 만든 무작위 번호 (사람을 알 수 없음)</td></tr>
+  <tr><td>5</td><td>session</td><td>방문 묶음</td><td>text</td><td class="n">N</td><td></td><td></td><td>16진수 8~32자</td><td>한 번 들어와서 나갈 때까지</td></tr>
+  <tr><td>6</td><td>name</td><td>행동</td><td>text</td><td class="n">N</td><td></td><td></td><td>visit · reco_shown · store_view · route_click · save · ad_view · ad_click</td><td>방문 · 추천 보임 · 가게 봄 · 길찾기 · 찜 · 광고 봄 · 광고 누름</td></tr>
+  <tr><td>7</td><td>rid</td><td>앱 가게 번호</td><td>int</td><td class="y">Y</td><td></td><td></td><td>1 ~ 1,000,000</td><td>1001부터 (가게 번호 짝은 9장)</td></tr>
+  <tr><td>8</td><td>ctx</td><td>화면</td><td>text</td><td class="y">Y</td><td></td><td></td><td>20자 이하</td><td>home · reco · map · diary · my</td></tr>
+  <tr><td>9</td><td>ref</td><td>들어온 곳</td><td>text</td><td class="y">Y</td><td></td><td></td><td>60자 이하</td><td>앞 페이지의 도메인</td></tr>
+  <tr><td>10</td><td>utm_source</td><td>유입 출처</td><td>text</td><td class="y">Y</td><td></td><td></td><td>40자 이하</td><td><span class="ex">instagram</span></td></tr>
+  <tr><td>11</td><td>utm_medium</td><td>유입 수단</td><td>text</td><td class="y">Y</td><td></td><td></td><td>40자 이하</td><td></td></tr>
+  <tr><td>12</td><td>utm_campaign</td><td>캠페인</td><td>text</td><td class="y">Y</td><td></td><td></td><td>60자 이하</td><td></td></tr>
+</table>
+</div>
+
+<div class="blk">
+<h2>4. 앱 저장소 표</h2>
+<div class="tname" style="margin-top:6px"><b>public.kv</b><span>앱 저장소</span><em>47줄 · RLS 켬, 규칙 없음(앱 서버 서비스 키만) · 매주 월 09:40 암호화 백업, 14일 보관</em></div>
+<table class="col">
+  <thead><tr><th>No</th><th>칸 이름</th><th>논리명</th><th>형식</th><th>NULL</th><th>키</th><th>기본값</th><th>제약 · 허용 값</th><th>설명 · 예시</th></tr></thead>
+  <tr><td>1</td><td>key</td><td>키</td><td>text</td><td class="n">N</td><td><span class="pk2">PK</span></td><td></td><td>"종류:번호" 규칙 (5장)</td><td><span class="ex">diary:u1a2b…</span></td></tr>
+  <tr><td>2</td><td>value</td><td>내용</td><td>jsonb</td><td class="n">N</td><td></td><td></td><td>키 종류마다 모양이 정해짐 (5장)</td><td></td></tr>
+  <tr><td>3</td><td>updated_at</td><td>바꾼 시각</td><td>timestamptz</td><td class="n">N</td><td></td><td>now()</td><td></td><td></td></tr>
+</table>
+<p class="muted">사용자 메일은 키에 그대로 쓰지 않습니다. <code>메일 해시</code> = SHA-256(메일) · <code>uid</code> = "u" + SHA-256(메일) 앞 20자. 앱 서버가 이 규칙으로 키를 만들고 관계를 지킵니다(DB 외래키 없음).</p>
+</div>
+</div>
+
+<!-- =================== kv JSON =================== -->
+<div class="page kv">
+<div class="blk">
+<h2>5. 앱 저장소 키별 JSON 칸 정의 (논리 테이블)</h2>
+<p class="muted">kv 한 줄 = 아래 논리 테이블의 한 줄입니다. 형식은 JSON 형식(string, int, bool, array, object), 제한은 앱 서버가 저장 전에 자르거나 거르는 값입니다.</p>
+
+<div class="tname"><b>user:&lt;메일 해시&gt;</b><span>계정</span><em>11줄 · 로그인할 때 씀 · 탈퇴 때 지움</em></div>
+<table class="col">
+  <thead><tr><th>No</th><th>칸</th><th>논리명</th><th>형식</th><th>필수</th><th>키</th><th>기본값</th><th>제한</th><th>설명</th></tr></thead>
+  <tr><td>1</td><td>email</td><td>구글 메일</td><td>string</td><td class="n">N</td><td></td><td></td><td></td><td>관리자 사용자 목록에 보임</td></tr>
+  <tr><td>2</td><td>name</td><td>구글 이름</td><td>string</td><td class="y">Y</td><td></td><td>""</td><td>40자 이하</td><td>비어 있으면 전에 적힌 이름 유지</td></tr>
+  <tr><td>3</td><td>first · seen</td><td>처음 · 마지막 방문</td><td>int (초)</td><td class="n">N</td><td></td><td></td><td></td><td>1970년부터 초(Unix 시각). first=0은 처음 온 날을 모르는 예전 계정</td></tr>
+  <tr><td>4</td><td>count</td><td>들어온 횟수</td><td>int</td><td class="n">N</td><td></td><td>1</td><td></td><td></td></tr>
+</table>
+</div>
+
+<div class="blk">
+<div class="tname"><b>diary:&lt;uid&gt;</b><span>계정 일기장</span><em>10줄 · 일기 글은 따로(dpost)</em></div>
+<table class="col">
+  <thead><tr><th>No</th><th>칸</th><th>논리명</th><th>형식</th><th>필수</th><th>키</th><th>기본값</th><th>제한</th><th>설명</th></tr></thead>
+  <tr><td>1</td><td>nick</td><td>이름</td><td>string</td><td class="n">N</td><td></td><td>'혼밥러'</td><td>12자</td><td>화면은 2~12자로 받음</td></tr>
+  <tr><td>2</td><td>av</td><td>아바타</td><td>string</td><td class="y">Y</td><td></td><td>''</td><td>8자</td><td></td></tr>
+  <tr><td>3</td><td>photo</td><td>프로필 사진</td><td>string</td><td class="y">Y</td><td></td><td>null</td><td>data URL 60,000자</td><td>240px 정사각형</td></tr>
+  <tr><td>4</td><td>saved</td><td>찜</td><td>int[]</td><td class="n">N</td><td><span class="fk2">FK</span></td><td>[]</td><td>200개, 겹침 없음</td><td>앱 가게 번호 rid. 본인에게만 보임</td></tr>
+  <tr><td>5</td><td>visits</td><td>다녀온 곳</td><td>[{rid, ts}]</td><td class="n">N</td><td><span class="fk2">FK</span></td><td>[]</td><td>400개</td><td></td></tr>
+  <tr><td>6</td><td>friends</td><td>이웃</td><td>string[]</td><td class="n">N</td><td></td><td>[]</td><td>500개</td><td>상대의 공개 번호</td></tr>
+  <tr><td>7</td><td>likes · shares</td><td>공감 · 공유</td><td>string[]</td><td class="n">N</td><td></td><td>[]</td><td>각 2,000개</td><td>"공개번호:글번호" (영문·숫자·_- 30자 : 24자)</td></tr>
+  <tr><td>8</td><td>comments</td><td>댓글</td><td>[{id, post, text, ts}]</td><td class="n">N</td><td></td><td>[]</td><td>1,000개, 글 200자</td><td>내가 남의 글에 단 댓글</td></tr>
+  <tr><td>9</td><td>gone</td><td>지운 일기</td><td>string[]</td><td class="y">Y</td><td></td><td></td><td>서버만 씀</td><td>두 기기에서 지운 글이 되살아나지 않게</td></tr>
+  <tr><td>10</td><td>tallied</td><td>합계에 넣은 가게</td><td>string[]</td><td class="y">Y</td><td></td><td></td><td>서버만 씀</td><td>가게 합계의 쓴 사람 수를 한 사람 한 번만 세려고</td></tr>
+  <tr><td>11</td><td>tallied_seat</td><td>1인석 넣은 가게</td><td>string[]</td><td class="y">Y</td><td></td><td></td><td>서버만 씀</td><td>1인석 수를 한 사람 한 번만</td></tr>
+  <tr><td>12</td><td>mbti</td><td>(옛 칸)</td><td></td><td class="y">Y</td><td></td><td></td><td></td><td>예전 성향 검사 자리. 지금 화면에서 쓰지 않음</td></tr>
+</table>
+</div>
+
+<div class="blk">
+<div class="tname"><b>dpost:&lt;uid&gt;:&lt;글번호&gt;</b><span>일기 글</span><em>2줄 · 한 사람 300편까지 · 값 = {k, p}</em></div>
+<table class="col">
+  <thead><tr><th>No</th><th>칸</th><th>논리명</th><th>형식</th><th>필수</th><th>키</th><th>기본값</th><th>제한</th><th>설명</th></tr></thead>
+  <tr><td>1</td><td>k</td><td>종류</td><td>string</td><td class="n">N</td><td></td><td></td><td>posts · private</td><td>공개·이웃 / 나만 보기</td></tr>
+  <tr><td>2</td><td>p.id</td><td>글번호</td><td>string</td><td class="n">N</td><td><span class="pk2">PK</span></td><td></td><td>짧은 영숫자</td><td></td></tr>
+  <tr><td>3</td><td>p.rid</td><td>가게</td><td>int</td><td class="n">N</td><td><span class="fk2">FK</span></td><td></td><td>정수만</td><td>앱 가게 번호 (1001~)</td></tr>
+  <tr><td>4</td><td>p.rate</td><td>별점</td><td>int</td><td class="n">N</td><td></td><td>5</td><td>1~5</td><td></td></tr>
+  <tr><td>5</td><td>p.ts · p.mod</td><td>쓴 · 고친 시각</td><td>int (ms)</td><td class="n">N</td><td></td><td></td><td></td><td>mod는 두 기기 합칠 때 최신 고르기</td></tr>
+  <tr><td>6</td><td>p.text</td><td>후기</td><td>string</td><td class="n">N</td><td></td><td></td><td>15~500자</td><td>15자 미만이면 저장 안 함</td></tr>
+  <tr><td>7</td><td>p.imgs · p.img</td><td>사진 · 대표 사진</td><td>string[] · string</td><td class="n">N</td><td></td><td></td><td>1~5장, 한 장 1.5MB</td><td>공개: /photos/32자.jpg (Storage) · 나만 보기: private:32자.jpg (kv pphoto)</td></tr>
+  <tr><td>8</td><td>p.points</td><td>혼밥 포인트 태그</td><td>string[]</td><td class="n">N</td><td></td><td>[]</td><td>8개, 각 20자</td><td>'1인석 있음' 등. 서로 다른 2명 이상이면 1인석 인정</td></tr>
+  <tr><td>9</td><td>p.vis</td><td>공개 범위</td><td>string</td><td class="n">N</td><td></td><td>'all'</td><td>all · friends</td><td>나만 보기는 k=private</td></tr>
+  <tr><td>10</td><td>p.storeOk</td><td>가게 사진 동의</td><td>bool</td><td class="n">N</td><td></td><td>false</td><td></td><td>사진을 가게 사진으로 써도 됨</td></tr>
+  <tr><td>11</td><td>p.use</td><td>숫자 모아 쓰기 동의</td><td>bool</td><td class="n">N</td><td></td><td>false</td><td></td><td>나만 보기 글의 별점·태그를 이름 없이 합계에 써도 됨</td></tr>
+</table>
+</div>
+</div>
+
+<div class="page kv">
+<div class="blk">
+<div class="tname" style="margin-top:0"><b>diary:gtotals</b><span>가게 합계</span><em>1줄 · 값 = {totals: {rid: {…}}}</em></div>
+<table class="col">
+  <thead><tr><th>No</th><th>칸</th><th>논리명</th><th>형식</th><th>필수</th><th>키</th><th>기본값</th><th>제한</th><th>설명</th></tr></thead>
+  <tr><td>1</td><td>totals.&lt;rid&gt;</td><td>가게</td><td>object</td><td class="n">N</td><td><span class="pk2">PK</span> <span class="fk2">FK</span></td><td></td><td></td><td>앱 가게 번호를 문자열로</td></tr>
+  <tr><td>2</td><td>n</td><td>별점 수</td><td>int</td><td class="n">N</td><td></td><td>0</td><td></td><td>별점 1~5가 있는 글 수</td></tr>
+  <tr><td>3</td><td>sum</td><td>별점 합</td><td>int</td><td class="n">N</td><td></td><td>0</td><td></td><td>평균 = sum ÷ n</td></tr>
+  <tr><td>4</td><td>tags</td><td>태그 수</td><td>{태그: int}</td><td class="n">N</td><td></td><td>{}</td><td></td><td>한 글에서 같은 태그는 한 번</td></tr>
+  <tr><td>5</td><td>writers</td><td>쓴 사람 수</td><td>int</td><td class="n">N</td><td></td><td>0</td><td></td><td>한 가게에 한 사람 한 번 (diary의 tallied로 확인)</td></tr>
+  <tr><td>6</td><td>seat</td><td>1인석 있음 사람 수</td><td>int</td><td class="n">N</td><td></td><td>0</td><td></td><td>한 가게에 한 사람 한 번 (tallied_seat)</td></tr>
+</table>
+</div>
+
+<div class="blk">
+<div class="tname"><b>그 밖의 키</b></div>
+<table class="col">
+  <thead><tr><th>No</th><th>키</th><th>논리명</th><th>형식</th><th>줄 수</th><th></th><th></th><th>칸</th><th>설명 · 언제 쓰고 지우나</th></tr></thead>
+  <tr><td>1</td><td>revoked:&lt;메일 해시&gt;</td><td>로그인 무효 표시</td><td>object</td><td>8</td><td></td><td></td><td>before (이 시각 전 로그인 표 무효, 초) · tokens {표 번호: 만료}</td><td>로그아웃 · 탈퇴 때. 앱 로그인 표는 7일짜리 서명 표</td></tr>
+  <tr><td>2</td><td>usage:&lt;날짜&gt;:&lt;키&gt;</td><td>AI 사용 횟수</td><td>int</td><td>10</td><td></td><td></td><td>그날 횟수. 키 = 메일 해시(대화) · agents-메일 해시(밥톨이 한마디) · guests</td><td>하루 한도 대화 20 · 한마디 5 (관리자 없음). 날짜는 미국 서부 기준이라 한국 오후 5시쯤 바뀜</td></tr>
+  <tr><td>3</td><td>fb:&lt;16자&gt;</td><td>관리자에게 말하기</td><td>object</td><td>1</td><td></td><td></td><td>id · uid · email · text(5~1000자) · ts · replies[{text, ts}] · seen · done · photos[] (3장)</td><td>하루 5개. 탈퇴 때 지움</td></tr>
+  <tr><td>4</td><td>fbphoto: · pphoto:</td><td>의견 사진 · 나만 보기 사진</td><td>object</td><td>0</td><td></td><td></td><td>uid · data(base64) · mime · ts</td><td>서명된 주소(6~12시간)로만 열림. 1.5MB 이하</td></tr>
+  <tr><td>5</td><td>ads</td><td>광고</td><td>object</td><td>1</td><td></td><td></td><td>ads[] 광고 가게 rid · banners[] (5개: text, link https, sub, emoji, bg, fg, img 40KB)</td><td>관리자 설정. 광고는 추천 점수와 순서에 들어가지 않음</td></tr>
+  <tr><td>6</td><td>storephotos</td><td>가게 사진 승인</td><td>object</td><td>1</td><td></td><td></td><td>{"rid:사진이름": "ok" | "no"}</td><td>관리자가 일기 사진을 가게 사진으로 게시·거절</td></tr>
+  <tr><td>7</td><td>pw:…</td><td>(옛) 비밀번호 가입</td><td>object</td><td>2</td><td></td><td></td><td>salt · hash(PBKDF2 60만 번) · fails · until</td><td>지금은 꺼져 있음(구글 가입만). 정리 대상</td></tr>
+  <tr><td>8</td><td>diarymove:v1</td><td>(옛) 이사 표시</td><td>object</td><td>1</td><td></td><td></td><td></td><td>지금 코드에서 쓰는 곳 없음. 정리 대상</td></tr>
+</table>
+</div>
+
+<div class="blk">
+<h2>6. 사진 저장함 (Storage)</h2>
+<table class="col">
+  <thead><tr><th>No</th><th>저장함</th><th>논리명</th><th>공개</th><th>개수</th><th></th><th></th><th>제한</th><th>설명</th></tr></thead>
+  <tr><td>1</td><td>photos</td><td>일기 사진</td><td>공개 읽기</td><td>4</td><td></td><td></td><td>한 장 1.6MB (앱은 1.5MB에서 거름), JPG · PNG, 이름 = 무작위 32자</td><td>올리기·지우기는 앱 서버만. 일기를 지우거나 탈퇴하면 같이 지움. 안 쓰는 사진은 관리자 화면에서 정리</td></tr>
+</table>
+</div>
+
+<div class="blk">
+<h2>7. 가게 번호 짝 (앱 서버 파일)</h2>
+<p>가게 DB의 <code>restaurant_id</code>(상가정보 번호 20자)와 앱이 쓰는 짧은 번호 <code>rid</code>(1001부터)의 짝은 앱 서버 <code>data/store_ids.json</code>에 고정해 둡니다. kv의 <code>saved</code>, <code>visits</code>, <code>p.rid</code>, <code>totals.&lt;rid&gt;</code>, app.events의 <code>rid</code>는 모두 이 앱 번호입니다. 앱 서버는 가게 DB와 같은 내용의 SQLite 사본(<code>혼밥_동성로.db</code>: 식당 · 근거 · 주요메뉴 · 검색기록 · 설정 · 혼밥가게 보기)을 배포에 넣어 읽습니다.</p>
+</div>
+</div>
+
+</body>
+</html>

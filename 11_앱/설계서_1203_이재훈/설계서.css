@@ -1,0 +1,77 @@
+/* 혼밥친구 설계서 공통 모양 — 발표 HTML과 같은 색·글꼴, A4 세로 */
+:root {
+  --navy: #123C69; --ink: #1C2733; --gray: #5B6878; --soft: #EDF2F7; --line: #CFD8E3;
+  --warm: #B4542F; --warm-bg: #FAEDE7; --ok: #1F7A5C; --ok-bg: #E7F2EC; --plan: #8A93A2;
+}
+* { box-sizing: border-box; }
+html { background: #E9EDF2; }
+body {
+  margin: 0; color: var(--ink); background: #E9EDF2;
+  font: 15px/1.65 'Noto Sans KR', 'Malgun Gothic', sans-serif;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+.page { width: 210mm; min-height: 297mm; margin: 24px auto; background: #fff; padding: 18mm 16mm 20mm; box-shadow: 0 2px 12px #0002; }
+
+/* 표지 */
+.cover { display: flex; flex-direction: column; justify-content: center; min-height: 261mm; }
+.cover .kicker { color: var(--gray); font-weight: 700; letter-spacing: 3px; font-size: 14px; }
+.cover h1 { font-size: 44px; color: var(--navy); margin: 10px 0 6px; line-height: 1.25; }
+.cover .lead { font-size: 18px; color: var(--gray); margin: 0 0 28px; }
+.meta { border-collapse: collapse; width: 100%; max-width: 520px; font-size: 14px; }
+.meta th { text-align: left; width: 120px; color: var(--gray); font-weight: 600; padding: 7px 0; border-bottom: 1px solid var(--line); }
+.meta td { padding: 7px 0; border-bottom: 1px solid var(--line); }
+.cover .bar { height: 6px; background: var(--navy); width: 90px; margin-bottom: 22px; border-radius: 3px; }
+
+/* 제목 */
+h2 { font-size: 22px; color: var(--navy); margin: 30px 0 10px; padding-bottom: 6px; border-bottom: 2px solid var(--navy); break-after: avoid; }
+h2:first-child { margin-top: 0; }
+h3 { font-size: 17px; color: var(--navy); margin: 22px 0 8px; break-after: avoid; }
+h4 { font-size: 15px; margin: 16px 0 6px; break-after: avoid; }
+p { margin: 6px 0 10px; }
+ul, ol { margin: 6px 0 12px; padding-left: 22px; }
+li { margin: 2px 0; }
+code, .mono { font-family: Consolas, 'D2Coding', monospace; font-size: 13px; background: var(--soft); padding: 1px 5px; border-radius: 4px; }
+small, .muted { color: var(--gray); }
+
+/* 표 */
+table.t { width: 100%; border-collapse: collapse; font-size: 13px; margin: 8px 0 16px; break-inside: auto; }
+table.t th { background: var(--navy); color: #fff; text-align: left; font-weight: 600; padding: 6px 8px; }
+table.t td { padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.t tr { break-inside: avoid; }
+table.t tr:nth-child(even) td { background: #F7F9FB; }
+table.t td.c, table.t th.c { text-align: center; }
+table.t .k { font-weight: 700; color: var(--navy); white-space: nowrap; }
+
+/* 상자 */
+.box { background: var(--soft); border-radius: 10px; padding: 12px 16px; margin: 10px 0 16px; break-inside: avoid; }
+.box.warn { background: var(--warm-bg); }
+.box.ok { background: var(--ok-bg); }
+.box b.h { display: block; color: var(--navy); margin-bottom: 4px; }
+.box.warn b.h { color: var(--warm); }
+.box.ok b.h { color: var(--ok); }
+.tag { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 10px; background: var(--soft); color: var(--navy); white-space: nowrap; }
+.tag.auth { background: #E3ECF8; }
+.tag.admin { background: var(--warm-bg); color: var(--warm); }
+.tag.open { background: var(--ok-bg); color: var(--ok); }
+.tag.plan { background: #EEF0F3; color: var(--plan); }
+
+/* 그림 */
+.fig { margin: 10px 0 18px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: #fff; break-inside: avoid; text-align: center; }
+.fig .cap { font-size: 12px; color: var(--gray); margin-top: 6px; text-align: center; }
+.mermaid { text-align: center; }
+.fig svg { max-width: 100%; height: auto; }
+
+/* 목차 */
+.toc ol { padding-left: 20px; }
+.toc li { margin: 4px 0; }
+
+.pb { break-before: page; }
+.foot { margin-top: 26px; font-size: 12px; color: var(--gray); border-top: 1px solid var(--line); padding-top: 8px; }
+
+@media print {
+  @page { size: A4; margin: 14mm 12mm 16mm; }
+  html, body { background: #fff; }
+  .page { width: auto; min-height: 0; margin: 0; padding: 0; box-shadow: none; }
+  .cover { min-height: 250mm; }
+  .page + .page { break-before: page; }
+}
