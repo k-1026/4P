@@ -1,0 +1,480 @@
+커밋 30f45e8 · 2026-11-30 23:54 · 이찬영
+
+기준 16: 광고는 따로 둔 칸에 1곳만, 검증 R9, 웹 배너 위치
+
+목록과 추천의 순서를 광고로 바꾸지 않는다. 조건에 맞는 광고 가게 1곳만 [광고] 칸에 보이고 1분마다 돌아간다.
+R9가 순서와 점수가 그대로인지, 표시가 있는지 보고 걸리면 광고를 보이지 않는다.
+배너마다 모바일에 보일지, 웹의 어디에 어떤 크기로 둘지 관리자가 정한다.
+모든 가게를 광고로 등록해도 같은 요청 1,115개의 추천이 모두 같다.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+---
+ honbap-live/index.html               |  56 +++++++++++++++++++++++-------
+ honbap-vercel/agents/ad_slot.py      |  70 +++++++++++++++++++++++++++++++++++++
+ honbap-vercel/agents/ads.py          |  10 +++++-
+ honbap-vercel/agents/phone_app.py    |  14 ++++++--
+ honbap-vercel/agents/test_ad_slot.py | 141 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ honbap-vercel/agents/test_ads.py     |   5 +--
+ 6 files changed, 278 insertions(+), 18 deletions(-)
+
+diff --git a/honbap-live/index.html b/honbap-live/index.html
+index 0b0a9f8..41bda97 100644
+--- a/honbap-live/index.html
++++ b/honbap-live/index.html
+@@ -236,6 +236,9 @@ nav button .i{font-size:19px}nav button .i img{display:block;width:28px;height:2
+   .aipick{display:block;width:100%;border:0;background:none;padding:0;cursor:pointer;font-family:inherit;text-align:center}
+   .aierr{color:#d6202a;font-size:12.5px}.aihint{font-size:12px;color:var(--sub)}
+   .ustat{margin:10px 0;font-size:13px}.ustat b{font-size:20px;color:var(--brand)}.ustat b[data-gemleft]{font-size:13px;margin-left:2px}
++  .adcard{display:flex;align-items:center;gap:10px;width:calc(100% - 32px);margin:0 16px 12px;padding:12px;border:1px solid var(--line);border-radius:14px;background:#fff;color:var(--text);font:inherit;text-align:left}.adcard .ico{font-size:22px}.adcard .adc{flex:1;min-width:0;display:flex;flex-direction:column}.adcard small,.resad>small{font-size:12px;color:var(--sub)}
++  .resad{margin:10px 0}.resad .adcard{width:100%;margin:0 0 4px}
++  .bnweb{display:flex;flex-direction:column;gap:6px;margin-top:6px;font-size:13px}.bnweb input[type=number]{width:64px}.bnweb [hidden]{display:none}
+   .adset{align-items:center}.adset .adtag{margin-right:8px}
+   .fb.sub{background:#faf5f0}.fb.sub.on{background:var(--brand);color:#fff}
+   .wform .bn-l{margin-top:4px}
+@@ -1387,9 +1390,21 @@ async function saveAds(change){
+ }
+ async function setAd(id,on){
+   if(!await saveAds({id,on}))return;
+-  snack(on?'광고를 설정했어요. 맨 위에 보여요 📣':'광고를 해제했어요');
++  snack(on?'광고를 설정했어요. 조건이 맞을 때 [광고] 칸에 보여요 📣':'광고를 해제했어요');
+   detail(id);
+ }
++// 광고 칸 한 장 (지도 목록 위, 추천 결과 아래). 누르면 가게 정보
++function adCard(r){
++  return `<button type="button" class="adcard" onclick="detail(${+r.id})"><em class="adtag">광고</em><span class="ico">${r.ic}</span><span class="adc"><b>${esc(r.name)}</b><small>${esc(r.menu)}${r.price?' · '+won(r.price):''}</small></span><span class="go">›</span></button>`;
++}
++// 추천 결과 아래 광고 칸: 서버가 검증 R9까지 마친 것만 온다
++function resAd(res){
++  const r=res.ad&&res.ad.label==='광고'&&res.ad_check&&res.ad_check.ok?byId(res.ad.id):null;
++  return r?`<div class="resad">${adCard(r)}<small>광고는 추천 점수와 순서에 들어가지 않아요.</small></div>`:'';
++}
++// 웹(/discover/)에서 배너를 둘 곳. 모바일과 디자인이 달라 따로 정한다. 서버 ads.WEB_PLACES와 같은 순서
++const WEB_PLACES=[['','웹에 안 보임'],['home_top','혼밥 지도 · 맨 위'],['home_search','혼밥 지도 · 검색 칸 아래'],['home_filter','혼밥 지도 · 단추 위'],['list','혼밥 지도 · 목록 사이'],['home_map','혼밥 지도 · 지도 아래'],['home_hall','혼밥 지도 · 명예의 전당 위'],['home_how','혼밥 지도 · 혼밥 지수 설명 위'],['home_bottom','혼밥 지도 · 맨 아래'],['diary_top','혼밥일기 · 맨 위'],['diary_list','혼밥일기 · 지난 기록 위'],['diary_bottom','혼밥일기 · 맨 아래'],['my_top','마이 · 맨 위'],['my_bottom','마이 · 맨 아래'],['foot','모든 화면 · 바닥글 위']];
++const WEB_SIZES=[['wide','넓게'],['half','절반'],['small','작게']];
+ // 배너 모양: 디자인이 있으면 그 색과 이모지로, 없으면 점선 상자
+ const HEXC=/^#[0-9a-f]{6}$/i,IMGC=/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/;
+ function bannerHTML(b,link){
+@@ -1409,7 +1424,7 @@ function shrinkImg(src){
+   });
+ }
+ function bannerSettings(){
+-  const blank=()=>({text:'',sub:'',link:'',emoji:'',bg:'',fg:'',img:''});
++  const blank=()=>({text:'',sub:'',link:'',emoji:'',bg:'',fg:'',img:'',app:true,web:'',webAfter:4,webSize:'wide'});
+   const draft=(BANNERS.length?BANNERS:[{}]).slice(0,5).map(b=>({...blank(),...b}));
+   sheet('📣 광고 배너 설정',`<div class="wform">
+     <div class="aibox"><b>✨ 배너 디자인 만들기</b>
+@@ -1421,7 +1436,7 @@ function bannerSettings(){
+       <div id="aiOut" aria-live="polite"></div></div>
+     <div id="bnRows"></div>
+     <button type="button" class="cta ghost" id="bnAdd"></button>
+-    <small style="color:var(--sub)">문구와 혜택이 사실인지 광고주에게 확인한 뒤 저장해 주세요. 배너 1은 가게 10곳 다음, 2는 20곳 다음에 한 번씩 보여요. 제목을 비우면 그 배너는 빠져요. 사진은 가운데를 정사각형으로 잘라 넣어요.</small>
++    <small style="color:var(--sub)">문구와 혜택이 사실인지 광고주에게 확인한 뒤 저장해 주세요. 모바일은 '모바일 목록에 보이기'를 켠 배너가 차례로 가게 10곳, 20곳 다음에 보여요. 웹은 '웹 위치'에서 고른 곳에 보여요. 제목을 비우면 그 배너는 빠져요. 사진은 가운데를 정사각형으로 잘라 넣어요.</small>
+     <button type="button" class="cta" id="bnSave">저장</button></div>`);
+   const drawRows=()=>{
+     // 넣을 자리: 지금 있는 칸 + (5개가 안 되면) 새 배너
+@@ -1435,7 +1450,16 @@ function bannerSettings(){
+         ${b.img?`<button type="button" class="fb" data-noimg="${i}">이미지 빼기</button>`:''}</div>
+       <input type="text" data-i="${i}" data-f="text" maxlength="40" placeholder="배너 제목" value="${esc(b.text)}">
+       <input type="text" data-i="${i}" data-f="sub" maxlength="30" placeholder="한 줄 설명 (선택)" value="${esc(b.sub)}">
+-      <input type="text" data-i="${i}" data-f="link" maxlength="300" placeholder="누르면 열 주소 (https://, 선택)" value="${esc(b.link)}"></div>`).join('');
++      <input type="text" data-i="${i}" data-f="link" maxlength="300" placeholder="누르면 열 주소 (https://, 선택)" value="${esc(b.link)}">
++      <div class="bnweb"><label class="fb"><input type="checkbox" data-w="app" data-k="${i}" ${b.app!==false?'checked':''}> 📱 모바일 목록에 보이기</label>
++        <label>🖥 웹 위치 <select data-w="web" data-k="${i}">${WEB_PLACES.map(([v,t])=>`<option value="${v}" ${v===b.web?'selected':''}>${t}</option>`).join('')}</select></label>
++        <label ${b.web==='list'?'':'hidden'}>가게 <input type="number" min="1" max="100" data-w="webAfter" data-k="${i}" value="${+b.webAfter||4}">곳 다음</label>
++        <label ${b.web?'':'hidden'}>크기 <select data-w="webSize" data-k="${i}">${WEB_SIZES.map(([v,t])=>`<option value="${v}" ${v===b.webSize?'selected':''}>${t}</option>`).join('')}</select></label></div></div>`).join('');
++    document.querySelectorAll('#bnRows [data-w]').forEach(el=>el.onchange=()=>{
++      const b=draft[+el.dataset.k],k=el.dataset.w;
++      b[k]=k==='app'?el.checked:k==='webAfter'?Math.min(100,Math.max(1,Math.round(+el.value)||4)):el.value;
++      if(k==='web'||k==='webAfter')drawRows();
++    });
+     document.querySelectorAll('[data-noimg]').forEach(x=>x.onclick=()=>{draft[+x.dataset.noimg].img='';drawRows()});
+     document.querySelectorAll('[data-up]').forEach(x=>x.onchange=async()=>{
+       const i=+x.dataset.up,file=x.files&&x.files[0];
+@@ -1449,7 +1473,7 @@ function bannerSettings(){
+       drawRows();
+       snack(b.text.trim()?'사진을 넣었어요. 저장을 눌러야 게시돼요':'사진을 넣었어요. 배너 제목도 적어 주세요');
+     });
+-    document.querySelectorAll('#bnRows input:not([type=file])').forEach(el=>el.oninput=()=>{
++    document.querySelectorAll('#bnRows input[data-f]').forEach(el=>el.oninput=()=>{
+       const i=+el.dataset.i;draft[i][el.dataset.f]=el.value;
+       document.querySelector(`[data-pre="${i}"]`).innerHTML=draft[i].text||draft[i].img?bannerHTML(draft[i],false):'';
+     });
+@@ -1470,7 +1494,8 @@ function bannerSettings(){
+       shaped.map((d,i)=>`<button type="button" class="aipick" data-d="${i}">${bannerHTML(d,false)}</button>`).join('');
+     out.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{
+       const slot=+$('#aiSlot').value;
+-      draft[slot]={...blank(),...shaped[+b.dataset.d],link:url.startsWith('https://')?url:''};
++      const old=draft[slot]||blank();
++      draft[slot]={...blank(),...shaped[+b.dataset.d],app:old.app,web:old.web,webAfter:old.webAfter,webSize:old.webSize,link:url.startsWith('https://')?url:''};
+       drawRows();snack(`배너 ${slot+1}에 넣었어요. 저장을 눌러야 게시돼요`);
+       document.querySelector(`[data-pre="${slot}"]`).scrollIntoView({block:'nearest'});
+     });
+@@ -1978,7 +2003,7 @@ function final(res){
+   const last=res.log.filter(l=>l.step[0]==='⑥').pop();
+   const m=crewSay('조율자',`<div class="crewfinal">${crewDone()}<b>🍽 반짝이의 최종 답</b>${(res.final||[]).map(f=>`<h4>${routeLink(f.head)?`<a class="routelink" href="${routeLink(f.head)}" target="_blank" rel="noopener">${esc(f.head)}<em>🧭 길찾기 ›</em></a>`:esc(f.head)}<span class="ai-badge">AI 추천</span></h4>${f.notes.map(n=>`<p>${esc(n)}</p>`).join('')}`).join('')}`+
+     `<div class="crewnote">${(res.notes||[]).map(n=>'· '+esc(n)).join('<br>')}<br>· 가게는 <b>혼밥DB 동성로 최종본</b>의 실제 가게예요 (1인분 가능 · 혼밥 좋아요 5명 이상).</div>`+
+-    (last?`<p style="margin-top:8px;color:var(--text)"><b>${esc(last.text)}</b></p>`:'')+verifyBox(res.verify)+
++    (last?`<p style="margin-top:8px;color:var(--text)"><b>${esc(last.text)}</b></p>`:'')+verifyBox(res.verify)+resAd(res)+
+     `<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="crewbtn" data-a="again">🔁 다시 상의하기</button><button class="crewbtn" data-a="loc">📍 위치 다시 가져오기</button></div></div>`);
+   m.classList.add('wide');
+   m.querySelectorAll('.crewbtn').forEach(b=>b.onclick=()=>act(b.dataset.a));
+@@ -2236,12 +2261,12 @@ const latlng=p=>new kakao.maps.LatLng(p.lat,p.lng);
+ function mapNote(text){const b=$('#map .kloc');if(b)b.textContent=text}
+ // 기준점: 동네 근처(3km 안)에 있으면 내 위치, 아니면(위치 모름 포함) 동네 가운데
+ function anchor(){const a=AREAS[S.area];return me&&meters(me,a)<3000?me:a}
+-// 조건에 맞는 가게: 광고 가게가 먼저, 그다음 가까운 순
++// 조건에 맞는 가게: 가까운 순 (광고는 순서를 바꾸지 않고 adSlot에 따로 보인다. 2026-11-30 팀 기준)
+ function filtered(){
+   const c=anchor(),max=PRICE_CHIPS[pickBand][1];
+   return here().filter(r=>matches(r)&&(pickCat==='전체'||catOf(r)===pickCat)&&(!pickBand||(r.price!=null&&r.price<=max)))
+-    .map(r=>({...r,dist:Math.round(meters(c,r)),ad:ADS.has(r.id)}))
+-    .sort((x,y)=>(y.ad-x.ad)||(x.dist-y.dist));
++    .map(r=>({...r,dist:Math.round(meters(c,r))}))
++    .sort((x,y)=>x.dist-y.dist);
+ }
+ let openFilter='';   // 'cat' | 'band' | ''  — 누른 버튼 옆에 고를 것이 펼쳐진다
+ function drawFilters(){
+@@ -2256,16 +2281,21 @@ function drawFilters(){
+   box.querySelectorAll('[data-band]').forEach(b=>b.onclick=()=>{pickBand=+b.dataset.band;again()});
+ }
+ function listItem(r){
+-  return `<div class="mitem">${r.ad?row(r).replace('</h5>',' <em class="adtag">광고</em></h5>'):row(r)}</div>`;
++  return `<div class="mitem">${row(r)}</div>`;
+ }
+ // n번째 배너 자리(가게 10×n곳 다음): n번째 배너가 있을 때만 보인다. 없으면 자리도 만들지 않음
+-const banner=n=>BANNERS[n-1]?bannerHTML(BANNERS[n-1],true):'';
++const banner=n=>{const b=BANNERS.filter(x=>x.app!==false)[n-1];return b?bannerHTML(b,true):''};
++// 목록 위 광고 칸: 지금 조건에 맞는 광고 가게 1곳. 여럿이면 1분마다 돌아간다 (서버 ad_slot.turn과 같은 식). 없으면 칸도 없다
++function adSlot(list){
++  const ok=list.filter(r=>ADS.has(r.id)).sort((x,y)=>x.id-y.id);
++  return ok.length?adCard(ok[Math.floor(Date.now()/60000)%ok.length]):'';
++}
+ let moreSeen=null;
+ function drawList(list){
+   const where=anchor()===me?'내 위치':`${AREAS[S.area].name} 가운데`;
+   const items=list.slice(0,shown).map((r,i)=>listItem(r)+((i+1)%BANNER_EVERY===0?banner((i+1)/BANNER_EVERY):'')).join('');
+   $('#mapList').innerHTML=(isAdmin()?`<div class="adminbar">🛠 관리자 모드 · 사용자 <b data-usercount>${userCount??'-'}</b>명<br>가게를 누르면 광고를 설정할 수 있어요<br><button type="button" class="fb" onclick="bannerSettings()">📣 광고 배너 설정</button></div>`:'')+
+-    `<p class="knear">${list.length?`${query?`검색 결과 · `:''}${where}에서 가까운 순 ${list.length}곳 · 지도에는 ${Math.min(list.length,PIN_MAX)}곳까지 표시`:query?`'${esc($('#mapQ').value.trim())}'에 맞는 가게가 없어요.${pickCat!=='전체'||pickBand?' 업종·가격을 전체로 바꿔 보세요.':''}`:'조건에 맞는 가게가 없어요.'}</p>`+items+
++    `<p class="knear">${list.length?`${query?`검색 결과 · `:''}${where}에서 가까운 순 ${list.length}곳 · 지도에는 ${Math.min(list.length,PIN_MAX)}곳까지 표시`:query?`'${esc($('#mapQ').value.trim())}'에 맞는 가게가 없어요.${pickCat!=='전체'||pickBand?' 업종·가격을 전체로 바꿔 보세요.':''}`:'조건에 맞는 가게가 없어요.'}</p>`+adSlot(list)+items+
+     (list.length>shown?'<button type="button" class="svmore" id="mapMore">더 보기 ▾</button>':'');
+   const more=$('#mapMore');
+   moreSeen?.disconnect();
+diff --git a/honbap-vercel/agents/ad_slot.py b/honbap-vercel/agents/ad_slot.py
+new file mode 100644
+index 0000000..f481ac8
+--- /dev/null
++++ b/honbap-vercel/agents/ad_slot.py
+@@ -0,0 +1,70 @@
++"""📣 광고 칸과 검증 R9 (앱 통합 기준 16, 2026-11-30)
++
++추천이 다 끝난 뒤에 따로 붙이는 칸이다. 점수를 매기는 에이전트는 광고를 모른다.
++  한 번에 1곳   조건에 맞는 광고 가게가 여럿이면 1분마다 다음 가게로 돌아간다
++  조건          추천과 같은 업종·예산(말하지 않으면 13,000원)에 맞는 가게만. 추천된 가게는 넣지 않는다
++  맞는 광고가 없으면 칸도 없다
++검증 R9(광고 분리): 광고가 점수와 순서를 바꾸지 않았고 [광고]라고 표시됐는지 본다. 걸리면 광고를 보이지 않는다
++"""
++import copy
++
++import price_agent
++
++LABEL = "광고"
++KEPT = ("final", "ranking", "table", "log", "notes", "weights", "choice", "chosen", "text")   # 광고가 바꾸면 안 되는 것
++
++
++def _fits(store, ctx):
++    if ctx.get("picked") and store.get("category") not in ctx["picked"]:
++        return False
++    if ctx.get("budget_any"):
++        return True
++    price = price_agent.person_price(store)
++    return price is not None and price <= price_agent.cap_of(ctx)
++
++
++def fitting(ids, stores, taken, ctx):
++    """광고 가게 중 조건에 맞고 추천되지 않은 곳. taken은 추천된 가게 이름"""
++    ids = set(ids)
++    return [s for s in stores if s["id"] in ids and s["name"] not in taken and _fits(s, ctx)]
++
++
++def turn(ids, now):
++    """지금 차례인 가게 번호. 화면(지도 목록의 광고 칸)도 같은 식으로 고른다"""
++    ids = sorted(ids)
++    return ids[int(now.timestamp() // 60) % len(ids)] if ids else None
++
++
++def check(before, after, ad, stores, ctx, ids):
++    """R9 -> 걸린 이유 목록 (비어 있으면 통과)"""
++    bad = [f"{k}이(가) 광고를 붙이기 전과 다름" for k in KEPT if before.get(k) != after.get(k)]
++    store = next((s for s in stores if s["id"] == ad.get("id")), None)
++    if ad.get("label") != "광고":
++        bad.append("[광고] 표시가 없음")
++    if ad.get("id") not in ids or store is None:
++        return bad + ["관리자가 등록한 광고 가게가 아님"]
++    if ad.get("name") in {f.get("name") for f in after.get("final") or []}:
++        bad.append("추천된 가게가 광고에도 있음")
++    if ad.get("name") != store["name"] or ad.get("price") != price_agent.person_price(store):
++        bad.append("광고의 이름이나 가격이 가게 자료와 다름")
++    if not _fits(store, ctx):
++        bad.append("고른 업종이나 예산에 맞지 않음")
++    return bad
++
++
++def attach(result, stores, ctx, ids, now):
++    """추천 결과에 광고 칸(ad)과 R9 결과(ad_check)를 붙인다. 다른 칸은 건드리지 않는다"""
++    result = {**result, "ad": None, "ad_check": {"code": "R9", "label": "광고 분리", "ok": True, "problems": []}}
++    if not result.get("ok") or not result.get("final"):
++        return result
++    before = copy.deepcopy({k: result.get(k) for k in KEPT})
++    found = {s["id"]: s for s in fitting(ids, stores, {f.get("name") for f in result["final"]}, ctx)}
++    mine = turn(list(found), now)
++    if mine is None:
++        return result
++    store = found[mine]
++    ad = {"id": mine, "name": store["name"], "menu": store.get("menu") or "", "price": price_agent.person_price(store), "label": LABEL}
++    bad = check(before, result, ad, stores, ctx, ids)
++    result["ad"] = None if bad else ad
++    result["ad_check"].update(ok=not bad, problems=bad)
++    return result
+diff --git a/honbap-vercel/agents/ads.py b/honbap-vercel/agents/ads.py
+index 47f5d18..bb86738 100644
+--- a/honbap-vercel/agents/ads.py
++++ b/honbap-vercel/agents/ads.py
+@@ -14,6 +14,10 @@ PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+ MAX_BANNERS, MAX_TEXT, MAX_LINK = 5, 40, 300
+ HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
+ IMG = re.compile(r"^data:image/jpeg;base64,[A-Za-z0-9+/=]+$")
++# 웹 화면에서 배너를 둘 수 있는 곳 (화면 /discover/의 data-slot 이름과 같다. list는 가게 webAfter곳 다음)
++WEB_PLACES = ("home_top", "home_search", "home_filter", "list", "home_map", "home_hall", "home_how", "home_bottom",
++              "diary_top", "diary_list", "diary_bottom", "my_top", "my_bottom", "foot")
++WEB_SIZES = ("wide", "half", "small")
+ MAX_IMG = 40_000   # 화면이 152px로 줄여 보낸 배너 이미지
+ 
+ 
+@@ -30,10 +34,14 @@ def _banners(value):
+             continue
+         text, link = str(b.get("text") or "").strip()[:MAX_TEXT], str(b.get("link") or "").strip()[:MAX_LINK]
+         if text:
++            after = b.get("webAfter")
++            after = after if isinstance(after, int) and not isinstance(after, bool) and 1 <= after <= 100 else 4
+             color = lambda key: str(b.get(key) or "") if HEX.match(str(b.get(key) or "")) else ""
+             out.append({"text": text, "link": link if link.startswith("https://") else "",
+                         "sub": str(b.get("sub") or "").strip()[:30], "emoji": str(b.get("emoji") or "").strip()[:4],
+-                        "bg": color("bg"), "fg": color("fg"), "img": _img(b.get("img"))})
++                        "bg": color("bg"), "fg": color("fg"), "img": _img(b.get("img")),
++                        "app": b.get("app") is not False, "web": b.get("web") if b.get("web") in WEB_PLACES else "",
++                        "webAfter": after, "webSize": b.get("webSize") if b.get("webSize") in WEB_SIZES else "wide"})
+     return out[:MAX_BANNERS]
+ 
+ 
+diff --git a/honbap-vercel/agents/phone_app.py b/honbap-vercel/agents/phone_app.py
+index 71206b8..0d29a72 100644
+--- a/honbap-vercel/agents/phone_app.py
++++ b/honbap-vercel/agents/phone_app.py
+@@ -22,6 +22,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+ import coordinator
+ import distance_agent
+ import gemini_chat
++import ad_slot
+ import ads
+ import auth
+ import banner_design
+@@ -73,6 +74,14 @@ def clean_categories(value):
+     return [c for c in real_stores.CATEGORIES if c in names]
+ 
+ 
++def ad_ids():
++    """광고 가게 번호. 저장소를 읽지 못하면 없는 것으로 본다 (추천은 계속)"""
++    try:
++        return ads.load()["ads"]
++    except Exception:
++        return []
++
++
+ def recommend(body, now=None):
+     now = now or datetime.now()
+     area_only = body.get("area_only") is True   # 위치를 쓰지 않음: 보낸 위치가 있어도 보지 않는다
+@@ -109,9 +118,9 @@ def recommend(body, now=None):
+            "shared_seats": diaries.seat_stores(),
+            "origin": origin, "diary": diary, "category": wanted, "budget": clean_budget(body.get("budget")), "budget_any": body.get("budget_any") is True,
+            "menus": menus, "menus_updated": f"혼밥DB {menus_day}"}
+-    result = coordinator.run(ctx, stores, agents, [], assumed=[])
++    result = coordinator.run(ctx, stores, agents, [], assumed=[])   # 광고는 여기에 넘기지 않는다
+     names = ("혼밥", "거리", "가격", "취향", "날씨")
+-    return {
++    answer = {
+         "ok": result["ok"], "text": result["text"], "log": result["log"], "final": result.get("final", []),
+         "notes": result.get("notes", []), "table": result.get("table", []), "lacking": result.get("lacking", []),
+         "weights": result.get("weights", {}), "failed": result.get("failed", []),
+@@ -125,6 +134,7 @@ def recommend(body, now=None):
+         "location_denied": area_only,
+         "sample_stores": False, "moved_to_area": moved, "area": real_stores.AREA["name"], "diary_count": len(diary),
+     }
++    return ad_slot.attach(answer, stores, {**ctx, "picked": picked}, ad_ids(), now)
+ 
+ 
+ def features():
+diff --git a/honbap-vercel/agents/test_ad_slot.py b/honbap-vercel/agents/test_ad_slot.py
+new file mode 100644
+index 0000000..bb3bbc5
+--- /dev/null
++++ b/honbap-vercel/agents/test_ad_slot.py
+@@ -0,0 +1,141 @@
++"""광고 칸과 검증 R9 시험 (인터넷 없이): python test_ad_slot.py
++기준 16 (2026-11-30): 광고는 점수와 순서를 바꾸지 않고, 따로 둔 칸에 한 번에 1곳만 [광고]로 보인다"""
++import copy
++import os
++import re
++import unittest
++from datetime import datetime
++from unittest import mock
++
++import ad_slot
++import ads
++import phone_app
++import real_stores
++
++NOW = datetime(2026, 11, 30, 12, 0)
++HERE = {"lat": 35.869317, "lng": 128.597574}
++STORES = [{"id": i, "name": f"가게{i}", "menu": "국밥", "price": p, "category": c}
++          for i, (p, c) in enumerate(((7000, "한식"), (9000, "한식"), (12000, "일식"), (20000, "한식"), (None, "한식")), 1)]
++RESULT = {"ok": True, "final": [{"name": "가게1"}], "ranking": [{"name": "가게1", "total": 8}], "table": [], "log": [], "notes": []}
++SCREEN = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "honbap-live", "index.html")
++
++
++def ids(**ctx):
++    """조건에 맞는 광고 가게"""
++    return [s["id"] for s in ad_slot.fitting([1, 2, 3, 4, 5, 99], STORES, {"가게1"}, ctx)]
++
++
++class Slot(unittest.TestCase):
++    def test_only_stores_that_fit(self):
++        self.assertEqual(ids(budget=10000), [2])                                # 추천된 1, 예산 초과 3·4, 모름 5는 빠진다
++        self.assertEqual(ids(budget=20000, picked=["일식"]), [3])
++        self.assertEqual(ids(budget=8000), [])
++        self.assertEqual(ids(), [2, 3])                                         # 말하지 않으면 추천과 같은 13,000원
++        self.assertEqual(ids(budget_any=True), [2, 3, 4, 5])                    # 상관없음이면 모름도
++
++    def test_one_at_a_time_and_everyone_gets_a_turn(self):
++        seen = [ad_slot.turn([7, 3, 5], NOW.replace(minute=m)) for m in range(6)]
++        self.assertEqual(sorted(seen[:3]), [3, 5, 7])
++        self.assertEqual(seen[:3], seen[3:])
++        self.assertIsNone(ad_slot.turn([], NOW))
++
++    def test_attach_adds_one_labelled_ad_and_touches_nothing_else(self):
++        got = ad_slot.attach(copy.deepcopy(RESULT), STORES, {"budget": 10000}, [2], NOW)
++        self.assertEqual(got["ad"], {"id": 2, "name": "가게2", "menu": "국밥", "price": 9000, "label": "광고"})
++        self.assertEqual(got["ad_check"], {"code": "R9", "label": "광고 분리", "ok": True, "problems": []})
++        self.assertEqual({k: got[k] for k in RESULT}, RESULT)
++
++    def test_no_fit_no_slot(self):
++        for ids_ in ([], [1], [4], [99]):
++            got = ad_slot.attach(copy.deepcopy(RESULT), STORES, {"budget": 10000}, ids_, NOW)
++            self.assertIsNone(got["ad"], ids_)
++            self.assertTrue(got["ad_check"]["ok"])
++
++    def test_failed_recommendation_has_no_ad(self):
++        self.assertIsNone(ad_slot.attach({"ok": False, "text": "x"}, STORES, {}, [2], NOW).get("ad"))
++        self.assertIsNone(ad_slot.attach({"ok": True, "final": []}, STORES, {}, [2], NOW).get("ad"))
++
++
++class R9(unittest.TestCase):
++    AD = {"id": 2, "name": "가게2", "menu": "국밥", "price": 9000, "label": "광고"}
++
++    def check(self, after=None, ad=None, ad_ids=(2,), **ctx):
++        return ad_slot.check(RESULT, after or RESULT, ad or self.AD, STORES, {"budget": 10000, **ctx}, list(ad_ids))
++
++    def test_clean(self):
++        self.assertEqual(self.check(), [])
++
++    def test_changed_order_or_score(self):
++        for key, value in (("final", [{"name": "가게2"}]), ("ranking", [{"name": "가게1", "total": 9}])):
++            self.assertTrue(self.check({**RESULT, key: value}), key)
++
++    def test_missing_label(self):
++        self.assertTrue(self.check(ad={**self.AD, "label": ""}))
++
++    def test_ad_inside_the_recommendation(self):
++        self.assertTrue(self.check(ad={**self.AD, "id": 1, "name": "가게1", "price": 7000}, ad_ids=(1,)))
++
++    def test_not_a_registered_ad(self):
++        self.assertTrue(self.check(ad_ids=()))
++
++    def test_does_not_fit(self):
++        self.assertTrue(self.check(budget=8000))
++        self.assertTrue(self.check(picked=["일식"]))
++
++    def test_said_price_differs_from_the_data(self):
++        self.assertTrue(self.check(ad={**self.AD, "price": 5000}))
++
++    def test_bad_ad_is_not_shown(self):
++        with mock.patch.object(ad_slot, "LABEL", ""):
++            got = ad_slot.attach(copy.deepcopy(RESULT), STORES, {"budget": 10000}, [2], NOW)
++        self.assertIsNone(got["ad"])
++        self.assertFalse(got["ad_check"]["ok"])
++
++
++class Whole(unittest.TestCase):
++    def setUp(self):
++        patch = mock.patch.object(phone_app.rough_weather, "prepare", staticmethod(lambda ctx: None))
++        patch.start()
++        self.addCleanup(patch.stop)
++
++    def run_with(self, ad_ids, **body):
++        with mock.patch.object(ads, "load", return_value={"ads": ad_ids, "banners": []}):
++            return phone_app.recommend({"location": HERE, "budget": 10000, **body}, NOW)
++
++    def test_every_store_as_an_ad_changes_nothing(self):
++        every = [s["id"] for s in real_stores.agent_stores(HERE)]
++        for body in ({}, {"category": "한식"}, {"budget": None, "budget_any": True}, {"budget": 8000}):
++            a, b = self.run_with([], **body), self.run_with(every, **body)
++            self.assertIsNone(a["ad"])
++            self.assertEqual(b["ad"]["label"], "광고")
++            self.assertTrue(b["ad_check"]["ok"])
++            self.assertNotIn(b["ad"]["name"], [f["name"] for f in b["final"]])
++            drop = lambda r: {k: v for k, v in r.items() if k not in ("ad", "ad_check")}
++            self.assertEqual(drop(a), drop(b))
++
++    def test_broken_ad_store_does_not_stop_the_recommendation(self):
++        with mock.patch.object(ads, "load", side_effect=RuntimeError("저장소")):
++            got = phone_app.recommend({"location": HERE, "budget": 10000}, NOW)
++        self.assertTrue(got["ok"] and got["final"])
++        self.assertIsNone(got["ad"])
++
++
++class Banner(unittest.TestCase):
++    def test_web_place_is_kept_only_when_known(self):
++        b = ads._banners([{"text": "a", "web": "diary_top", "webAfter": 7, "webSize": "half", "app": False},
++                          {"text": "b", "web": "<script>", "webAfter": 999, "webSize": "x"}, {"text": "c", "webAfter": True}])
++        pick = lambda x: (x["web"], x["webAfter"], x["webSize"], x["app"])
++        self.assertEqual(list(map(pick, b)), [("diary_top", 7, "half", False), ("", 4, "wide", True), ("", 4, "wide", True)])
++
++    def test_screen_rules(self):
++        if not os.path.exists(SCREEN):
++            self.skipTest("화면 파일이 없는 곳 (배포 묶음)")
++        with open(SCREEN, encoding="utf-8") as file:
++            html = file.read()
++        self.assertFalse("y.ad-x.ad" in html)                                        # 목록 순서를 광고로 바꾸지 않는다
++        places = re.findall(r"\['(\w*)','[^']+'\]", re.search(r"const WEB_PLACES=(\[\[.*?\]\]);", html).group(1))
++        self.assertEqual(places, [""] + list(ads.WEB_PLACES))
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/honbap-vercel/agents/test_ads.py b/honbap-vercel/agents/test_ads.py
+index d844a04..2f9ab54 100644
+--- a/honbap-vercel/agents/test_ads.py
++++ b/honbap-vercel/agents/test_ads.py
+@@ -104,9 +104,10 @@ class AdsTest(Base):
+         ads.handle({"token": boss, "banners": [{"text": "행사", "link": "https://a.example"},
+                                                {"text": "나쁜 링크", "link": "javascript:alert(1)"},
+                                                {"text": " "}]}, self.ads)
++        web = {"app": True, "web": "", "webAfter": 4, "webSize": "wide"}
+         self.assertEqual(ads.load(self.ads), {"ads": [3], "banners": [
+-            {"text": "행사", "link": "https://a.example", "sub": "", "emoji": "", "bg": "", "fg": "", "img": ""},
+-            {"text": "나쁜 링크", "link": "", "sub": "", "emoji": "", "bg": "", "fg": "", "img": ""}]})
++            {"text": "행사", "link": "https://a.example", "sub": "", "emoji": "", "bg": "", "fg": "", "img": "", **web},
++            {"text": "나쁜 링크", "link": "", "sub": "", "emoji": "", "bg": "", "fg": "", "img": "", **web}]})
+         self.assertEqual(ads.handle({"token": boss, "id": 3, "on": False}, self.ads)["ads"], [])
+ 
+ 

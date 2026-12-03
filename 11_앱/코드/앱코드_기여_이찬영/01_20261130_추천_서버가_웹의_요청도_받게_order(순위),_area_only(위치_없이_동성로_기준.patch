@@ -1,0 +1,130 @@
+커밋 30d0421 · 2026-11-30 21:57 · 이찬영
+
+추천 서버가 웹의 요청도 받게: order(순위), area_only(위치 없이 동성로 기준)
+
+모바일 화면의 동작은 그대로다. 예전 이름 mbti_order도 계속 받는다.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+---
+ honbap-vercel/agents/phone_app.py       | 16 ++++++++++------
+ honbap-vercel/agents/test_web_compat.py | 60 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 70 insertions(+), 6 deletions(-)
+
+diff --git a/honbap-vercel/agents/phone_app.py b/honbap-vercel/agents/phone_app.py
+index 1eab980..9b6502e 100644
+--- a/honbap-vercel/agents/phone_app.py
++++ b/honbap-vercel/agents/phone_app.py
+@@ -1,7 +1,8 @@
+ """핸드폰에서 여는 혼밥 앱 서버: 앱 화면(혼밥_홈화면_v2.html)과 AI 추천(조율자 + 에이전트)을 한 주소로 준다.
+ 
+   GET  /                 앱 화면
+-  POST /api/recommend    {"location": {"lat", "lng", "accuracy_m"}, "mbti", "mbti_pct", "hurry", "budget", "budget_any", "category", "mbti_order", "choice", "pref": {"likes", "dislikes"}}
++  POST /api/recommend    {"location": {"lat", "lng", "accuracy_m"}, "mbti", "mbti_pct", "hurry", "budget", "budget_any", "category", "order", "choice", "pref": {"likes", "dislikes"}}
++                         위치를 쓰지 않으면 "area_only": true (동성로 가운데 기준). 순위는 예전 이름 "mbti_order"도 받는다
+                          -> 조율자가 이끈 상의 내용과 최종 답 (JSON)
+ 
+ 에이전트: 🌡️ 날씨(실제, 내 위치 격자) · 🚶 거리(실제, 내 위치에서 잰 거리) · 📒 취향(실제, 핸드폰 앱의 내 혼밥일기)
+@@ -74,12 +75,13 @@ def clean_categories(value):
+ 
+ def recommend(body, now=None):
+     now = now or datetime.now()
+-    place = user_location.parse(body.get("location"))
+-    if place is None:
++    area_only = body.get("area_only") is True   # 위치를 쓰지 않음: 보낸 위치가 있어도 보지 않는다
++    place = None if area_only else user_location.parse(body.get("location"))
++    if place is None and not area_only:
+         return {"ok": False, "need_location": True, "text": "위치 정보가 없어서 추천을 시작하지 않았어요."}
+     code = str(body.get("mbti") or "").upper() or None
+     code = code if mbti.parse(code) else None
+-    stores = real_stores.agent_stores(place)
++    stores = real_stores.agent_stores(place) if place else []
+     origin, moved = place, False
+     if not any(s["dist_m"] <= coordinator.RADIUS_M for s in stores):  # 동성로에서 멀면 동성로 가운데 기준
+         origin = {"lat": real_stores.AREA["lat"], "lng": real_stores.AREA["lng"], "accuracy_m": None,
+@@ -103,7 +105,7 @@ def recommend(body, now=None):
+         {"name": "메뉴", "weight": 0, "module": menu_agent},
+     ]
+     ctx = {"now": now, "hurry": bool(body.get("hurry")), "mbti": code, "mbti_pct": body.get("mbti_pct"),
+-           "order": mbti.parse_order(body.get("mbti_order")),
++           "order": mbti.parse_order(body.get("order", body.get("mbti_order"))),
+            "choice": str(body.get("choice") or "")[:90] or None,   # pick:가게 / keep:가게
+            "pref": taste_agent.clean_pref(body.get("pref")),
+            "shared_seats": diaries.seat_stores(),
+@@ -120,7 +122,9 @@ def recommend(body, now=None):
+                     for r in result.get("ranking", [])],
+         "choice": result.get("choice"), "chosen": result.get("chosen"),
+         "location": {"lat": place["lat"], "lng": place["lng"], "accuracy_m": place["accuracy_m"],
+-                     "label": user_location.label(place)},
++                     "label": user_location.label(place)} if place else
++                    {"lat": None, "lng": None, "accuracy_m": None, "label": "동성로 중심에서 잰 거리예요"},
++        "location_denied": area_only,
+         "sample_stores": False, "moved_to_area": moved, "area": real_stores.AREA["name"], "diary_count": len(diary),
+     }
+ 
+diff --git a/honbap-vercel/agents/test_web_compat.py b/honbap-vercel/agents/test_web_compat.py
+new file mode 100644
+index 0000000..d952d00
+--- /dev/null
++++ b/honbap-vercel/agents/test_web_compat.py
+@@ -0,0 +1,60 @@
++"""웹(혼밥의 발견)이 보내는 요청을 모바일 서버가 그대로 받는지"""
++import unittest
++
++import phone_app
++import real_stores
++
++HERE = {"lat": 35.869317, "lng": 128.597574}
++ORDER = ["V", "B", "D", "N", "W"]
++
++
++class WebCompatTest(unittest.TestCase):
++    def setUp(self):
++        for module, name in ((phone_app.rough_weather, "prepare"), (phone_app.diaries, "seat_stores")):
++            original = module.__dict__[name]
++            self.addCleanup(setattr, module, name, original)
++        phone_app.rough_weather.prepare = staticmethod(lambda ctx: None)   # 날씨 API는 부르지 않는다
++        phone_app.diaries.seat_stores = lambda *a: set()
++
++    def ask(self, **body):
++        return phone_app.recommend({"location": HERE, "budget_any": True, **body})
++
++    def test_order_is_the_same_as_mbti_order(self):
++        web, mobile = self.ask(order=ORDER), self.ask(mbti_order=ORDER)
++        self.assertEqual(web["weights"], mobile["weights"])
++        self.assertEqual(web["ranking"], mobile["ranking"])
++        self.assertNotEqual(web["weights"], self.ask()["weights"])   # 순위가 정말 반영됐다
++
++    def test_order_wins_when_both_are_sent(self):
++        self.assertEqual(self.ask(order=ORDER, mbti_order=ORDER[::-1])["weights"], self.ask(order=ORDER)["weights"])
++
++    def test_bad_order_is_ignored(self):
++        for bad in (["V", "B"], "VBDNW", [1, 2, 3, 4, 5], ["X"] * 5, {}):
++            self.assertEqual(self.ask(order=bad)["weights"], self.ask()["weights"], bad)
++
++    def test_area_only_measures_from_the_middle(self):
++        result = phone_app.recommend({"area_only": True, "budget_any": True, "order": ORDER})
++        self.assertTrue(result["ok"], result["text"])
++        self.assertTrue(result["location_denied"])
++        middle = {k: real_stores.AREA[k] for k in ("lat", "lng")}
++        self.assertEqual(result["ranking"], self.ask(location=middle, order=ORDER)["ranking"])
++        self.assertIsNone(result["location"]["lat"])
++
++    def test_area_only_ignores_the_sent_location(self):
++        far = {"lat": 37.5665, "lng": 126.978}
++        sent = phone_app.recommend({"area_only": True, "location": far, "budget_any": True})
++        none = phone_app.recommend({"area_only": True, "budget_any": True})
++        self.assertEqual((sent["ranking"], sent["location"]), (none["ranking"], none["location"]))
++
++    def test_without_location_it_still_asks(self):   # 모바일 화면의 동작은 그대로
++        for body in ({}, {"area_only": False}, {"area_only": "true"}, {"area_only": 1}):
++            result = phone_app.recommend(body)
++            self.assertFalse(result["ok"])
++            self.assertTrue(result["need_location"])
++
++    def test_with_location_it_is_not_denied(self):
++        self.assertFalse(self.ask()["location_denied"])
++
++
++if __name__ == "__main__":
++    unittest.main()

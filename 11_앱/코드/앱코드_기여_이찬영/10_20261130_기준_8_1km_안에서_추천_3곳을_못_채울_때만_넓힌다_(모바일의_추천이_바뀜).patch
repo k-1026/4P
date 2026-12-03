@@ -1,0 +1,171 @@
+커밋 47be023 · 2026-11-30 22:38 · 이찬영
+
+기준 8: 1km 안에서 추천 3곳을 못 채울 때만 넓힌다 (모바일의 추천이 바뀜)
+
+전에는 후보 20곳을 채우려고 넓혀서, 1km 안에 추천할 곳이 있어도 먼 곳을 권했다. 탈락할 가게는 세지 않는다.
+같은 요청 800건: 세 곳 미만 0건 유지, 1km 밖 추천 56건 -> 25건.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+---
+ honbap-vercel/agents/coordinator.py      | 39 ++++++++++++++++++++++++++++-----------
+ honbap-vercel/agents/test_coordinator.py | 42 ++++++++++++++++++++++++------------------
+ 2 files changed, 52 insertions(+), 29 deletions(-)
+
+diff --git a/honbap-vercel/agents/coordinator.py b/honbap-vercel/agents/coordinator.py
+index 8343172..a27f6ae 100644
+--- a/honbap-vercel/agents/coordinator.py
++++ b/honbap-vercel/agents/coordinator.py
+@@ -1,7 +1,7 @@
+ """🧭 조율자: 대화의 중심. 에이전트에게 차례로 말을 시키고, 점수를 최종으로 내고, 사용자에게 결과를 알려 준다.
+ 
+ 흐름 (예시 ①~⑥과 같음)
+-  ① 날씨·취향 등 첫 의견         ② 1km 안 후보 20곳(모자라면 1.5→2→3km로 넓힘) + 메뉴 공유 + 도보 시간
++  ① 날씨·취향 등 첫 의견         ② 1km 안 후보 20곳(추천 3곳을 못 채우면 1.5→2→3km로 넓힘) + 메뉴 공유 + 도보 시간
+   ③ 탈락 조건 (혼밥·거리·가격)   ④ 1차 점수 (가중치)
+   ⑤ 반론 1회                     ⑥ 최종 답
+ 아직 만들지 않은 에이전트는 빼고 계산하거나(기본), 가정 에이전트로 채운다(assume_missing=True).
+@@ -20,7 +20,8 @@ PLAN = (("혼밥", "solo_agent", 35), ("거리", "distance_agent", 20), ("가격
+ EMOJI = {"혼밥": "🪑", "거리": "🚶", "가격": "💰", "취향": "📒", "날씨": "🌡️", "메뉴": "📋", "조율자": "🧭"}
+ RADIUS_M = 1000      # 후보는 1km 안
+ CANDIDATES = 20      # 후보 수
+-RADIUS_STEPS = (1000, 1500, 2000, 3000)  # 1km 안에 20곳이 안 되면 이 순서로 넓힌다
++RADIUS_STEPS = (1000, 1500, 2000, 3000)  # 1km 안에서 추천 WANT곳을 못 채우면 이 순서로 넓힌다
++WANT = 3             # 사용자에게 추천하는 수
+ CLOSE_GAP = 0.5      # 1·2위 점수 차이가 이보다 작으면 "바뀔 수 있어요"
+ PROPOSE_GAP = 1.0    # 1순위와 총점 차이가 이 안인 가게만 반론에서 내세울 수 있다
+ OBJECT_RANKS = 10    # 아무도 제안하지 않으면 2~10순위 안에서 반론할 가게를 찾는다
+@@ -103,17 +104,31 @@ def km(radius_m):
+     return f"{radius_m / 1000:g}km"
+ 
+ 
+-def pick_with_expansion(stores, area=0, count=CANDIDATES, steps=RADIUS_STEPS):
+-    """1km 안에 count곳이 안 되면 범위를 steps 순서로 넓혀서 count곳을 채운다.
+-    돌려주는 값: (후보, 쓴 범위 m, 1km 안에 있던 수). 끝까지 넓혀도 모자라면 있는 만큼."""
+-    in_first = len(pick_candidates(stores, area, steps[0], count))
++def pick_with_expansion(stores, area=0, count=CANDIDATES, steps=RADIUS_STEPS, alive=len):
++    """1km 안에서 탈락하지 않을 가게가 WANT곳이 안 될 때만 범위를 steps 순서로 넓힌다 (2026-11-30 기준 8).
++    alive(후보) = 탈락하지 않을 수. 돌려주는 값: (후보, 쓴 범위 m, 1km 안의 탈락하지 않을 수)."""
++    in_first = None
+     for radius in steps:
+         got = pick_candidates(stores, area, radius, count)
+-        if len(got) >= count:
++        left = alive(got) if got else 0
++        in_first = left if in_first is None else in_first
++        if left >= WANT or len(got) >= count:   # 가까운 count곳을 채웠으면 넓혀도 같은 가게들이다
+             break
+     return got, radius, in_first
+ 
+ 
++def survivors_of(ready, stores, ctx):
++    """이 후보들로 ②③을 미리 해 봤을 때 탈락하지 않는 수 (말하지 않고, 에이전트의 상태도 바꾸지 않는다)"""
++    for a in ready:
++        share = getattr(a["module"], "share", None)
++        if share:
++            stores, _ = share(a["state"], stores, ctx)
++    states = {a["name"]: (a["module"].candidates(a["state"], stores, ctx)[0] if hasattr(a["module"], "candidates")
++                          else a["state"]) for a in ready}
++    checks = [(a["module"].check, states[a["name"]]) for a in ready if hasattr(a["module"], "check")]
++    return sum(all(check(state, s, ctx)[0] for check, state in checks) for s in stores)
++
++
+ def pick_candidates(stores, area=0, radius=RADIUS_M, count=CANDIDATES):
+     """같은 동네, 1km 안에서 가까운 순으로 후보를 고른다 (거리가 같으면 평점 높은 곳).
+     음식 종류를 골랐으면 stores에는 그 종류만 들어 있어서 '그 종류 중 가까운 20곳'이 된다."""
+@@ -306,15 +321,17 @@ def run(ctx=None, stores=None, agents=None, missing=None, assume_missing=False,
+     finder = "거리" if any(a["name"] == "거리" for a in ready) else "조율자"  # 후보를 찾았다고 말하는 에이전트
+     if finder == "거리":
+         say("조율자", f"거리 에이전트, 1km 안 {wanted}가까운 가게를 찾아 주세요.")
+-    candidates, radius, in_first = pick_with_expansion(stores, ctx["area"])
++    candidates, radius, in_first = pick_with_expansion(
++        stores, ctx["area"], alive=lambda got: survivors_of(ready, got, ctx))
+     ctx["radius_m"] = radius   # 거리 에이전트가 쓴 범위 (리포트에 남긴다)
+     kind = ("예산에 맞는 " if "가격" in screened else "") + (f"{ctx['category']} " if ctx.get("category") else "")
+     if not candidates:
+         return end(f"{km(radius)} 안에도 {kind}후보가 없어요.", failed=failed)
+     if radius > RADIUS_STEPS[0]:
+-        say(finder, f"1km 안에는 {kind}가게가 {in_first}곳뿐이라 {km(radius)}까지 넓혀서 찾았어요.")
+-    if len(candidates) < CANDIDATES:
+-        say(finder, f"{km(radius)}까지 넓혀도 {kind}가게가 {len(candidates)}곳뿐이라 있는 곳만 볼게요.")
++        say(finder, f"1km 안에는 추천할 {kind}가게가 {in_first}곳뿐이라 {km(radius)}까지 넓혀서 찾았어요.")
++    left = survivors_of(ready, candidates, ctx)
++    if left < WANT:
++        say(finder, f"{km(radius)}까지 봐도 추천할 {kind}가게가 {left}곳뿐이라 있는 곳만 볼게요.")
+     say(finder, f"{km(radius)} 안 {wanted}가까운 후보 {len(candidates)}곳을 찾아봤어요: {', '.join(s['name'] for s in candidates)}.")
+     if any(hasattr(a["module"], "share") for a in ready):
+         say("조율자", "메뉴 에이전트, 메뉴를 공유해 주세요.")
+diff --git a/honbap-vercel/agents/test_coordinator.py b/honbap-vercel/agents/test_coordinator.py
+index b850819..91954a4 100644
+--- a/honbap-vercel/agents/test_coordinator.py
++++ b/honbap-vercel/agents/test_coordinator.py
+@@ -123,25 +123,30 @@ class CoordinatorTest(unittest.TestCase):
+         near = [s["dist_m"] for s in coordinator.pick_candidates(self.stores)]
+         self.assertEqual(near, sorted(near))   # 가까운 순
+ 
+-    def test_candidates_expand_until_twenty(self):
++    def test_candidates_expand_only_below_three(self):
++        """기준 8 (2026-11-30): 1km 안에서 추천 3곳을 못 채울 때만 넓힌다"""
+         near = lambda i, d: {"id": i, "area": 0, "name": f"가게{i}", "dist_m": d}
+-        # 1km 안에 20곳 이상이면 넓히지 않는다
+-        many = [near(i, 50 + i * 30) for i in range(30)]                  # 50 ~ 920m
+-        got, radius, first = coordinator.pick_with_expansion(many)
+-        self.assertEqual((len(got), radius, first), (20, 1000, 20))
+-        # 1km 안 4곳 → 1.5km까지 넓혀서 20곳, 가까운 순
+-        some = [near(i, 300 + i * 100) for i in range(4)] + [near(10 + i, 1100 + i * 10) for i in range(30)]
+-        got, radius, first = coordinator.pick_with_expansion(some)
+-        self.assertEqual((len(got), radius, first), (20, 1500, 4))
++        far = [near(10 + i, 1100 + i * 10) for i in range(30)]
++        many = [near(i, 50 + i * 30) for i in range(30)]
++        self.assertEqual([len(many), *coordinator.pick_with_expansion(many)[1:]], [30, 1000, 20])
++        # 1km 안에 3곳이면 밖에 많아도 넓히지 않는다
++        three = [near(i, 300 + i * 100) for i in range(3)]
++        got, radius, first = coordinator.pick_with_expansion(three + far)
++        self.assertEqual(([s["id"] for s in got], radius, first), ([0, 1, 2], 1000, 3))
++        # 2곳이면 1.5km까지 넓히고, 넓힌 범위에서 가까운 20곳을 본다
++        got, radius, first = coordinator.pick_with_expansion(three[:2] + far)
++        self.assertEqual((len(got), radius, first), (20, 1500, 2))
+         self.assertEqual([s["dist_m"] for s in got], sorted(s["dist_m"] for s in got))
+-        self.assertEqual([s["id"] for s in got[:4]], [0, 1, 2, 3])        # 1km 안 가게가 먼저
+-        # 2km까지 넓혀야 20곳
+-        far = [near(i, 1800 + i) for i in range(25)]
+-        self.assertEqual(coordinator.pick_with_expansion(far)[1], 2000)
++        self.assertEqual(coordinator.pick_with_expansion([near(i, 1800 + i) for i in range(25)])[1], 2000)
+         # 3km까지 넓혀도 모자라면 있는 만큼, 3km 밖은 넣지 않는다
+         few = [near(1, 500), near(2, 2500), near(3, 3500)]
+         got, radius, first = coordinator.pick_with_expansion(few)
+         self.assertEqual(([s["id"] for s in got], radius, first), ([1, 2], 3000, 1))
++        # 탈락할 가게는 세지 않는다: 3곳이 있어도 하나가 탈락하면 넓힌다
++        got, radius, first = coordinator.pick_with_expansion(three + far, alive=lambda got: sum(s["id"] != 1 for s in got))
++        self.assertEqual((radius, first), (1500, 2))
++        # 가까운 20곳을 이미 채웠으면 넓혀도 같은 20곳이라 그대로 둔다
++        self.assertEqual(coordinator.pick_with_expansion(many + far, alive=lambda got: 0)[1], 1000)
+         self.assertEqual(coordinator.km(1500), "1.5km")
+         self.assertEqual(coordinator.km(3000), "3km")
+ 
+@@ -155,11 +160,11 @@ class CoordinatorTest(unittest.TestCase):
+         with unittest.mock.patch.object(coordinator, "PROPOSE_GAP", 10):   # 상의 흐름을 보는 시험
+             result = coordinator.run({"now": NOW}, self.stores, agents, ["가격"])
+         self.assertTrue(result["ok"])
+-        # 1km 안에 4곳뿐이라 범위를 넓혀 1.5km의 먼 냉면집도 후보가 되고, 1인석이 없어 혼밥 확인에서 빠진다
++        # 1km 안 4곳 중 탈락하지 않을 곳이 2곳뿐이라 넓혀서 1.5km의 먼 냉면집도 후보가 되고, 1인석이 없어 혼밥 확인에서 빠진다
+         self.assertEqual({s["name"] for s, _ in result["dropped"]}, {"C 찌개집", "D 돈까스집", "먼 냉면집"})
+         said = [e["text"] for e in result["log"] if e["agent"] == "거리"]
+-        self.assertIn("1km 안에는 가게가 4곳뿐이라 3km까지 넓혀서 찾았어요.", said)
+-        self.assertIn("3km까지 넓혀도 가게가 5곳뿐이라 있는 곳만 볼게요.", said)
++        self.assertIn("1km 안에는 추천할 가게가 2곳뿐이라 3km까지 넓혀서 찾았어요.", said)
++        self.assertIn("3km까지 봐도 추천할 가게가 2곳뿐이라 있는 곳만 볼게요.", said)
+         self.assertEqual(result["failed"], ["날씨"])
+         self.assertNotIn("날씨", result["weights"])
+         self.assertEqual(result["ranking"][0]["store"]["name"], "A 국밥집")
+@@ -253,8 +258,9 @@ class CoordinatorTest(unittest.TestCase):
+         order = lambda result: [row["store"]["name"] for row in result["ranking"]]
+         self.assertEqual(set(order(seat)), set(order(cheap)))
+         self.assertNotEqual(order(seat), order(cheap))
+-        # 1km 안 후보가 20곳이 안 돼서 범위를 넓히므로 1km 밖(도보 20분)인 H 파스타집도 후보가 된다
+-        self.assertIn("H 파스타집", [t["store"] for t in seat["table"]])
++        # 1km 안에서 추천 3곳을 채울 수 있어, 1km 밖(도보 20분)인 H 파스타집은 후보가 아니다
++        self.assertNotIn("H 파스타집", [t["store"] for t in seat["table"]])
++        self.assertGreaterEqual(len(seat["ranking"]), 3)
+         self.assertIn('"2인분부터"', next(t for t in seat["table"] if t["store"] == "C 찌개집")["dropped"][0])
+ 
+     def test_real_agents_with_app_data(self):

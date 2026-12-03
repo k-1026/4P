@@ -1,0 +1,84 @@
+커밋 c216dee · 2026-12-01 00:12 · 이찬영
+
+기준 17: 위치를 거부하면 동성로 가운데 기준으로 볼지 묻고, 결과에 밝힌다
+
+묻지 않고 추천하지 않는다. 결과와 도보 시간이 가운데 기준이라고 적고, 위치를 다시 켜는 단추를 둔다.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+---
+ honbap-live/index.html | 26 ++++++++++++++++++--------
+ 1 file changed, 18 insertions(+), 8 deletions(-)
+
+diff --git a/honbap-live/index.html b/honbap-live/index.html
+index 41bda97..761d655 100644
+--- a/honbap-live/index.html
++++ b/honbap-live/index.html
+@@ -239,6 +239,7 @@ nav button .i{font-size:19px}nav button .i img{display:block;width:28px;height:2
+   .adcard{display:flex;align-items:center;gap:10px;width:calc(100% - 32px);margin:0 16px 12px;padding:12px;border:1px solid var(--line);border-radius:14px;background:#fff;color:var(--text);font:inherit;text-align:left}.adcard .ico{font-size:22px}.adcard .adc{flex:1;min-width:0;display:flex;flex-direction:column}.adcard small,.resad>small{font-size:12px;color:var(--sub)}
+   .resad{margin:10px 0}.resad .adcard{width:100%;margin:0 0 4px}
+   .bnweb{display:flex;flex-direction:column;gap:6px;margin-top:6px;font-size:13px}.bnweb input[type=number]{width:64px}.bnweb [hidden]{display:none}
++  .areanote{background:#fff4d6;color:#5f4600;border-radius:10px;padding:8px 10px;margin:8px 0;font-size:13px}
+   .adset{align-items:center}.adset .adtag{margin-right:8px}
+   .fb.sub{background:#faf5f0}.fb.sub.on{background:var(--brand);color:#fff}
+   .wform .bn-l{margin-top:4px}
+@@ -1818,18 +1819,27 @@ function askLocation(note){
+   sheet('📍 위치 정보를 쓸까요?',`<div class="locask">${note?`<p class="warn">${note}</p>`:''}
+     <p>허용하면 밥톨이들이 <b>바로</b> 오늘 점심 상의를 시작해요.</p>
+     <ul><li>🚶 내 위치에서 1km 안 가게, 걸어서 걸리는 시간</li><li>🌡️ 내 위치의 지금 날씨</li></ul>
+-    <p style="font-size:12px;color:var(--sub)">위치를 허용하지 않으면 추천할 수 없어요.</p>
++    <p style="font-size:12px;color:var(--sub)">허용하지 않으면 동성로 가운데 기준으로 볼 수 있어요.</p>
+     <div class="row2"><button class="cta ghost" id="locNo">허용 안 함</button><button class="cta" id="locYes">허용</button></div></div>`);
+   $('#locYes').onclick=()=>{asking=false;closeSheet();getLocation()};
+   $('#locNo').onclick=()=>{asking=false;closeSheet();declined()};
+ }
+ $('#dim').onclick=()=>{closeSheet();if(asking){asking=false;declined()}};  // 바깥을 눌러 닫아도 '허용 안 함'
+ $('#sheet .x').addEventListener('click',()=>{if(asking){asking=false;declined()}});  // ✕로 닫아도 '허용 안 함'
+-function declined(note){   // 위치가 없으면 추천을 시작하지 않는다
+-  gps=null;window.crewGps=null;
+-  const m=crewSay('조율자',(note?note+'<br>':'')+'위치 정보가 없으면 추천할 수 없어요. 위치를 허용해 주세요.<br><button class="crewbtn">📍 위치 다시 가져오기</button>');
+-  m.querySelector('.crewbtn').onclick=()=>askLocation();
++function declined(note){   // 위치가 없으면 동성로 가운데 기준으로 볼지 한 번 묻는다 (2026-12-01 팀 기준. 묻지 않고 추천하지는 않는다)
++  gps=null;window.crewGps=null;areaOnly=false;
++  const m=crewSay('조율자',(note?note+'<br>':'')+'<b>동성로 가운데 기준으로 볼까요?</b><br><small>내 위치가 아니라서 실제로 걷는 거리와 시간은 다를 수 있어요.</small><br><button class="crewbtn" data-where="area">🏙 동성로 가운데 기준으로 보기</button> <button class="crewbtn" data-where="gps">📍 위치 다시 켜기</button>');
++  m.querySelectorAll('.crewbtn').forEach(b=>b.onclick=()=>{
++    if(busy||!m.isConnected)return;
++    m.querySelectorAll('.crewbtn').forEach(x=>x.disabled=true);
++    if(b.dataset.where==='gps'){askLocation();return}
++    areaOnly=true;me('동성로 가운데 기준으로 보기');runCrew();
++  });
+ }
++// 내 위치로 재지 않은 추천인가 (위치를 거부했거나, 내 위치 1km 안에 가게가 없어 가운데로 옮겼거나)
++const fromArea=res=>!!(res.location_denied||res.moved_to_area);
++const areaNote='📍 <b>내 위치가 아니라 동성로 가운데 기준</b>이에요. 도보 시간도 동성로 가운데에서 잰 시간이에요.';
++const areaHead=(res,head)=>fromArea(res)?head.replace('(도보 ','(동성로 가운데에서 도보 '):head;
+ function getLocation(){
+   if(!window.isSecureContext||!navigator.geolocation){
+     declined('이 주소에서는 핸드폰이 위치를 알려 주지 않아요. <b>https</b>로 시작하는 링크로 열어 주세요.');return}
+@@ -1892,7 +1902,7 @@ const askServer=async body=>(await fetch(AGENT_API,{method:'POST',headers:{'Cont
+ async function runCrew(){
+   if(!tastePick||!hasRank()||category===undefined||budget===undefined){nextStep();return}
+   if(window.crewGps&&(!gps||(window.crewGps.time||0)>(gps.time||0)))gps=window.crewGps;
+-  if(!gps){askLocation();return}
++  if(!gps&&!areaOnly){askLocation();return}
+   if(busy)return;busy=true;typing();showLoading();
+   let res;
+   runId++;
+@@ -1903,7 +1913,7 @@ async function runCrew(){
+   }catch(e){untype();hideLoading();busy=false;crewSay('조율자','서버에서 답을 받지 못했어요. 인터넷 연결을 확인하고 잠시 뒤 <b>다시 상의하기</b>를 눌러 주세요.');return}
+   untype();
+   if(!res.ok&&!res.log?.length){hideLoading();busy=false;crewSay('조율자',esc(res.text||'추천하지 못했어요.'));return}
+-  if(res.location_denied)crewSay('조율자','동성로 중심에서 잰 거리예요');
++  if(res.location_denied)crewSay('조율자',areaNote);
+   else if(res.moved_to_area)crewSay('조율자',`지금 위치에서 1km 안에는 혼밥DB 가게가 없어요. <b>${esc(res.area||'동성로')} 가운데</b>를 기준으로 거리를 잴게요.`);
+   try{await play(res)}finally{hideLoading();busy=false}
+ }
+@@ -2001,7 +2011,7 @@ function final(res){
+   lastRun={taste:tastePick,said};redo=false;
+   tastePick=null;said={likes:[],dislikes:[]};   // 취향은 이번 추천에 쓰고 버린다. 다음 추천 때 다시 물음
+   const last=res.log.filter(l=>l.step[0]==='⑥').pop();
+-  const m=crewSay('조율자',`<div class="crewfinal">${crewDone()}<b>🍽 반짝이의 최종 답</b>${(res.final||[]).map(f=>`<h4>${routeLink(f.head)?`<a class="routelink" href="${routeLink(f.head)}" target="_blank" rel="noopener">${esc(f.head)}<em>🧭 길찾기 ›</em></a>`:esc(f.head)}<span class="ai-badge">AI 추천</span></h4>${f.notes.map(n=>`<p>${esc(n)}</p>`).join('')}`).join('')}`+
++  const m=crewSay('조율자',`<div class="crewfinal">${crewDone()}<b>🍽 반짝이의 최종 답</b>${fromArea(res)?`<p class="areanote">${areaNote} <button type="button" class="crewbtn" data-a="loc">📍 위치 켜기</button></p>`:''}${(res.final||[]).map(f=>`<h4>${routeLink(f.head)?`<a class="routelink" href="${routeLink(f.head)}" target="_blank" rel="noopener">${esc(areaHead(res,f.head))}<em>🧭 길찾기 ›</em></a>`:esc(areaHead(res,f.head))}<span class="ai-badge">AI 추천</span></h4>${f.notes.map(n=>`<p>${esc(n)}</p>`).join('')}`).join('')}`+
+     `<div class="crewnote">${(res.notes||[]).map(n=>'· '+esc(n)).join('<br>')}<br>· 가게는 <b>혼밥DB 동성로 최종본</b>의 실제 가게예요 (1인분 가능 · 혼밥 좋아요 5명 이상).</div>`+
+     (last?`<p style="margin-top:8px;color:var(--text)"><b>${esc(last.text)}</b></p>`:'')+verifyBox(res.verify)+resAd(res)+
+     `<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="crewbtn" data-a="again">🔁 다시 상의하기</button><button class="crewbtn" data-a="loc">📍 위치 다시 가져오기</button></div></div>`);

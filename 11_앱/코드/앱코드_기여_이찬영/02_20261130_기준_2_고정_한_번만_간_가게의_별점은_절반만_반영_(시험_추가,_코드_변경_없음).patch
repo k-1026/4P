@@ -1,0 +1,43 @@
+커밋 79bd76a · 2026-11-30 22:06 · 이찬영
+
+기준 2 고정: 한 번만 간 가게의 별점은 절반만 반영 (시험 추가, 코드 변경 없음)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+---
+ honbap-vercel/agents/test_shared_rules.py | 27 +++++++++++++++++++++++++++
+ 1 file changed, 27 insertions(+)
+
+diff --git a/honbap-vercel/agents/test_shared_rules.py b/honbap-vercel/agents/test_shared_rules.py
+new file mode 100644
+index 0000000..4dd96fd
+--- /dev/null
++++ b/honbap-vercel/agents/test_shared_rules.py
+@@ -0,0 +1,27 @@
++"""웹과 모바일이 함께 쓰는 추천 기준 (앱 통합에서 하나씩 정한 것). 값을 바꾸려면 팀이 먼저 정한다."""
++import unittest
++
++import taste_agent
++
++
++def visited(stars, count):
++    state = {"가게별": {"가": {"평균별점": stars, "횟수": count}}, "종류별": {}, "최근": [], "설문분류": True, "기록수": count}
++    return taste_agent.score(state, {"name": "가", "menu": "국밥"}, {"pref": {}})
++
++
++class VisitedStoreTest(unittest.TestCase):
++    """기준 2 (2026-11-30): 한 번만 간 가게의 별점은 절반만 반영한다"""
++
++    def test_once_counts_half(self):
++        self.assertEqual([visited(s, 1)["score"] for s in (1, 2, 3, 4, 5)], [4, 5, 6, 7, 8])
++
++    def test_twice_or_more_counts_fully(self):
++        for count in (2, 3, 10):
++            self.assertEqual([visited(s, count)["score"] for s in (1, 2, 3, 4, 5)], [2, 4, 6, 8, 10], count)
++
++    def test_once_is_less_certain(self):
++        self.assertEqual((visited(5, 1)["확실도"], visited(5, 2)["확실도"]), ("중간", "높음"))
++
++
++if __name__ == "__main__":
++    unittest.main()

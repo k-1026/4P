@@ -1,0 +1,51 @@
+커밋 5885393 · 2026-11-30 22:24 · 이찬영
+
+기준 4 고정: 가격은 2,000원마다 1점 감점 (시험 추가, 코드 변경 없음)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+---
+ honbap-vercel/agents/test_shared_rules.py | 24 ++++++++++++++++++++++++
+ 1 file changed, 24 insertions(+)
+
+diff --git a/honbap-vercel/agents/test_shared_rules.py b/honbap-vercel/agents/test_shared_rules.py
+index 2cea678..e71abaf 100644
+--- a/honbap-vercel/agents/test_shared_rules.py
++++ b/honbap-vercel/agents/test_shared_rules.py
+@@ -1,6 +1,7 @@
+ """웹과 모바일이 함께 쓰는 추천 기준 (앱 통합에서 하나씩 정한 것). 값을 바꾸려면 팀이 먼저 정한다."""
+ import unittest
+ 
++import price_agent
+ import taste_agent
+ 
+ 
+@@ -49,5 +50,28 @@ class UnvisitedStoreTest(unittest.TestCase):
+         self.assertFalse(taste_agent.weightless({"기록수": 0}, {"pref": {"likes": [], "dislikes": ["중식"]}}))
+ 
+ 
++class PriceScoreTest(unittest.TestCase):
++    """기준 4 (2026-11-30): 가장 싼 후보 10점, 2,000원 비쌀 때마다 1점 감점, 최소 2점"""
++
++    def points(self, prices, **ctx):
++        stores = [{"id": i, "name": str(i), "price": p} for i, p in enumerate(prices)]
++        state, _ = price_agent.candidates(price_agent.prepare(ctx), stores, ctx)
++        return [price_agent.points(state, s, ctx) for s in stores]
++
++    def test_minus_one_per_2000_won(self):
++        prices = [4000, 5999, 6000, 7999, 8000, 10000, 19999, 20000, 22000, 50000]
++        self.assertEqual(self.points(prices, budget=60000), [10, 10, 9, 9, 8, 7, 3, 2, 2, 2])
++
++    def test_other_stores_in_between_change_nothing(self):   # 순위로 매기지 않는다
++        self.assertEqual(self.points([4000, 9000], budget=10000), [10, 8])
++        self.assertEqual(self.points([4000, 4100, 4200, 4300, 4400, 9000], budget=10000)[-1], 8)
++
++    def test_small_gap_costs_at_most_one_point(self):
++        for gap in (100, 500, 1000, 1999):
++            for price in range(4000, 20000, 500):
++                a, b = self.points([4000, price, price + gap], budget=60000)[1:]
++                self.assertLessEqual(a - b, 1, (price, gap))
++
++
+ if __name__ == "__main__":
+     unittest.main()

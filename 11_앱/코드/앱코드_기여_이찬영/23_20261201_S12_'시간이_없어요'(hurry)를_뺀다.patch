@@ -1,0 +1,656 @@
+커밋 cff8802 · 2026-12-01 00:34 · 이찬영
+
+S12: '시간이 없어요'(hurry)를 뺀다
+
+가중치, 거리 점수, 반론, 시험 화면, 안내 글에서 모두 뺀다. 예전 화면이 보내도 아무것도 바뀌지 않는다.
+같은 요청 2,622개의 추천이 모두 같고, 363개에 있던 안내 글만 없어진다.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+---
+ honbap-vercel/agents/agent_template.py       |  4 ++--
+ honbap-vercel/agents/app.py                  | 12 ++++--------
+ honbap-vercel/agents/coordinator.py          | 27 ++++++++++-----------------
+ honbap-vercel/agents/distance_agent.py       |  5 ++---
+ honbap-vercel/agents/distance_rules.py       | 16 ++++++----------
+ honbap-vercel/agents/phone_app.py            |  5 ++---
+ honbap-vercel/agents/role_check.json         |  7 -------
+ honbap-vercel/agents/role_check.py           |  5 -----
+ honbap-vercel/agents/scenario_demo.py        | 15 +++++++--------
+ honbap-vercel/agents/taste.py                |  9 ++-------
+ honbap-vercel/agents/test_coordinator.py     | 13 +++++--------
+ honbap-vercel/agents/test_distance_parity.py | 10 ++++------
+ honbap-vercel/agents/test_shared_rules.py    | 26 ++++++++++++++++++++++++++
+ honbap-vercel/agents/test_taste.py           |  4 ----
+ honbap-vercel/agents/test_total.py           |  2 +-
+ honbap-vercel/distance_agent.js              | 25 ++++++++++---------------
+ 16 files changed, 81 insertions(+), 104 deletions(-)
+
+diff --git a/honbap-vercel/agents/agent_template.py b/honbap-vercel/agents/agent_template.py
+index d2c58b1..59dd907 100644
+--- a/honbap-vercel/agents/agent_template.py
++++ b/honbap-vercel/agents/agent_template.py
+@@ -8,7 +8,7 @@
+ 가게(store)는 앱 가게 목록에서 온 사전(dict)이다. 자주 쓰는 값:
+     name 이름, kind 음식 종류(11가지), weather_type 날씨용 종류, dist_m 거리(m), walk_min 도보(분),
+     price 가격(원), seat 1인석 여부, kiosk 키오스크, wait 대기(0~2), rate 평점, menu 대표 메뉴, tags 태그
+-ctx(상황)는 조율자가 넘긴다: now 지금 시각, hurry 시간이 없는지, budget 예산(원, 없으면 None)
++ctx(상황)는 조율자가 넘긴다: now 지금 시각, budget 예산(원, 없으면 None)
+ """
+ 
+ NAME = "예시"  # 조율자에서 부르는 이름 (혼밥편의 / 거리 / 예산 중 하나)
+@@ -20,7 +20,7 @@ def prepare(ctx):
+ 
+ 
+ def opinion(state, ctx):
+-    """처음 하는 말 한두 문장. 예: '시간이 없으시면 5분 이내 위주로 볼게요.'"""
++    """처음 하는 말 한두 문장. 예: '가까운 곳부터 볼게요.'"""
+     return ""
+ 
+ 
+diff --git a/honbap-vercel/agents/app.py b/honbap-vercel/agents/app.py
+index 8cac29a..50366d5 100644
+--- a/honbap-vercel/agents/app.py
++++ b/honbap-vercel/agents/app.py
+@@ -45,7 +45,6 @@ PAGE = """<!doctype html>
+ <p><small>{app_status}</small></p>
+ <h2>조율자: 오늘 점심 추천</h2>
+ <form method="post" action="/coordinate">
+-  <label><input type="checkbox" name="hurry" value="1" style="width:auto"> 시간이 없어요</label>
+   <label><input type="checkbox" name="assume" value="1" style="width:auto"> 아직 없는 에이전트는 있다고 가정하기</label>
+   <button>에이전트끼리 상의해서 추천받기</button>
+ </form>
+@@ -71,7 +70,6 @@ PAGE = """<!doctype html>
+     <select name="current_type"><option>따뜻한 국물</option><option>따뜻한 요리</option><option>차가운 요리</option><option>모름</option></select>
+   </label>
+   <label>지금 1순위 음식 종류 (취향용) <select name="current_kind">{kinds}</select></label>
+-  <label><input type="checkbox" name="hurry" value="1" style="width:auto"> 사용자가 "시간이 없어요"라고 함</label>
+   <button>날씨·취향기록 에이전트 답 듣기</button>
+ </form>
+ {answer}
+@@ -149,10 +147,9 @@ def app_status():
+ 
+ 
+ def run_coordinator(form):
+-    hurry = form.get("hurry", [""])[0] == "1"
+     try:
+         assume = form.get("assume", [""])[0] == "1"
+-        return coordinator.run({"hurry": hurry}, assume_missing=assume)["text"]
++        return coordinator.run(assume_missing=assume)["text"]
+     except Exception as error:
+         return f"조율자 실행 중 오류가 났어요: {type(error).__name__} {error}"
+ 
+@@ -245,8 +242,7 @@ def run_reply(form):
+     if sender != "날씨":
+         parts.append(weather_reply(sender, store, value("food_type"), current, value("current_type")))
+     if sender != "취향기록":
+-        parts.append(taste_reply(sender, store, value("kind"), current, value("current_kind"),
+-                                 value("hurry") == "1"))
++        parts.append(taste_reply(sender, store, value("kind"), current, value("current_kind")))
+     return "\n\n".join(parts)
+ 
+ 
+@@ -265,7 +261,7 @@ def weather_reply(sender, store, food_type, current, current_type):
+             f"날씨 확인 시각: {report['time']}")
+ 
+ 
+-def taste_reply(sender, store, kind, current, current_kind, hurry):
++def taste_reply(sender, store, kind, current, current_kind):
+     """혼밥일기 기록으로 답한다."""
+     profile, shop_kinds, notice = taste_data()
+     if profile is None:
+@@ -273,7 +269,7 @@ def taste_reply(sender, store, kind, current, current_kind, hurry):
+     kind = kind_of(shop_kinds, store, kind)
+     if current:
+         answer = taste.rebut(profile, sender, store, kind, current,
+-                             kind_of(shop_kinds, current, current_kind), hurry)
++                             kind_of(shop_kinds, current, current_kind))
+     else:
+         answer = taste.reply(profile, sender, store, kind)
+     points = taste.score(profile, store, kind)
+diff --git a/honbap-vercel/agents/coordinator.py b/honbap-vercel/agents/coordinator.py
+index 2d0ae6e..1f9fc44 100644
+--- a/honbap-vercel/agents/coordinator.py
++++ b/honbap-vercel/agents/coordinator.py
+@@ -60,14 +60,13 @@ def rank_label(order):
+     return " · ".join(f"{i}위 {AXIS_AGENT[x]}({share:.0f}%)" for i, (x, share) in enumerate(zip(order, shares), 1))
+ 
+ 
+-def weights_for(agents, hurry, order=None):
+-    """점수를 내는 에이전트의 가중치 (합 100). 빠진 에이전트의 몫은 남은 항목이 나눠 갖는다.
+-    시간이 없으면 거리를 2배로 한 뒤 다시 합을 맞춘다."""
++def weights_for(agents, order=None):
++    """점수를 내는 에이전트의 가중치 (합 100). 빠진 에이전트의 몫은 남은 항목이 나눠 갖는다."""
+     names = [a["name"] for a in agents
+              if a["weight"] > 0 and hasattr(a.get("module"), "score") and not a.get("weightless")]
+     if order and "D" in order:  # 거리도 순위에 넣은 경우: 다섯 항목 모두 순위대로 (빠진 항목의 몫은 비례해서 나눔)
+         ranked_all = {AXIS_AGENT[x]: share for x, share in zip(order, RANK_SHARE_ALL)}
+-        raw = {n: ranked_all.get(n, 0) * (2 if hurry and n == "거리" else 1) for n in names}
++        raw = {n: ranked_all.get(n, 0) for n in names}
+         total = sum(raw.values())
+         return {n: v * 100 / total for n, v in raw.items()} if total else {}
+     others = [n for n in names if n != "거리"]
+@@ -76,7 +75,7 @@ def weights_for(agents, hurry, order=None):
+     if not sum(shares.values()):
+         shares = {n: 1 for n in others}
+     rest, whole = TOTAL_POINTS - (DISTANCE_POINTS if "거리" in names else 0), sum(shares.values())
+-    raw = {n: DISTANCE_POINTS * (2 if hurry else 1) if n == "거리" else rest * shares[n] / whole for n in names}
++    raw = {n: DISTANCE_POINTS if n == "거리" else rest * shares[n] / whole for n in names}
+     total = sum(raw.values())
+     return {n: v * 100 / total for n, v in raw.items()} if total else {}
+ 
+@@ -255,7 +254,7 @@ def who(name, assumed):
+ def run(ctx=None, stores=None, agents=None, missing=None, assume_missing=False, assumed=None):
+     """조율자 실행. 결과(dict)와 사람이 읽는 글(result['text']), 대화 기록(result['log'])을 돌려준다.
+     assume_missing=True면 없는 에이전트를 '있다고 가정'한 임시 에이전트로 채운다."""
+-    ctx = {"now": datetime.now(), "hurry": False, "budget": None, "area": 0, **(ctx or {})}
++    ctx = {"now": datetime.now(), "budget": None, "area": 0, **(ctx or {})}
+     if agents is None:
+         agents, missing = load_agents()
+     missing = list(missing or [])
+@@ -310,7 +309,7 @@ def run(ctx=None, stores=None, agents=None, missing=None, assume_missing=False,
+     section("① 에이전트 의견")
+     names = [a["name"] for a in ready]
+     say("조율자", "오늘 점심을 같이 정해 볼게요."
+-                 + (" 시간이 없으시대요." if ctx["hurry"] else "") + f" 참여: {', '.join(names) or '없음'}. "
++                 f" 참여: {', '.join(names) or '없음'}. "
+                  "날씨와 취향부터 들어볼게요.")
+     lacking = precheck(ctx, missing, assumed, failed)
+     if ctx["order"]:
+@@ -397,8 +396,8 @@ def run(ctx=None, stores=None, agents=None, missing=None, assume_missing=False,
+ 
+     # ④ 1차 점수
+     section("④ 1차 점수")
+-    weights = weights_for(ready, ctx["hurry"], ctx["order"])
+-    base = weights_for(ready, ctx["hurry"])  # 순위가 없을 때의 값
++    weights = weights_for(ready, ctx["order"])
++    base = weights_for(ready)  # 순위가 없을 때의 값
+     scorers = [a for a in ready if a["name"] in weights]
+     rows = []
+     for store in survivors:
+@@ -538,11 +537,6 @@ def run(ctx=None, stores=None, agents=None, missing=None, assume_missing=False,
+         extra.append(f"{len(tied)}곳의 점수가 같아요. 가까운 순으로 적었어요.")
+     elif chosen != "pick" and len(rows) > 1 and rows[0]["total"] - rows[1]["total"] < CLOSE_GAP:
+         extra.append(f"1·2위 점수 차이가 {rows[0]['total'] - rows[1]['total']:.2f}점이라, 조건이 바뀌면 순위가 바뀔 수 있어요.")
+-    if chosen != "pick" and not ctx["hurry"] and "거리" in weights and len(rows) > 1:
+-        urgent = weights_for(ready, True, ctx["order"])
+-        again = max(rows, key=lambda row: sum(row["scores"][n]["score"] * urgent[n] / 100 for n in urgent))
+-        if again is not rows[0]:
+-            extra.append(f"\"시간이 없어요\"라고 하면 거리 비중이 올라가서 {josa(again['store']['name'], '이', '가')} 1순위가 돼요.")
+     if assumed:
+         extra.append(f"'(가정)'이 붙은 {', '.join(assumed)} 에이전트는 진짜가 아니라, 설명한 역할을 단순한 규칙으로 흉내 낸 임시 에이전트예요.")
+     if missing:
+@@ -575,6 +569,5 @@ def run(ctx=None, stores=None, agents=None, missing=None, assume_missing=False,
+ 
+ if __name__ == "__main__":
+     import sys
+-    # python coordinator.py 가정  -> 없는 에이전트를 가정해서 채움 / 급함 -> 시간이 없어요
+-    ctx = {"hurry": "급함" in sys.argv}
+-    print(run(ctx, assume_missing="가정" in sys.argv)["text"])
++    # python coordinator.py 가정  -> 없는 에이전트를 가정해서 채움
++    print(run(assume_missing="가정" in sys.argv)["text"])
+diff --git a/honbap-vercel/agents/distance_agent.py b/honbap-vercel/agents/distance_agent.py
+index 6d42a4c..5349a0c 100644
+--- a/honbap-vercel/agents/distance_agent.py
++++ b/honbap-vercel/agents/distance_agent.py
+@@ -24,8 +24,7 @@ def call(cmd, **payload):
+ 
+ def _extra(ctx):
+     temp = ctx.get("temp_c")
+-    return {"weather": {"temp_c": temp} if isinstance(temp, (int, float)) else None,
+-            "urgent": bool(ctx.get("hurry"))}
++    return {"weather": {"temp_c": temp} if isinstance(temp, (int, float)) else None}
+ 
+ 
+ def prepare(ctx):
+@@ -44,7 +43,7 @@ def candidates(state, stores, ctx):
+                "x": str(s.get("lng") or origin["lng"]), "y": str(s.get("lat") or origin["lat"]),
+                "category_name": f"음식점 > {s.get('cat') or ''}"} for s in stores]
+     report = call("report", places=places, origin=origin,
+-                  options={"radius_m": ctx.get("radius_m", 1000), "truncated": False, "urgent": bool(ctx.get("hurry"))})
++                  options={"radius_m": ctx.get("radius_m", 1000), "truncated": False})
+     listed = [c for c in report["candidates"] if c["walk_min"] is not None]
+     said = ""
+     if listed:
+diff --git a/honbap-vercel/agents/distance_rules.py b/honbap-vercel/agents/distance_rules.py
+index 8880754..c172cb9 100644
+--- a/honbap-vercel/agents/distance_rules.py
++++ b/honbap-vercel/agents/distance_rules.py
+@@ -10,7 +10,7 @@ WALK_M_PER_MIN = 70      # 성인 평균 보행 속도
+ DETOUR = 1.3             # 직선거리 대비 실제 길 우회 비율
+ LOW_ACCURACY_M = 300     # 내 위치 오차가 이보다 크면 확실도 낮춤
+ OBJECTION = {"far_min": 7, "closer_by_min": 4, "max_score_gap": 1.0, "cold_c": 5}
+-REBUT = {"small_gap_min": 2, "small_gap_min_urgent": 1, "cold_c": 5}
++REBUT = {"small_gap_min": 2, "cold_c": 5}
+ 
+ 
+ def _round(x):  # JS Math.round
+@@ -36,7 +36,7 @@ def _is_temp(weather):
+ 
+ 
+ def build_report(places, origin, options=None):
+-    """후보의 도보 시간과 거리 점수. 가장 가까운 곳 10점, 1분마다 1점(급하면 2점)씩 깎는다."""
++    """후보의 도보 시간과 거리 점수. 가장 가까운 곳 10점, 1분마다 1점씩 깎는다."""
+     options = options or {}
+     accuracy = origin.get("accuracy_m")
+     low_origin = accuracy is not None and accuracy > LOW_ACCURACY_M
+@@ -52,12 +52,11 @@ def build_report(places, origin, options=None):
+     candidates.sort(key=lambda c: math.inf if c["walk_min"] is None else c["walk_min"])
+     timed = [c["walk_min"] for c in candidates if c["walk_min"] is not None]
+     nearest = min(timed) if timed else None
+-    per_min = 2 if options.get("urgent") else 1
+     for c in candidates:
+         c["distance_score"] = (None if c["walk_min"] is None
+-                               else max(0, _round(10 - (c["walk_min"] - nearest) * per_min)))
++                               else max(0, _round(10 - (c["walk_min"] - nearest))))
+     return {"agent": "distance", "ok": True, "origin": origin,
+-            "criteria": {"radius_m": options.get("radius_m", RADIUS_M), "urgent": bool(options.get("urgent"))},
++            "criteria": {"radius_m": options.get("radius_m", RADIUS_M)},
+             "candidates": candidates}
+ 
+ 
+@@ -89,7 +88,7 @@ def objection(report, first_ranking=None, weather=None, **_):
+     return {"agent": "distance", "target": top["id"], "prefer": alt["id"], "message": message}
+ 
+ 
+-def rebut(report, sender, proposed, current, weather=None, urgent=None, **_):
++def rebut(report, sender, proposed, current, weather=None, **_):
+     """다른 에이전트가 미는 가게와 지금 1순위를 도보 시간으로 비교한다. 점수는 바꾸지 않는다."""
+     def find(key):
+         if not report or not report.get("ok"):
+@@ -102,8 +101,7 @@ def rebut(report, sender, proposed, current, weather=None, urgent=None, **_):
+         missing = [label(x, key) for x, key in ((p, proposed), (c, current)) if not x or x["walk_min"] is None]
+         return {"stance": "판단 안 함",
+                 "message": f"{sender} 의견에 대해: {', '.join(missing)}의 도보 시간을 몰라서 거리로는 비교할 수 없어요."}
+-    is_urgent = bool(urgent) if urgent is not None else bool(report["criteria"].get("urgent"))
+-    small = REBUT["small_gap_min_urgent"] if is_urgent else REBUT["small_gap_min"]
++    small = REBUT["small_gap_min"]
+     diff = p["walk_min"] - c["walk_min"]
+     temp = _is_temp(weather)
+     if abs(diff) < small:
+@@ -114,8 +112,6 @@ def rebut(report, sender, proposed, current, weather=None, urgent=None, **_):
+         text = f"{josa(p['name'], '은', '는')} {p['walk_label']}이라 {c['name']}보다 {diff}분 더 걸려요."
+         if temp is not None and temp <= REBUT["cold_c"]:
+             text += f" {_num(temp)}도라 오래 걷기엔 추워요."
+-        if is_urgent:
+-            text += " 시간이 없으시니 가까운 쪽이 나아요."
+     else:
+         stance = "동의"
+         text = f"{josa(p['name'], '이', '가')} {c['name']}보다 {-diff}분 더 가까워요 ({p['walk_label']})."
+diff --git a/honbap-vercel/agents/phone_app.py b/honbap-vercel/agents/phone_app.py
+index a4482bc..5d682eb 100644
+--- a/honbap-vercel/agents/phone_app.py
++++ b/honbap-vercel/agents/phone_app.py
+@@ -1,7 +1,7 @@
+ """핸드폰에서 여는 혼밥 앱 서버: 앱 화면(혼밥_홈화면_v2.html)과 AI 추천(조율자 + 에이전트)을 한 주소로 준다.
+ 
+   GET  /                 앱 화면
+-  POST /api/recommend    {"location": {"lat", "lng", "accuracy_m"}, "hurry", "budget", "budget_any", "category", "order", "choice", "pref": {"likes", "dislikes"}}
++  POST /api/recommend    {"location": {"lat", "lng", "accuracy_m"}, "budget", "budget_any", "category", "order", "choice", "pref": {"likes", "dislikes"}}
+                          위치를 쓰지 않으면 "area_only": true (동성로 가운데 기준). 순위는 예전 이름 "mbti_order"도 받는다
+                          -> 조율자가 이끈 상의 내용과 최종 답 (JSON)
+ 
+@@ -111,8 +111,7 @@ def recommend(body, now=None):
+         {"name": "날씨", "weight": 10, "module": rough_weather},
+         {"name": "메뉴", "weight": 0, "module": menu_agent},
+     ]
+-    ctx = {"now": now, "hurry": bool(body.get("hurry")),
+-           "order": rank.parse_order(body.get("order", body.get("mbti_order"))),
++    ctx = {"now": now, "order": rank.parse_order(body.get("order", body.get("mbti_order"))),
+            "choice": str(body.get("choice") or "")[:90] or None,   # pick:가게 / keep:가게
+            "pref": taste_agent.clean_pref(body.get("pref")),
+            "shared_seats": diaries.seat_stores(),
+diff --git a/honbap-vercel/agents/role_check.json b/honbap-vercel/agents/role_check.json
+index e68f4e3..9a497f3 100644
+--- a/honbap-vercel/agents/role_check.json
++++ b/honbap-vercel/agents/role_check.json
+@@ -76,13 +76,6 @@
+     "ok": true,
+     "got": "A 국밥집은 약 8분이라 F 샤브집보다 2분 더 걸려요. 4도라 오래 걷기엔 추워요. (직선거리 추정값 기준)"
+   },
+-  {
+-    "agent": "거리",
+-    "role": "'시간이 없어요'면 1분 차이를 더 크게",
+-    "how": "보통 vs 급함 (A 8분)",
+-    "ok": true,
+-    "got": "보통 5점 → 급함 0점"
+-  },
+   {
+     "agent": "거리",
+     "role": "거리 에이전트 자체 테스트",
+diff --git a/honbap-vercel/agents/role_check.py b/honbap-vercel/agents/role_check.py
+index 734da7c..784086f 100644
+--- a/honbap-vercel/agents/role_check.py
++++ b/honbap-vercel/agents/role_check.py
+@@ -83,11 +83,6 @@ check("거리", "1순위가 가까우면 반론하지 않음", "F 6분이 1순
+ check("거리", "다른 에이전트 제안에 동의·반대", "A(8분)를 F(6분) 대신 제안",
+       lambda: (lambda r: (r["stance"] == "반대", r["message"]))(
+           distance_agent.rebut(state, "취향", STORES[0], STORES[2], {"temp_c": 4.0})))
+-urgent, _ = distance_agent.candidates({}, STORES, {"hurry": True})
+-ub = {c["name"]: c for c in urgent["report"]["candidates"]}
+-check("거리", "'시간이 없어요'면 1분 차이를 더 크게", "보통 vs 급함 (A 8분)",
+-      lambda: (ub["A 국밥집"]["distance_score"] < by["A 국밥집"]["distance_score"],
+-               f"보통 {by['A 국밥집']['distance_score']}점 → 급함 {ub['A 국밥집']['distance_score']}점"))
+ 
+ 
+ def js_tests():
+diff --git a/honbap-vercel/agents/scenario_demo.py b/honbap-vercel/agents/scenario_demo.py
+index 879a964..5449589 100644
+--- a/honbap-vercel/agents/scenario_demo.py
++++ b/honbap-vercel/agents/scenario_demo.py
+@@ -8,7 +8,6 @@
+ 
+ 실행: python scenario_demo.py            상황 1·2 (같은 가게, 중요 순위가 다른 두 사람)
+       python scenario_demo.py 예시       처음에 보내 주신 A~E 예시
+-      python scenario_demo.py 예시 급함  예시 + "시간이 없어요"
+ """
+ import sys
+ from datetime import datetime
+@@ -83,10 +82,10 @@ SOLO = {  # 🪑 혼밥 에이전트가 갱신한 1인분·좌석 데이터 (가
+ PEOPLE = {"자리 먼저": ["B", "N", "W", "D", "V"], "가격 먼저": ["V", "D", "W", "N", "B"]}
+ 
+ 
+-def run_person(order, hurry=False):
++def run_person(order):
+     """order: 사용자가 정한 중요 순위 (없으면 거리 2점, 나머지 똑같이)"""
+     diary, agents = agents_for(COLD)
+-    ctx = {"now": TODAY, "hurry": hurry, "order": order, "diary": diary, "menus": MENUS,
++    ctx = {"now": TODAY, "order": order, "diary": diary, "menus": MENUS,
+            "menus_updated": "11/26 09:00", "solo_data": SOLO, "solo_updated": "11/26 09:00"}
+     return coordinator.run(ctx, [dict(s) for s in STORES], agents, [], assumed=ASSUMED)
+ 
+@@ -108,21 +107,21 @@ EXAMPLE_SOLO = {"A": {"single_ok": True, "seat": True, "seat_text": "바 자리"
+                 "E": {"seat": True, "seat_text": "1인석"}}
+ 
+ 
+-def run_example(hurry=False):
++def run_example():
+     _, agents = agents_for(EXAMPLE_WEATHER)
+-    ctx = {"now": TODAY, "hurry": hurry, "budget": 10000, "diary": [], "solo_data": EXAMPLE_SOLO}
++    ctx = {"now": TODAY, "budget": 10000, "diary": [], "solo_data": EXAMPLE_SOLO}
+     return coordinator.run(ctx, [dict(s) for s in EXAMPLE], agents, [], assumed=ASSUMED)
+ 
+ 
+ def main(args):
+     if "예시" in args:
+-        result = run_example("급함" in args)
+-        print("예시 A~E · 체감 4도 · 예산 1만 원" + (' · "시간이 없어요"' if "급함" in args else "") + "\n")
++        result = run_example()
++        print("예시 A~E · 체감 4도 · 예산 1만 원" + "\n")
+         print(result["text"])
+         return result
+     results = {}
+     for name, order in PEOPLE.items():
+-        results[name] = run_person(order, "급함" in args)
++        results[name] = run_person(order)
+         print(f"\n████ {name} ({' > '.join(order)}) ████\n")
+         print(results[name]["text"])
+     return results
+diff --git a/honbap-vercel/agents/taste.py b/honbap-vercel/agents/taste.py
+index 216c72e..a3d91d7 100644
+--- a/honbap-vercel/agents/taste.py
++++ b/honbap-vercel/agents/taste.py
+@@ -367,9 +367,8 @@ def reply(profile, sender, store, food_type):
+ 
+ 
+ # 8. 반론하기: 상대가 미는 가게와 지금 1순위 가게를 취향 점수로 비교한다
+-def rebut(profile, sender, proposed, proposed_type, current, current_type, hurry=False):
+-    """proposed는 상대가 미는 가게, current는 지금 1순위 가게.
+-    hurry=True(사용자가 '시간이 없어요')면 반대하지 않고 참고할 점만 말한다."""
++def rebut(profile, sender, proposed, proposed_type, current, current_type):
++    """proposed는 상대가 미는 가게, current는 지금 1순위 가게."""
+     new = score(profile, proposed, proposed_type)
+     old = score(profile, current, current_type)
+     why_new = reason(profile, proposed, proposed_type)
+@@ -379,10 +378,6 @@ def rebut(profile, sender, proposed, proposed_type, current, current_type, hurry
+ 
+     if not new["confirmed"] and not old["confirmed"]:
+         stance, text, sure = "판단 안 함", "두 곳 다 기록이 없어서 취향으로는 비교할 수 없어요.", "낮음"
+-    elif hurry:
+-        stance = "동의"
+-        note = f" 다만 {why_new}" if repeated or new["score"] < old["score"] else ""
+-        text = f"급하시면 {proposed}도 괜찮아요.{note}"
+     elif abs(new["score"] - old["score"]) < 2 and not repeated:
+         stance, text = "판단 안 함", f"취향으로는 {josa(proposed, '과', '와')} {current}의 차이가 작아요."
+     elif new["score"] < old["score"]:
+diff --git a/honbap-vercel/agents/test_coordinator.py b/honbap-vercel/agents/test_coordinator.py
+index 7da296b..1dc7195 100644
+--- a/honbap-vercel/agents/test_coordinator.py
++++ b/honbap-vercel/agents/test_coordinator.py
+@@ -109,12 +109,11 @@ class CoordinatorTest(unittest.TestCase):
+         agents = [{"name": "거리", "weight": 20, "module": module}, {"name": "취향", "weight": 15, "module": module},
+                   {"name": "날씨", "weight": 10, "module": module},
+                   {"name": "메뉴", "weight": 0, "module": types.SimpleNamespace()}]  # 메뉴는 점수 없음
+-        w = coordinator.weights_for(agents, hurry=False)
++        w = coordinator.weights_for(agents)
+         self.assertAlmostEqual(sum(w.values()), 100)
+         self.assertNotIn("메뉴", w)
+         self.assertAlmostEqual(w["거리"], 20)   # 총합 10 중 2
+         self.assertAlmostEqual(w["취향"], 40)   # 퍼센트가 없으면 나머지는 똑같이
+-        self.assertGreater(coordinator.weights_for(agents, hurry=True)["거리"], w["거리"])
+ 
+     def test_candidates(self):
+         names = [s["name"] for s in coordinator.pick_candidates(self.stores)]
+@@ -245,7 +244,6 @@ class CoordinatorTest(unittest.TestCase):
+         self.assertEqual(stance, {"혼밥": "판단 안 함", "가격": "판단 안 함", "취향": "반대", "날씨": "반대"})
+         self.assertEqual(next(r for r in result["ranking"] if r["store"]["name"] == "B 라멘집")["scores"]["취향"]["score"], 3)  # 별점 기준 점수 - 어제 면 3
+         self.assertIn("E 덮밥집, C 찌개집은 점수와 상관없이 탈락 조건으로 빠졌어요.", result["text"])
+-        self.assertEqual(scenario_demo.run_example(hurry=True)["ranking"][0]["store"]["name"], "B 라멘집")
+ 
+     @unittest.skipIf(__import__("shutil").which("node") is None, "node가 없어요")
+     def test_ranking_changes_the_answer(self):
+@@ -290,20 +288,19 @@ class RankTest(unittest.TestCase):
+               for n, w in (("혼밥", 35), ("거리", 20), ("가격", 20), ("취향", 15), ("날씨", 10))]
+ 
+     def test_weights_without_ranking(self):
+-        """총합 10: 거리 2, 나머지 8을 똑같이. 시간이 없으면 거리를 2배로 (아래는 % = 점 x 10)"""
+-        base = coordinator.weights_for(self.AGENTS, False)
++        """총합 10: 거리 2, 나머지 8을 똑같이 (아래는 % = 점 x 10)"""
++        base = coordinator.weights_for(self.AGENTS)
+         self.assertEqual({n: round(v) for n, v in base.items()}, {n: 20 for n in base})
+-        self.assertAlmostEqual(coordinator.weights_for(self.AGENTS, True)["거리"], 100 * 4 / 12)
+         self.assertEqual(coordinator.points_label({"거리": 20.0}), "거리 2.0")
+ 
+     def test_five_ranks_share_everything(self):
+-        got = coordinator.weights_for(self.AGENTS, False, ["V", "B", "D", "N", "W"])
++        got = coordinator.weights_for(self.AGENTS, ["V", "B", "D", "N", "W"])
+         for name, n in (("가격", 5), ("혼밥", 4), ("거리", 3), ("취향", 2), ("날씨", 1)):
+             self.assertAlmostEqual(got[name], n * 100 / 15, msg=name)
+ 
+     def test_weights_follow_user_ranking(self):
+         """거리 2는 그대로, 나머지 8을 1~4위에 40·30·20·10%로 나눈다 (아래는 % = 점 x 10)"""
+-        got = coordinator.weights_for(self.AGENTS, False, ["V", "B", "N", "W"])
++        got = coordinator.weights_for(self.AGENTS, ["V", "B", "N", "W"])
+         for name, points in (("거리", 20), ("가격", 32), ("혼밥", 24), ("취향", 16), ("날씨", 8)):
+             self.assertAlmostEqual(got[name], points, msg=name)
+         self.assertEqual(rank.parse_order(["v", "b", "n", "w"]), ["V", "B", "N", "W"])
+diff --git a/honbap-vercel/agents/test_distance_parity.py b/honbap-vercel/agents/test_distance_parity.py
+index d40011f..f8a3aec 100644
+--- a/honbap-vercel/agents/test_distance_parity.py
++++ b/honbap-vercel/agents/test_distance_parity.py
+@@ -16,7 +16,7 @@ let s = ''; process.stdin.on('data', c => s += c); process.stdin.on('end', () =>
+   const out = JSON.parse(s).map(q => {
+     const report = DA.buildReport(q.places, q.origin, q.options);
+     return { report, objection: DA.objection(report, { first_ranking: q.ranking, weather: q.weather }),
+-             rebut: DA.rebut(report, '가격', q.proposed, q.current, { weather: q.weather, urgent: q.urgent }) };
++             rebut: DA.rebut(report, '가격', q.proposed, q.current, { weather: q.weather }) };
+   });
+   process.stdout.write(JSON.stringify(out));
+ });
+@@ -30,13 +30,12 @@ def case(rng):
+                "distance": rng.choice([None, rng.randint(0, 1200), rng.randint(0, 1200)]), "x": "128.5", "y": "35.8",
+                "category_name": "음식점 > 한식"} for i in range(n)]
+     ranking = [{"id": p["id"], "score": rng.choice([8, 7.5, 7, 6.2, 5])} for p in rng.sample(places, n)]
+-    urgent = rng.random() < 0.3
+     return {"places": places, "origin": {"lat": 35.8, "lng": 128.5, "accuracy_m": rng.choice([None, 10, 500]),
+                                          "source": "gps"},
+-            "options": {"radius_m": 1000, "truncated": False, "urgent": urgent},
++            "options": {"radius_m": 1000, "truncated": False},
+             "ranking": sorted(ranking, key=lambda r: -r["score"]),
+             "weather": rng.choice([None, {"temp_c": 4}, {"temp_c": 4.5}, {"temp_c": 13.6}, {"temp_c": 4.0}]),
+-            "proposed": str(rng.randrange(n + 1)), "current": str(rng.randrange(n)), "urgent": urgent}
++            "proposed": str(rng.randrange(n + 1)), "current": str(rng.randrange(n))}
+ 
+ 
+ @unittest.skipUnless(shutil.which("node") and os.path.exists(JS), "node 또는 distance_agent.js가 없어요")
+@@ -56,8 +55,7 @@ class Parity(unittest.TestCase):
+             self.assertEqual(ours and (ours["target"], ours["prefer"], ours["message"]),
+                              js["objection"] and (js["objection"]["target"], js["objection"]["prefer"],
+                                                   js["objection"]["message"]), q)
+-            answer = distance_rules.rebut(report, "가격", q["proposed"], q["current"], weather=q["weather"],
+-                                          urgent=q["urgent"])
++            answer = distance_rules.rebut(report, "가격", q["proposed"], q["current"], weather=q["weather"])
+             self.assertEqual((answer["stance"], answer["message"]),
+                              (js["rebut"]["stance"], js["rebut"]["message"]), q)
+             seen["objection"] += bool(ours)
+diff --git a/honbap-vercel/agents/test_shared_rules.py b/honbap-vercel/agents/test_shared_rules.py
+index 8a85a5a..d38b205 100644
+--- a/honbap-vercel/agents/test_shared_rules.py
++++ b/honbap-vercel/agents/test_shared_rules.py
+@@ -310,6 +310,32 @@ class OnePersonPriceTest(unittest.TestCase):
+                 self.assertLessEqual(price[f["name"]], budget, f["name"])
+ 
+ 
++class HurryIsGoneTest(unittest.TestCase):
++    """S12 (2026-12-01): '시간이 없어요'(hurry)는 뺀 기능이다. 예전 화면이 보내도 아무것도 바뀌지 않는다"""
++
++    def test_sending_it_changes_nothing(self):
++        for body in ({"budget": 10000}, {"budget": 15000, "order": list("DWBNV")}, {"budget": None, "budget_any": True}):
++            body = {"location": {"lat": 35.869317, "lng": 128.597574}, **body}
++            plain = phone_app.recommend(body)
++            self.assertTrue(plain["final"])
++            for value in (True, 1, "1"):
++                got = phone_app.recommend({**body, "hurry": value, "urgent": value})
++                self.assertEqual((got["final"], got["ranking"], got["weights"], got["notes"]),
++                                 (plain["final"], plain["ranking"], plain["weights"], plain["notes"]))
++            self.assertFalse([n for n in plain["notes"] if "시간이 없" in n])
++
++    def test_nothing_in_the_code_reads_it(self):
++        import glob
++        here = os.path.dirname(os.path.abspath(__file__))
++        for path in [p for p in glob.glob(os.path.join(here, "*.py")) if not os.path.basename(p).startswith("test_")] + \
++                [os.path.join(os.path.dirname(here), "distance_agent.js")]:
++            if os.path.exists(path):
++                with open(path, encoding="utf-8") as file:
++                    code = file.read()
++                for word in ("hurry", "urgent", "Urgent", "시간이 없", "급하시면"):
++                    self.assertFalse(word in code, (os.path.basename(path), word))
++
++
+ class PriceChipTest(unittest.TestCase):
+     """기준 15 (2026-11-30): 지도 가격 단추는 추천 예산 선택지와 같은 '이하'. 단추를 고르면 가격을 모르는 가게는 뺀다"""
+ 
+diff --git a/honbap-vercel/agents/test_taste.py b/honbap-vercel/agents/test_taste.py
+index 7716a8f..29b90b8 100644
+--- a/honbap-vercel/agents/test_taste.py
++++ b/honbap-vercel/agents/test_taste.py
+@@ -151,10 +151,6 @@ class RebutTest(unittest.TestCase):
+         r = taste.rebut(p, "날씨", "A 국밥집", "국밥·탕", "B 라멘집", "면")
+         self.assertEqual(r["stance"], "동의")
+ 
+-        r = taste.rebut(p, "거리", "B 라멘집", "면", "A 국밥집", "국밥·탕", hurry=True)
+-        self.assertEqual(r["stance"], "동의")
+-        self.assertIn("급하시면 B 라멘집도 괜찮아요. 다만", r["message"])
+-
+         r = taste.rebut(p, "예산", "D 돈까스집", "튀김·까스", "C 찌개집", "찌개")
+         self.assertEqual(r["stance"], "판단 안 함")
+ 
+diff --git a/honbap-vercel/agents/test_total.py b/honbap-vercel/agents/test_total.py
+index 5328587..5d51cbe 100644
+--- a/honbap-vercel/agents/test_total.py
++++ b/honbap-vercel/agents/test_total.py
+@@ -62,7 +62,7 @@ class ScreenTest(unittest.TestCase):
+             text = app.run_reply(form)
+             self.assertIn("🌡️", text)
+             self.assertIn("A 국밥집을 지지합니다", text)
+-            self.assertIn("급하시면", app.run_reply({**form, "hurry": ["1"]}))
++            self.assertEqual(app.run_reply({**form, "hurry": ["1"]}), text)   # 뺀 기능: 보내도 같다
+             self.assertNotIn("📒", app.run_reply({**form, "sender": ["취향기록"]}))
+             self.assertNotIn("🌡️", app.run_reply({**form, "sender": ["날씨"]}))
+ 
+diff --git a/honbap-vercel/distance_agent.js b/honbap-vercel/distance_agent.js
+index d8b1981..beb5b74 100644
+--- a/honbap-vercel/distance_agent.js
++++ b/honbap-vercel/distance_agent.js
+@@ -40,16 +40,14 @@
+   // 거리 점수 (고정: 1분 = 1점): 후보들 중 가장 가까운 곳이 10점, 그보다 1분 더 걸릴 때마다 1점씩 깎는다.
+   // 가장 가까운 곳보다 10분 이상 더 걸리면 0점. 범위를 나누지 않으므로 멀리 떨어진 가게 하나가
+   // 다른 가게들의 점수를 바꾸지 않는다. 같은 도보 시간이면 같은 점수.
+-  // "시간이 없어요"(criteria.urgent)일 때는 1분마다 2점 (5분 이상 차이면 0점).
+   // 점수는 가장 가까운 곳을 기준으로 하므로, 도보 시간이 바뀌면 다시 계산한다.
+-  const POINTS_PER_MIN = { normal: 1, urgent: 2 };
++  const POINTS_PER_MIN = 1;
+ 
+   function applyRelativeScores(report) {
+     const timed = report.candidates.filter(c => c.walk_min != null);
+     const minMin = timed.length ? Math.min(...timed.map(c => c.walk_min)) : null;
+     const maxMin = timed.length ? Math.max(...timed.map(c => c.walk_min)) : null;
+-    const mode = report.criteria && report.criteria.urgent ? 'urgent' : 'normal';
+-    const ppm = POINTS_PER_MIN[mode];
++    const ppm = POINTS_PER_MIN;
+     const step = timed.length ? 1 / ppm : null;
+     const stepText = `1분마다 ${ppm}점`;
+ 
+@@ -68,7 +66,7 @@
+         : `가장 가까운 곳보다 ${extra}분 더 걸려서 ${c.distance_score}점 (${stepText})`;
+       c.score_note = c.source === 'straight_line_estimate' ? '추정값 기준' : null;
+     }
+-    report.scoring = { method: 'fixed_per_minute', mode, points_per_min: ppm, nearest_min: minMin, farthest_min: maxMin };
++    report.scoring = { method: 'fixed_per_minute', points_per_min: ppm, nearest_min: minMin, farthest_min: maxMin };
+     return report;
+   }
+ 
+@@ -138,8 +136,7 @@
+         radius_m: opts.radius_m,
+         max_walk_min: opts.max_walk_min,
+         walk_speed_m_per_min: opts.walk_speed_m_per_min,
+-        detour_factor: opts.detour_factor,
+-        urgent: !!opts.urgent          // "시간이 없어요" → 거리 점수 1분마다 2점
++        detour_factor: opts.detour_factor
+       },
+       summary: { found: candidates.length, kept, excluded: candidates.length - kept, truncated },
+       warnings,
+@@ -303,13 +300,13 @@
+ 
+   // 다른 담당이 미는 가게(proposed)와 지금 1순위 가게(current)를 도보 시간으로 비교해 답한다.
+   // 날씨 담당의 weather.rebut(report, 말한_에이전트, 상대가_미는_가게, ..., 지금_1순위_가게, ...)와 같은 모양.
+-  //   - 차이가 2분 미만(급할 때 1분 미만): 판단 안 함 ("거리 차이가 작아요")
++  //   - 차이가 2분 미만: 판단 안 함 ("거리 차이가 작아요")
+   //   - 상대 가게가 더 멀면: 반대 / 더 가까우면: 동의
+   //   - 두 가게 중 하나라도 거리 담당 후보에 없거나 도보 시간을 모르면: 판단 안 함
+   // 가게는 id 또는 이름으로 찾는다. 점수는 바꾸지 않는다.
+-  const REBUT_RULES = { small_gap_min: 2, small_gap_min_urgent: 1, cold_c: 5 };
++  const REBUT_RULES = { small_gap_min: 2, cold_c: 5 };
+ 
+-  function rebut(report, sender, proposed, current, { weather, urgent } = {}, rules = REBUT_RULES) {
++  function rebut(report, sender, proposed, current, { weather } = {}, rules = REBUT_RULES) {
+     const find = key => report && report.ok
+       ? report.candidates.find(c => c.id === String(key) || c.name === key) : null;
+     const p = find(proposed), c = find(current);
+@@ -322,14 +319,13 @@
+         message: `${sender} 의견에 대해: ${missing.join(', ')}의 도보 시간을 몰라서 거리로는 비교할 수 없어요.` };
+     }
+ 
+-    const isUrgent = urgent != null ? !!urgent : !!(report.criteria && report.criteria.urgent);
+-    const small = isUrgent ? rules.small_gap_min_urgent : rules.small_gap_min;
++    const small = rules.small_gap_min;
+     const diff = p.walk_min - c.walk_min;                       // +면 상대 가게가 더 멂
+     const cold = weather && typeof weather.temp_c === 'number' && weather.temp_c <= rules.cold_c;
+     const estimated = [p, c].some(x => x.source === 'straight_line_estimate');
+     const facts = { proposed_walk: p.walk_label, current_walk: c.walk_label, diff_min: diff,
+       temp_c: weather && typeof weather.temp_c === 'number' ? weather.temp_c : null,
+-      confidence: [p.confidence, c.confidence], urgent: isUrgent };
++      confidence: [p.confidence, c.confidence] };
+ 
+     let stance, text;
+     if (Math.abs(diff) < small) {
+@@ -338,8 +334,7 @@
+     } else if (diff > 0) {
+       stance = '반대';
+       text = `${josa(p.name, '은', '는')} ${p.walk_label}이라 ${c.name}보다 ${diff}분 더 걸려요.`
+-        + (cold ? ` ${weather.temp_c}도라 오래 걷기엔 추워요.` : '')
+-        + (isUrgent ? ' 시간이 없으시니 가까운 쪽이 나아요.' : '');
++        + (cold ? ` ${weather.temp_c}도라 오래 걷기엔 추워요.` : '');
+     } else {
+       stance = '동의';
+       text = `${josa(p.name, '이', '가')} ${c.name}보다 ${-diff}분 더 가까워요 (${p.walk_label}).`;
