@@ -1,0 +1,491 @@
+diff --git a/honbap/06_앱/README.md b/honbap/06_앱/README.md
+index cf6c0dd..fecb0cc 100644
+--- a/honbap/06_앱/README.md
++++ b/honbap/06_앱/README.md
+@@ -37,6 +37,9 @@
+ | `KAKAO_JS_KEY` | 카카오 개발자 콘솔 > 앱 > JavaScript 키 | 지도가 안 뜸 |
+ | `SUPABASE_URL` | Supabase 화면 > Project Settings > API (`https://<프로젝트ID>.supabase.co`) | 파일 DB(`data/혼밥_동성로.db`)로 추천 |
+ | `SUPABASE_ANON_KEY` | Supabase 화면 > Project Settings > API Keys 의 publishable(공개) 키. 읽기만 됨 | 위와 같음 |
++| `GOOGLE_CLIENT_ID` | 혼밥친구 앱과 같은 구글 로그인 클라이언트 ID. 구글 콘솔 '승인된 JavaScript 원본'에 이 사이트 주소를 넣는다 | `/discover/` 로그인·혼밥일기·찜이 시안처럼 이 브라우저에만 저장됨 |
++
++`/discover/`는 위 Supabase 두 값과 `GOOGLE_CLIENT_ID`가 다 있으면 구글로 로그인하고 혼밥일기·찜·취향을 혼밥 Supabase(`app` 구역)에 저장한다(2026-11-30). 혼밥친구 앱과 같은 계정·같은 일기를 쓴다. 비밀 키는 넣지 않는다(`api/config.py`가 공개 키가 아니면 내보내지 않음).
+ 
+ 키 값은 저장소에 없다. 원래 담당자에게 직접 받거나 새로 발급한다.
+ 
+diff --git a/honbap/06_앱/agents/phone_app.py b/honbap/06_앱/agents/phone_app.py
+index 1ecf14d..300a566 100644
+--- a/honbap/06_앱/agents/phone_app.py
++++ b/honbap/06_앱/agents/phone_app.py
+@@ -130,8 +130,13 @@ def recommend(body, now=None):
+ 
+ 
+ def config_js():
+-    """브라우저가 읽는 카카오맵 JavaScript 키 (환경 변수 KAKAO_JS_KEY)"""
+-    return f"window.KAKAO_JS_KEY = {json.dumps(os.environ.get('KAKAO_JS_KEY', ''))};\n"
++    """브라우저가 읽는 공개 값: 카카오맵 키, Supabase 주소·공개 키, 구글 클라이언트 ID (배포의 api/config.py와 같은 내용)"""
++    import importlib.util
++    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "api", "config.py")
++    spec = importlib.util.spec_from_file_location("honbap_api_config", path)
++    module = importlib.util.module_from_spec(spec)
++    spec.loader.exec_module(module)
++    return module.config_js()
+ 
+ 
+ def clean_budget(value):
+diff --git a/honbap/06_앱/api/config.py b/honbap/06_앱/api/config.py
+index ad89485..6ef3470 100644
+--- a/honbap/06_앱/api/config.py
++++ b/honbap/06_앱/api/config.py
+@@ -1,12 +1,43 @@
+-"""Vercel 서버 함수: /config.js -> 카카오맵 JavaScript 키 (환경 변수 KAKAO_JS_KEY)"""
++"""Vercel 서버 함수: /config.js -> 브라우저가 쓰는 공개 값
++
++  KAKAO_JS_KEY      카카오맵 JavaScript 키
++  SUPABASE_URL      혼밥 Supabase 주소
++  SUPABASE_ANON_KEY Supabase 공개(publishable) 키. 비밀(secret·service_role) 키면 내보내지 않는다
++  GOOGLE_CLIENT_ID  구글 로그인 클라이언트 ID (혼밥친구 앱과 같은 값)
++셋(Supabase 주소·공개 키·구글 ID)이 다 있어야 /discover/가 구글 로그인과 Supabase 저장을 켠다.
++"""
++import base64
+ import json
+ import os
+ from http.server import BaseHTTPRequestHandler
+ 
+ 
++def public_key(key):
++    """화면에 보내도 되는 공개 키만 돌려준다 (비밀 키를 잘못 넣어도 새지 않게)"""
++    key = "".join((key or "").split())
++    if key.startswith("sb_publishable_"):
++        return key
++    if key.startswith("eyJ"):   # 예전 모양(JWT) 키는 역할이 anon일 때만
++        try:
++            part = key.split(".")[1]
++            claims = json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))
++            return key if claims.get("role") == "anon" else ""
++        except (IndexError, ValueError):
++            return ""
++    return ""
++
++
++def config_js(env=os.environ):
++    cfg = {"supabaseUrl": env.get("SUPABASE_URL", "").strip().rstrip("/"),
++           "supabaseKey": public_key(env.get("SUPABASE_ANON_KEY", "")),
++           "googleClientId": env.get("GOOGLE_CLIENT_ID", "").strip()}
++    return (f"window.KAKAO_JS_KEY = {json.dumps(env.get('KAKAO_JS_KEY', ''))};\n"
++            f"window.HONBAP_CFG = {json.dumps(cfg)};\n")
++
++
+ class handler(BaseHTTPRequestHandler):
+     def do_GET(self):
+-        data = f"window.KAKAO_JS_KEY = {json.dumps(os.environ.get('KAKAO_JS_KEY', ''))};\n".encode("utf-8")
++        data = config_js().encode("utf-8")
+         self.send_response(200)
+         self.send_header("Content-Type", "application/javascript; charset=utf-8")
+         self.send_header("Content-Length", str(len(data)))
+diff --git a/honbap/06_앱/public/discover/index.html b/honbap/06_앱/public/discover/index.html
+index 7206193..5244648 100644
+--- a/honbap/06_앱/public/discover/index.html
++++ b/honbap/06_앱/public/discover/index.html
+@@ -124,6 +124,8 @@ svg.map{display:block;width:100%;height:auto;background:linear-gradient(180deg,#
+ .pod .sub{color:var(--husk);font-size:13px}
+ .pod .big{font-size:28px;font-weight:800;letter-spacing:-.02em;margin-top:12px;color:var(--clay)}
+ .pod .big small{font-size:12px;color:var(--husk);font-weight:600;margin-left:2px}
++.pod .ptitle{font-size:12px;font-weight:700;color:var(--clay);margin-bottom:4px}
++.pod .rank{font-size:15px}
+ 
+ /* ---------- 혼밥 지수 설명 ---------- */
+ .how{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+@@ -374,7 +376,7 @@ button:active,.card:active,.nav a:active,.tabbar a:active,.dcard:active{transfor
+ </div></section>
+ 
+ <section id="hall"><div class="wrap">
+-  <div class="sec-h"><div><h2>혼밥러 명예의 전당</h2><p>네이버 리뷰에서 ‘혼밥하기 좋아요’를 가장 많이 받은 동성로 가게예요.</p></div></div>
++  <div class="sec-h"><div><h2>혼밥러 명예의 전당</h2><p>‘혼밥하기 좋아요’가 가장 많은 곳, 만 원 이하에서 가장 많은 곳, 그리고 우리 혼밥일기로 뽑은 곳이에요.</p></div></div>
+   <div class="hall" id="podium"></div>
+ </div></section>
+ 
+@@ -570,9 +572,34 @@ function askGo(){
+   if(g){st.grp=g[0];st.q=''}
+   go('home').then(()=>{draw();document.getElementById('explore').scrollIntoView({behavior:'smooth'})});
+ }
++/* ---------- 명예의 전당: 테마별 1등 ----------
++   🏆 혼밥 후기 1등 → 💰 만 원 이하 1등 → 📔 혼밥일기 1등 (앞에서 뽑힌 가게는 건너뜀, 같으면 가까운 곳)
++   📔는 Supabase app.diary_rank: 가게별로 일기를 쓴 서로 다른 사람 수(나만 보기 제외, 2명 이상). 숫자만 받는다 */
++let HALL=null,DIARY_TOP;   // DIARY_TOP: undefined 불러오는 중, null 아직 없음
+ function podium(){
+-  const top=STORES.slice().sort((a,b)=>b.cnt-a.cnt).slice(0,3),ord=[top[1],top[0],top[2]];
+-  $('#podium').innerHTML=ord.map(s=>{const r=top.indexOf(s)+1;return `<div class="pod ${r===1?'first':''}"><span class="rank">${r}</span><div class="ic">${IC[s.grp]}</div><h3>${esc(s.name)}</h3><div class="sub">${esc(s.cat)} · 도보 ${s.walk}분</div><div class="big">${s.cnt.toLocaleString()}<small>명이 혼밥 추천</small></div><div class="tags" style="justify-content:center"><span class="tag" style="color:${band(s.price)}">${won(s.price)}</span><span class="tag">${esc(s.menuList[0]||'')}</span></div></div>`}).join('');
++  const S=STORES.slice().sort((a,b)=>b.cnt-a.cnt||a.d-b.d),used=new Set();
++  const take=f=>{const s=S.find(x=>!used.has(x.id)&&f(x));if(s)used.add(s.id);return s};
++  const top=take(()=>true),cheap=take(s=>s.price>0&&s.price<=10000);
++  HALL={top,cheap,used};renderHall();
++}
++function renderHall(){
++  if(!HALL)return;
++  const card=(s,badge,title,first,big)=>s?`<div class="pod ${first?'first':''}"><span class="rank">${badge}</span><div class="ptitle">${title}</div><div class="ic">${IC[s.grp]}</div><h3>${esc(s.name)}</h3><div class="sub">${esc(s.cat)} · 도보 ${s.walk}분</div>${big}<div class="tags" style="justify-content:center"><span class="tag" style="color:${band(s.price)}">${won(s.price)}</span><span class="tag">${esc(s.menuList[0]||'')}</span></div></div>`:'';
++  const cnt=s=>s?`<div class="big">${s.cnt.toLocaleString()}<small>명이 혼밥 추천</small></div>`:'';
++  const D=DIARY_TOP;
++  const third=D&&D.s?card(D.s,'📔','혼밥일기 1등',false,`<div class="big">${D.writers}<small>명이 혼밥일기를 썼어요${D.rate?` · ★${D.rate}`:''}</small></div>`)
++    :`<div class="pod"><span class="rank">📔</span><div class="ptitle">혼밥일기 1등</div><div class="ic">📔</div><h3>${D===undefined?'불러오는 중…':'아직 비어 있어요'}</h3><div class="sub">혼밥일기를 공개로 남기면 여기에 1등이 떠요</div></div>`;
++  $('#podium').innerHTML=card(HALL.cheap,'💰','만 원 이하 1등',false,cnt(HALL.cheap))+card(HALL.top,'🏆','혼밥 후기 1등',true,cnt(HALL.top))+third;
++}
++async function hallDiary(){
++  try{
++    if(!CLOUD.sb)throw 0;
++    const {data,error}=await CLOUD.sb.schema('app').rpc('diary_rank',{p_days:null,p_min:2,p_limit:10});
++    if(error)throw error;
++    const r=(data||[]).find(x=>byId(x.restaurant_id)&&!HALL.used.has(x.restaurant_id));
++    DIARY_TOP=r?{s:byId(r.restaurant_id),writers:r.writers,rate:r.avg_rate}:null;
++  }catch(e){DIARY_TOP=null}
++  renderHall();
+ }
+ $('#quick').innerHTML=['🍲 따뜻한 국물 1만원 이하','🍜 라멘 한 그릇','🍙 8천원 이하 간단히','🥟 짬뽕·마라','🍝 파스타 혼밥'].map(t=>`<button>${t}</button>`).join('');
+ $('#quick').querySelectorAll('button').forEach(b=>b.onclick=()=>{$('#q').value=b.textContent.replace(/^\S+\s/,'');askGo()});
+@@ -580,15 +607,128 @@ const near=STORES.filter(s=>s.d<=500).length;
+ $('#stats').innerHTML=`<div><b>${STORES.length}</b>1인분 되는 가게</div><div><b>${near}</b>가운데에서 500m 안</div><div><b>${STORES.reduce((a,s)=>a+s.cnt,0).toLocaleString()}</b>‘혼밥하기 좋아요’ 후기</div>`;
+ $('#foot').textContent='자료: 혼밥 DB 동성로 최종본 (2026-11-27) · 네이버 리뷰 키워드·메뉴 글 기준';
+ /* ================= 로그인 · 혼밥일기 · 마이 =================
+-   시안이라 서버 없이 이 브라우저(localStorage)에만 저장한다. 비밀번호는 받지 않는다.
+-   실제 서비스에서는 Supabase Auth 같은 로그인과 서버 저장으로 바꾼다. */
++   /config.js에 Supabase 주소·공개 키·구글 클라이언트 ID가 있으면: 구글로 로그인하고 혼밥일기·찜·취향을
++   혼밥 Supabase(app 구역)에 저장한다. 혼밥친구 앱과 같은 계정·같은 일기를 쓴다. 이 브라우저에도 사본을 둔다.
++   값이 없으면(PC 시험 등): 예전처럼 이 브라우저(localStorage)에만 저장하는 시안. 비밀번호는 받지 않는다. */
+ const KEY='honbap.discover.v1';
+ const load=()=>{try{return JSON.parse(localStorage.getItem(KEY))||{cur:null,users:{}}}catch(e){return{cur:null,users:{}}}};
+ let DB=load();
+-const save=()=>localStorage.setItem(KEY,JSON.stringify(DB));
++const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(DB))}catch(e){}if(CLOUD.uid&&me()&&me().cloud)cloudQueue()};
+ const me=()=>DB.cur&&DB.users[DB.cur]||null;
+ const byId=id=>STORES.find(s=>s.id===id);
+ const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)};   // 내 시간대 기준 날짜
++
++/* ---------- Supabase 저장 ----------
++   화면은 지금처럼 me()의 diary·saved·taste·notify를 고치고 save()를 부른다.
++   save()가 지난번 Supabase 상태(snap)와 비교해 바뀐 줄만 보낸다. 실패하면 snap을 두고 15초 뒤 다시 보낸다.
++   공개 키만 쓴다. 남의 일기를 못 보고 못 고치게 하는 건 Supabase 행 보안이 지킨다. */
++const CLOUD={sb:null,cfg:{},login:false,uid:null,snap:null,chain:Promise.resolve(),timer:null,ready:null};
++const SB_JS='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js';
++const loadScript=src=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>no(new Error(src));document.head.appendChild(s)});
++const cloudKey=uid=>'sb:'+uid;
++// Supabase 일기 줄 <-> 화면 일기. 화면 일기 k(쓴 때 ms)는 지우기 버튼이 쓰고, cid(client_id)로 Supabase 줄과 짝을 짓는다
++const fromRow=r=>({k:Date.parse(r.written_at),cid:r.client_id,src:r.source,vis:r.vis,id:r.restaurant_id,date:r.ate_on,
++  rate:r.rate||0,points:r.points||[],won:r.spent,memo:r.body||''});
++const toRow=d=>({user_id:CLOUD.uid,client_id:d.cid,source:d.src||'web',restaurant_id:d.id,rid:(byId(d.id)||{}).rid??null,
++  ate_on:d.date,written_at:new Date(d.k).toISOString(),rate:d.rate||null,points:d.points||[],body:d.memo||null,spent:d.won||null,vis:d.vis||'private'});
++const snapOf=(u,prefsMissing)=>({diary:new Map(u.diary.map(d=>[d.cid,JSON.stringify(toRow(d))])),saved:new Set(u.saved),
++  prefs:prefsMissing?null:JSON.stringify({taste:u.taste,notify:u.notify})});
++
++async function cloudInit(){
++  try{
++    if(!window.HONBAP_CFG)await loadScript('/config.js');
++    const c=window.HONBAP_CFG||{};
++    if(!c.supabaseUrl||!c.supabaseKey)return;
++    await loadScript(SB_JS);
++    CLOUD.sb=window.supabase.createClient(c.supabaseUrl,c.supabaseKey);
++    CLOUD.cfg=c;CLOUD.login=!!c.googleClientId;
++    if(!CLOUD.login)return;
++    const {data}=await CLOUD.sb.auth.getSession();
++    if(data&&data.session)await cloudStart(data.session.user);
++    else if(DB.cur&&DB.cur.startsWith('sb:')){delete DB.users[DB.cur];DB.cur=null;save();renderLoginBtn()}   // 로그인이 끝났으면 사본도 지움
++  }catch(e){console.warn('Supabase 연결 실패',e);if(CLOUD.uid)toast('혼밥일기를 불러오지 못했어요. 이 브라우저 사본을 보여 드려요')}
++  finally{hallDiary()}
++}
++// 로그인한 사람의 프로필·취향·일기·찜을 불러온다. first: 처음 로그인 때 시트에서 고른 닉네임·취향
++async function cloudStart(user,first){
++  const A=CLOUD.sb.schema('app'),uid=user.id,prev=DB.cur;
++  CLOUD.uid=uid;
++  const [p,pr,di,sv]=await Promise.all([
++    A.from('profiles').select('nick,joined_on').eq('user_id',uid).maybeSingle(),
++    A.from('user_prefs').select('taste,notify').eq('user_id',uid).maybeSingle(),
++    A.from('diary').select('client_id,source,restaurant_id,ate_on,written_at,rate,points,body,spent,vis').eq('user_id',uid).order('written_at',{ascending:false}),
++    A.from('saved').select('restaurant_id').eq('user_id',uid)]);
++  for(const r of [p,pr,di,sv])if(r.error)throw r.error;
++  let prof=p.data;
++  if(!prof){
++    const meta=user.user_metadata||{};
++    const nick=((first&&first.nick)||meta.full_name||meta.name||'혼밥러').trim().slice(0,12)||'혼밥러';
++    const r=await A.from('profiles').insert({user_id:uid,nick}).select('nick,joined_on').single();
++    if(r.error)throw r.error;prof=r.data;
++  }
++  const old=DB.users[cloudKey(uid)]||{};
++  const u={cloud:true,uid,nick:prof.nick,since:prof.joined_on,taste:pr.data?pr.data.taste:[],notify:pr.data?pr.data.notify:true,
++    diary:di.data.map(fromRow),saved:sv.data.map(r=>r.restaurant_id),rank:old.rank};
++  CLOUD.snap=snapOf(u,!pr.data);
++  if(first&&first.taste&&first.taste.length)u.taste=first.taste;
++  DB.users[cloudKey(uid)]=u;DB.cur=cloudKey(uid);
++  const moved=adoptLocal(u,prev);
++  save();renderLoginBtn();
++  if(moved)toast(`이 브라우저에 있던 기록 ${moved}개를 내 계정으로 옮겼어요`);
++  if(view==='diary')renderDiary();else if(view==='my')renderMy();
++}
++// 로그인 전에 이 브라우저(시안)에 쌓은 일기·찜을 한 번만 내 계정으로 옮긴다. 같은 일기는 client_id(d-k)가 같아 두 번 들어가지 않는다
++function adoptLocal(u,prev){
++  const local=Object.entries(DB.users).filter(([k,v])=>!k.startsWith('sb:')&&!v.movedTo);
++  const pick=(prev&&!prev.startsWith('sb:')&&DB.users[prev]&&!DB.users[prev].movedTo)?DB.users[prev]:local.length===1?local[0][1]:null;
++  if(!pick)return 0;
++  const have=new Set(u.diary.map(d=>d.cid));let n=0;
++  (pick.diary||[]).forEach(d=>{const cid='d-'+d.k;if(!have.has(cid)&&byId(d.id)){u.diary.push({...d,cid,src:'web',vis:'private'});n++}});
++  (pick.saved||[]).forEach(id=>{if(!u.saved.includes(id)&&byId(id)){u.saved.push(id);n++}});
++  if(!u.taste.length&&pick.taste)u.taste=pick.taste.slice();
++  u.diary.sort((a,b)=>b.k-a.k);pick.movedTo=u.uid;
++  return n;
++}
++function cloudQueue(){clearTimeout(CLOUD.timer);CLOUD.timer=setTimeout(()=>{CLOUD.chain=CLOUD.chain.then(cloudFlush,cloudFlush)},400)}
++async function cloudFlush(){
++  const u=CLOUD.uid&&DB.users[cloudKey(CLOUD.uid)],S=CLOUD.snap;
++  if(!u||!S)return;
++  const A=CLOUD.sb.schema('app'),uid=CLOUD.uid;
++  u.diary.forEach(d=>{if(!d.cid)d.cid='d-'+d.k;if(!d.src)d.src='web'});
++  const now=new Map(u.diary.map(d=>[d.cid,JSON.stringify(toRow(d))]));
++  const up=[...now].filter(([c,j])=>S.diary.get(c)!==j).map(([,j])=>JSON.parse(j));
++  const gone=[...S.diary.keys()].filter(c=>!now.has(c));
++  const sv=new Set(u.saved),addS=[...sv].filter(x=>!S.saved.has(x)),delS=[...S.saved].filter(x=>!sv.has(x));
++  const pj=JSON.stringify({taste:u.taste,notify:u.notify});
++  const jobs=[];
++  if(up.length)jobs.push(A.from('diary').upsert(up,{onConflict:'user_id,client_id'}));
++  if(gone.length)jobs.push(A.from('diary').delete().eq('user_id',uid).in('client_id',gone));
++  if(addS.length)jobs.push(A.from('saved').upsert(addS.map(r=>({user_id:uid,restaurant_id:r})),{onConflict:'user_id,restaurant_id',ignoreDuplicates:true}));
++  if(delS.length)jobs.push(A.from('saved').delete().eq('user_id',uid).in('restaurant_id',delS));
++  if(pj!==S.prefs)jobs.push(A.from('user_prefs').upsert({user_id:uid,taste:u.taste,notify:u.notify},{onConflict:'user_id'}));
++  if(!jobs.length)return;
++  const bad=(await Promise.all(jobs)).find(r=>r.error);
++  if(bad){console.warn('Supabase 저장 실패',bad.error);toast('저장하지 못했어요. 잠시 뒤 다시 보낼게요');setTimeout(cloudQueue,15000);return}
++  if(CLOUD.uid===uid)CLOUD.snap={diary:now,saved:sv,prefs:pj};
++}
++async function cloudLogout(){
++  const key=cloudKey(CLOUD.uid);
++  clearTimeout(CLOUD.timer);try{await cloudFlush();await CLOUD.sb.auth.signOut()}catch(e){}
++  delete DB.users[key];CLOUD.uid=null;CLOUD.snap=null;
++}
++// 구글 버튼. nonce: 구글에는 해시를, Supabase에는 원래 값을 넘겨 같은 로그인 요청인지 확인하게 한다
++async function googleButton(el,onCred){
++  try{
++    if(!(window.google&&google.accounts&&google.accounts.id))await loadScript('https://accounts.google.com/gsi/client');
++    const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
++    const raw=hex(crypto.getRandomValues(new Uint8Array(16)));
++    const hashed=hex(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(raw)));
++    google.accounts.id.initialize({client_id:CLOUD.cfg.googleClientId,nonce:hashed,callback:r=>onCred({token:r.credential,nonce:raw})});
++    google.accounts.id.renderButton(el,{theme:'outline',size:'large',text:'continue_with',locale:'ko',width:260});
++  }catch(e){el.textContent='구글 로그인을 불러오지 못했어요.'}
++}
++document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&CLOUD.timer){clearTimeout(CLOUD.timer);CLOUD.chain=CLOUD.chain.then(cloudFlush,cloudFlush)}});
++window.addEventListener('online',()=>{if(CLOUD.uid)cloudQueue()});
+ function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),2200)}
+ const isSaved=id=>!!me()&&me().saved.includes(id);
+ const heartBtn=id=>`<button type="button" class="heart ${isSaved(id)?'on':''}" data-heart="${id}" aria-label="찜하기">${isSaved(id)?'♥':'♡'}</button>`;
+@@ -628,7 +768,31 @@ $('#dim').onclick=closeSheet;
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeSheet();closeChat()}});
+ 
+ function openLogin(next,why){
+-  const names=Object.keys(DB.users);
++  (CLOUD.ready||Promise.resolve()).then(()=>CLOUD.login?openCloudLogin(next,why):openLocalLogin(next,why));
++}
++function tasteOpts(){return GRPS.slice(1).map(g=>`<button type="button" data-t="${g}">${IC[g]} ${g}</button>`).join('')}
++function openCloudLogin(next,why){
++  openSheet(`<h2>혼밥의 발견 시작하기</h2><p class="s">${why||'구글 계정으로 들어오면 혼밥친구 앱과 같은 혼밥일기·찜을 함께 써요.'}</p>
++    <label class="field"><span>닉네임 (처음 들어올 때만 써요)</span><input id="lgNick" maxlength="12" placeholder="비워 두면 구글 이름"></label>
++    <span class="field"><span>요즘 끌리는 음식 (고르면 밥친구가 참고해요)</span><span class="opts" id="lgTaste">${tasteOpts()}</span></span>
++    <div id="gbtn" style="display:flex;justify-content:center;min-height:44px;margin:16px 0 4px"></div>
++    <div class="btns"><button type="button" id="lgCancel">나중에</button></div>
++    <p class="note" id="lgMsg">구글 이메일·이름으로 계정을 만들어요. 혼밥일기는 고른 공개 범위대로 보이고, ‘나만 보기’ 일기는 다른 사람에게 보이지 않아요. <a href="/discover/privacy.html" target="_blank" rel="noopener">개인정보처리방침</a></p>`);
++  const chosen=new Set();
++  $('#lgTaste').querySelectorAll('button').forEach(b=>b.onclick=()=>{b.classList.toggle('on');chosen.has(b.dataset.t)?chosen.delete(b.dataset.t):chosen.add(b.dataset.t)});
++  $('#lgCancel').onclick=closeSheet;
++  googleButton($('#gbtn'),async cred=>{
++    $('#lgMsg').textContent='들어가는 중…';
++    try{
++      const {data,error}=await CLOUD.sb.auth.signInWithIdToken({provider:'google',token:cred.token,nonce:cred.nonce});
++      if(error)throw error;
++      await cloudStart(data.user,{nick:$('#lgNick').value.trim(),taste:[...chosen]});
++      closeSheet();toast(`${me().nick}님, 반가워요!`);if(next)go(next);else draw();
++    }catch(e){console.warn('로그인 실패',e);$('#lgMsg').textContent='로그인하지 못했어요. 잠시 뒤 다시 해 주세요.'}
++  });
++}
++function openLocalLogin(next,why){
++  const names=Object.keys(DB.users).filter(n=>!n.startsWith('sb:'));
+   openSheet(`<h2>혼밥의 발견 시작하기</h2><p class="s">${why||'닉네임만 있으면 혼밥일기와 찜을 남길 수 있어요.'}</p>
+     <label class="field"><span>닉네임</span><input id="lgNick" maxlength="12" placeholder="예: 동성로혼밥러"></label>
+     <span class="field"><span>요즘 끌리는 음식 (고르면 밥친구가 참고해요)</span><span class="opts" id="lgTaste">${GRPS.slice(1).map(g=>`<button type="button" data-t="${g}">${IC[g]} ${g}</button>`).join('')}</span></span>
+@@ -658,6 +822,8 @@ function openWrite(id){
+     <span class="field"><span>어땠나요? (여러 개 골라도 돼요)</span><span class="opts" id="wPts">${POINTS.map(p=>`<button type="button">${p}</button>`).join('')}</span></span>
+     <label class="field"><span>쓴 돈 (원)</span><input id="wWon" type="number" min="0" step="500" inputmode="numeric"></label>
+     <label class="field"><span>한 줄 메모</span><textarea id="wMemo" rows="3" maxlength="200" placeholder="예: 바 좌석이라 눈치 안 보고 먹었어요"></textarea></label>
++    ${me().cloud?`<span class="field"><span>누가 볼 수 있나요?</span><span class="opts" id="wVis"><button type="button" data-v="private" class="on">🔒 나만 보기</button><button type="button" data-v="all">🌏 모두 공개</button></span></span>
++    <p class="note" style="margin-top:0">‘모두 공개’ 일기는 로그인한 다른 사람(혼밥친구 앱 포함)도 보고, 명예의 전당 📔 혼밥일기 순위에 들어가요.</p>`:''}
+     <div class="btns"><button type="button" id="wCancel">닫기</button><button type="button" class="p" id="wSave">저장하기</button></div>
+     <p class="note">‘🪑 1인석 있음’을 고르면 밥톨이 추천에서 그 가게의 혼밥 점수에 1인석 2점이 더해져요.</p>`);
+   const list=()=>{const q=$('#wQ').value.trim(),u=me();
+@@ -668,9 +834,13 @@ function openWrite(id){
+   const stars=()=>{$('#wStar').innerHTML=[1,2,3,4,5].map(i=>`<button type="button" class="${i<=W.rate?'on':''}" data-s="${i}" aria-label="별 ${i}개">★</button>`).join('');$('#wStar').querySelectorAll('button').forEach(b=>b.onclick=()=>{W.rate=+b.dataset.s;stars()})};
+   $('#wQ').oninput=list;list();stars();if(W.id&&byId(W.id).price)$('#wWon').value=byId(W.id).price;
+   $('#wPts').querySelectorAll('button').forEach(b=>b.onclick=()=>{b.classList.toggle('on');const t=b.textContent,i=W.points.indexOf(t);i<0?W.points.push(t):W.points.splice(i,1)});
++  W.vis='private';
++  document.querySelectorAll('#wVis button').forEach(b=>b.onclick=()=>{W.vis=b.dataset.v;document.querySelectorAll('#wVis button').forEach(x=>x.classList.toggle('on',x===b))});
+   $('#wCancel').onclick=closeSheet;
+   $('#wSave').onclick=()=>{if(!W.id)return toast('가게를 골라 주세요');
+-    me().diary.unshift({k:Date.now(),id:W.id,date:$('#wDate').value||today(),rate:W.rate,points:W.points,won:+$('#wWon').value||null,memo:$('#wMemo').value.trim()});
++    const d={k:Date.now(),id:W.id,date:$('#wDate').value||today(),rate:W.rate,points:W.points,won:+$('#wWon').value||null,memo:$('#wMemo').value.trim()};
++    if(me().cloud){d.cid='d-'+d.k;d.src='web';d.vis=W.vis}
++    me().diary.unshift(d);
+     save();closeSheet();renderLoginBtn();toast('혼밥일기를 남겼어요 📔');if(view==='diary')renderDiary();else if(view==='my')renderMy()};
+ }
+ 
+@@ -737,8 +907,8 @@ function renderMy(){
+     if(a==='notify'){u.notify=!u.notify;save();renderMy();toast(u.notify?'알림을 켰어요 (시안)':'알림을 껐어요')}
+     if(a==='export'){const blob=new Blob([JSON.stringify(u,null,2)],{type:'application/json'});const x=document.createElement('a');x.href=URL.createObjectURL(blob);x.download=`혼밥일기_${u.nick}.json`;x.click();toast('내 기록을 파일로 만들었어요')}
+     if(a==='admin')location.href='/discover/admin.html';
+-    if(a==='out'){DB.cur=null;save();renderLoginBtn();go('home');toast('로그아웃했어요')}
+-    if(a==='wipe'&&confirm('혼밥일기와 찜을 모두 지울까요? 되돌릴 수 없어요.')){u.diary=[];u.saved=[];save();renderMy();renderLoginBtn();toast('기록을 모두 지웠어요')}});
++    if(a==='out'){(u.cloud?cloudLogout():Promise.resolve()).then(()=>{DB.cur=null;save();renderLoginBtn();go('home');toast('로그아웃했어요')})}
++    if(a==='wipe'&&confirm(u.cloud?'혼밥일기와 찜을 모두 지울까요? 혼밥친구 앱에서 쓴 일기도 함께 지워지고, 되돌릴 수 없어요.':'혼밥일기와 찜을 모두 지울까요? 되돌릴 수 없어요.')){u.diary=[];u.saved=[];save();renderMy();renderLoginBtn();toast('기록을 모두 지웠어요')}});
+ }
+ 
+ /* ================= 밥친구 챗봇 =================
+@@ -991,6 +1161,7 @@ function final(res){
+ 
+ renderLoginBtn();
+ podium();draw();
++CLOUD.ready=cloudInit();
+ {const h=(location.hash.match(/#\/(\w+)/)||[])[1];if(h&&h!=='home')go(h,false)}
+ booted=true;
+ </script>
+diff --git a/honbap/06_앱/public/discover/privacy.html b/honbap/06_앱/public/discover/privacy.html
+new file mode 100644
+index 0000000..adda159
+--- /dev/null
++++ b/honbap/06_앱/public/discover/privacy.html
+@@ -0,0 +1,134 @@
++<!doctype html>
++<html lang="ko">
++<head>
++<meta charset="utf-8">
++<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
++<title>개인정보처리방침 · 혼밥친구·혼밥의 발견</title>
++<style>
++:root{--bg:#FBF7F2;--card:#fff;--ink:#2B211C;--husk:#7A6A61;--clay:#C8553D;--line:#EDE3DA}
++*{box-sizing:border-box}
++body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;word-break:keep-all}
++main{max-width:760px;margin:0 auto;padding:32px 16px 64px}
++h1{font-size:26px;margin:0 0 6px}
++.meta{color:var(--husk);font-size:14px;margin:0 0 24px}
++.draft{background:#FFF3E8;border:1px solid #F2C9A8;border-radius:12px;padding:12px 14px;font-size:14px;margin-bottom:24px}
++section{background:var(--card);border-radius:16px;padding:20px 20px 8px;margin-bottom:16px;box-shadow:0 1px 3px rgba(43,33,28,.06)}
++h2{font-size:18px;margin:0 0 10px}
++p,li{font-size:15px}
++ul{padding-left:20px;margin:0 0 12px}
++table{width:100%;border-collapse:collapse;margin:0 0 14px;font-size:14px}
++th,td{border-top:1px solid var(--line);padding:8px 6px;text-align:left;vertical-align:top}
++th{color:var(--husk);font-weight:600;white-space:nowrap}
++.todo{color:var(--clay);font-weight:700}
++a{color:var(--clay)}
++@media (max-width:520px){th{white-space:normal}}
++</style>
++</head>
++<body>
++<main>
++<h1>개인정보처리방침</h1>
++<p class="meta">혼밥친구(앱) · 혼밥의 발견(웹) — 대구 동성로 혼밥 식당 추천 서비스<br>시행일: <span class="todo">[게시하는 날짜]</span></p>
++
++<div class="draft"><b>초안입니다.</b> 팀이 내용을 확인하고 <span class="todo">빨간 글씨</span> 칸을 채운 뒤 게시합니다.</div>
++
++<section>
++<h2>1. 누가 운영하나요</h2>
++<p>혼밥친구와 혼밥의 발견은 4P 혼밥 팀이 만든 서비스입니다. 두 곳은 같은 계정과 같은 기록을 함께 씁니다.</p>
++<ul>
++<li>개인정보 담당: <span class="todo">[담당자 이름]</span></li>
++<li>문의: <span class="todo">[문의 이메일]</span></li>
++</ul>
++</section>
++
++<section>
++<h2>2. 어떤 정보를 받나요</h2>
++<table>
++<tr><th>언제</th><th>받는 정보</th></tr>
++<tr><td>구글로 로그인할 때</td><td>구글 계정 이메일, 구글 계정 이름, 구글이 주는 계정 고유번호, 처음·마지막 로그인 시각</td></tr>
++<tr><td>직접 입력할 때</td><td>닉네임, 프로필 그림·사진, MBTI(앱), 좋아하는 음식(취향), 알림 설정</td></tr>
++<tr><td>혼밥일기를 쓸 때</td><td>가게, 먹은 날, 별점, 고른 포인트(예: 1인석 있음), 글, 사진, 쓴 돈, 공개 범위</td></tr>
++<tr><td>앱·웹을 쓸 때</td><td>찜한 가게, 방문 기록, 이웃, 공감·댓글·공유, AI 채팅 하루 사용 횟수</td></tr>
++</table>
++<p>비밀번호는 받지 않습니다. 로그인은 구글이 확인합니다.</p>
++<p>추천을 받을 때 보내는 현재 위치는 거리를 계산하는 데만 쓰고 저장하지 않습니다. 위치를 허락하지 않으면 동성로 가운데를 기준으로 계산합니다.</p>
++</section>
++
++<section>
++<h2>3. 왜 쓰나요</h2>
++<ul>
++<li>로그인과 계정 구분: 앱과 웹에서 같은 사람으로 알아보기</li>
++<li>혼밥일기·찜 저장: 앱과 웹 어디서든 내 기록 보기</li>
++<li>혼밥 식당 추천: 내 취향과 일기를 참고해 고르기, 일기의 ‘1인석 있음’을 가게 정보에 반영하기</li>
++<li>혼밥일기 순위: 공개 일기를 가게별로 세어 ‘혼밥일기 1등’ 보여 주기 (가게 이름과 사람 수만 보입니다)</li>
++<li>운영: 사용자 수 세기, 규칙에 맞지 않는 공개 일기 내리기, AI 채팅 하루 횟수 제한</li>
++</ul>
++</section>
++
++<section>
++<h2>4. 누가 내 기록을 볼 수 있나요</h2>
++<table>
++<tr><th>기록</th><th>볼 수 있는 사람</th></tr>
++<tr><td>나만 보기 일기</td><td>나만 (운영자도 보지 않습니다)</td></tr>
++<tr><td>이웃 공개 일기</td><td>나, 내가 이웃으로 더한 사람</td></tr>
++<tr><td>모두 공개 일기</td><td>로그인한 사용자</td></tr>
++<tr><td>닉네임·프로필 그림·사진·MBTI</td><td>로그인한 사용자</td></tr>
++<tr><td>찜, 취향, 알림 설정</td><td>나만</td></tr>
++<tr><td>방문 기록</td><td>나만 (다른 사람에게는 방문 횟수만 보입니다)</td></tr>
++<tr><td>구글 이메일·이름</td><td>나, 운영자(사용자 목록)</td></tr>
++</table>
++<p>로그인하지 않은 사람은 일기와 프로필을 볼 수 없습니다.</p>
++</section>
++
++<section>
++<h2>5. 언제까지 보관하고 어떻게 지우나요</h2>
++<ul>
++<li>탈퇴할 때까지 보관합니다.</li>
++<li>일기 하나, 찜 하나는 언제든 직접 지울 수 있고, 바로 지워집니다.</li>
++<li>탈퇴하면 계정, 프로필, 취향, 찜, 방문 기록, 이웃, 공감·댓글을 바로 지웁니다.</li>
++<li>탈퇴해도 혼밥일기는 <b>누구 것인지 알 수 없게</b> 남깁니다. 글, 사진, 쓴 돈은 지우고 가게, 날짜, 별점, 포인트, 공개 범위만 남겨 혼밥일기 순위와 1인석 정보에만 씁니다. 이렇게 남은 일기는 아무에게도 보이지 않습니다.</li>
++<li>일기 사진 파일은 탈퇴할 때 함께 지웁니다.</li>
++<li>탈퇴 방법: <span class="todo">[앱·웹의 탈퇴 버튼 위치 — 아직 만들지 않음. 그 전에는 문의 이메일로 요청]</span></li>
++</ul>
++</section>
++
++<section>
++<h2>6. 다른 곳에 맡기거나 보내나요</h2>
++<p>다른 회사에 개인정보를 팔거나 넘기지 않습니다. 서비스를 돌리기 위해 아래 회사의 서비스를 씁니다.</p>
++<table>
++<tr><th>회사(서비스)</th><th>맡기는 일</th><th>위치</th></tr>
++<tr><td>Supabase</td><td>계정과 기록, 사진 저장</td><td>서버: 대한민국(서울)</td></tr>
++<tr><td>Vercel</td><td>앱·웹 화면과 추천 서버 운영</td><td>서버: 대한민국(서울) 등</td></tr>
++<tr><td>Google</td><td>구글 로그인 확인</td><td>미국 등</td></tr>
++<tr><td>Google (Gemini)</td><td>앱의 AI 채팅: 보낸 채팅 글을 답을 만드는 데 씀</td><td>미국 등</td></tr>
++<tr><td>카카오</td><td>지도 보여 주기</td><td>대한민국</td></tr>
++</table>
++<p class="todo">[팀 확인: 위 표가 실제로 쓰는 서비스와 맞는지, 국외 이전 안내 문구가 더 필요한지]</p>
++</section>
++
++<section>
++<h2>7. 내 권리</h2>
++<ul>
++<li>내 기록 보기·내려받기: 웹 ‘마이 → 내 기록 내보내기’</li>
++<li>고치기·지우기: 일기·찜을 직접 고치거나 지우기, ‘내 기록 모두 지우기’</li>
++<li>처리 멈추기·탈퇴: 5번의 탈퇴 방법</li>
++<li>그 밖의 요청은 문의 이메일로 받습니다.</li>
++</ul>
++</section>
++
++<section>
++<h2>8. 브라우저에 남는 것</h2>
++<p>로그인 상태와 기록 사본을 브라우저 저장소에 둡니다. 화면을 빨리 보여 주려는 것입니다. 로그아웃하면 기록 사본을 지웁니다. 광고·추적용 쿠키는 쓰지 않습니다.</p>
++</section>
++
++<section>
++<h2>9. 만 14세 미만</h2>
++<p>만 14세 미만은 가입할 수 없습니다. <span class="todo">[팀 확인]</span></p>
++</section>
++
++<section>
++<h2>10. 바뀌면</h2>
++<p>이 방침이 바뀌면 이 페이지에 시행일과 함께 알립니다.</p>
++</section>
++</main>
++</body>
++</html>
