@@ -143,6 +143,9 @@ export function meters(a: [number, number], b: [number, number]): number {
 
 // ---------- 비교: 새 가게 후보와 폐업한 DB 가게 ----------
 export const SKIP_KIND = /호프|통닭|치킨|정종|대포집|소주방|감성주점|라이브|룸살롱|단란|유흥|까페|카페|키즈|피자/;
+// 업태가 '기타'·'한식'이어도 상호로 술집임이 드러나는 곳 (12-01: 오피티(OPT)홀덤펍이 새 가게로 쌓임)
+// '포차'는 이름 끝(또는 지점명 앞)일 때만: '노포차이나' 같은 이름이 걸리지 않게
+export const SKIP_NAME = /홀덤|펍|\bpub\b|포장마차|포차(?:$|\s|\))|호프|주점|와인바|칵테일/i;
 const OPEN = /영업|정상/, CLOSED = /폐업|취소|말소/;
 export const NEAR = 150;
 
@@ -194,7 +197,7 @@ export function compare(rows: Permit[], known: Known[], db: Shop[], since: strin
     }
     if (!OPEN.test(state) || day(r.LCPMT_YMD) < since) continue;
     seen.permit++;
-    if (SKIP_KIND.test(kind)) { seen.skipKind++; continue; }
+    if (SKIP_KIND.test(kind) || SKIP_NAME.test(name)) { seen.skipKind++; continue; }
     const old = [...(byAddr.get(k) ?? []).map((x) => x.name), ...(dbAddr.get(k) ?? []).map((x) => x.name)].filter((x) => sameName(x, name));
     if (old.length) { seen.exists++; continue; }
     const p = toWgs84(r.CRD_INFO_X, r.CRD_INFO_Y);
@@ -215,6 +218,31 @@ export function compare(rows: Permit[], known: Known[], db: Shop[], since: strin
       lat: p ? p[0] : null, lng: p ? p[1] : null, dong, nearest_m: far, same_addr_others: others.join("; "), memo: memo.join("; ") });
   }
   return { fresh, closed, seen };
+}
+
+// ---------- 못 찾은 새 가게 다시 찾기 (11-26 사용자 결정) ----------
+// 새 가게가 확인 대기에서 '못 찾음'(아니오)·'애매'로 끝나면 처음 쌓인 날부터 2·4·8주 뒤에 다시 '새가게'로 쌓는다.
+// 그사이 찾으면(예) 끝. 8주 뒤에도 못 찾으면 그만. 대기·처리중인 줄이 있으면 쌓지 않는다.
+export const NEW_RETRY = [14, 28, 56];
+export type Tried = {
+  target_key: string; due_on: string; status: string; found: string | null;
+  name: string; road_address: string; info: unknown;
+};
+
+export function dueNewRetries(rows: Tried[], today: string) {
+  const by = new Map<string, Tried[]>();
+  for (const r of rows) by.set(r.target_key, [...(by.get(r.target_key) ?? []), r]);
+  const out: (Tried & { try_no: number })[] = [];
+  for (const [, rs] of by) {
+    rs.sort((a, b) => a.due_on.localeCompare(b.due_on));
+    if (rs.some((r) => r.status === "대기" || r.status === "처리중")) continue;
+    if (rs.some((r) => r.status === "완료" && r.found === "예")) continue;
+    const miss = rs.filter((r) => r.status === "완료" && (r.found === "아니오" || r.found === "애매"));
+    if (!miss.length || miss.length > NEW_RETRY.length) continue;   // 아직 안 봤거나, 2·4·8주를 다 써서 그만
+    const due = addDays(rs[0].due_on, NEW_RETRY[miss.length - 1]);
+    if (due <= today) out.push({ ...rs[rs.length - 1], due_on: due, try_no: miss.length });
+  }
+  return out.sort((a, b) => a.due_on.localeCompare(b.due_on) || a.target_key.localeCompare(b.target_key));
 }
 
 // ---------- 후기 다시 보기: 볼 때가 된 가게 (후기_다시보기.py due()와 같은 규칙) ----------

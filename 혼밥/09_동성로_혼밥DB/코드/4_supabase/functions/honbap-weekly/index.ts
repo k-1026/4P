@@ -1,12 +1,13 @@
 // 혼밥 매주 갱신 (Supabase Edge Function, 컴퓨터 없이 돎). pg_cron이 매주 부른다(003_매주예약.sql).
 // 1) 공공데이터 인허가 API에서 지난번 이후 바뀐 대구 중구 자료를 받고
 // 2) 동성로 목록·DB와 비교해(logic.ts, 파이썬과 같은 규칙) 폐업한 DB 가게는 바로 빼고
-// 3) 새 가게는 '확인 대기'(check_queue)에 쌓고, 볼 때가 된 '후기 다시 보기'도 쌓는다.
+// 3) 새 가게는 '확인 대기'(check_queue)에 쌓고, 볼 때가 된 '후기 다시 보기'와 '못 찾은 새 가게 다시 찾기'(2·4·8주)도 쌓는다.
+//    확인 대기를 처리하는 쪽은 결과를 result jsonb에 {"찾음": "예"|"애매"|"아니오", ...}로 남기고 status를 '완료'로 바꾼다.
 //    확인 대기는 이 컴퓨터를 켜면 Aside로 네이버를 보고 처리한다(따로 만듦).
 // 비밀값(인허가 인증키, 예약용 열쇠)은 Supabase Vault에서 읽는다. 코드·로그에 찍지 않는다.
 // ?dry=1 이면 아무것도 바꾸지 않고 결과 수만 돌려준다(시험용).
 import postgres from "npm:postgres@3.4.5";
-import { compare, dueRechecks, type Known, type Permit, type Recheck, type Shop, type Target } from "./logic.ts";
+import { compare, dueNewRetries, dueRechecks, type Known, type Permit, type Recheck, type Shop, type Target, type Tried } from "./logic.ts";
 
 const API = "https://apis.data.go.kr/1741000/general_restaurants/info";
 const REGION = "대구광역시 중구";
@@ -78,10 +79,16 @@ Deno.serve(async (req) => {
                              from honbap.recheck_log`) as unknown as Recheck[];
     const added = new Set(shops.map((s) => s.restaurant_id));
     const due = dueRechecks(targets, log, added, day);
+    // 못 찾은 새 가게 다시 찾기: 처음 쌓인 날부터 2·4·8주(찾으면 끝, 8주 뒤에도 없으면 그만)
+    const tried = (await sql`select target_key, to_char(due_on, 'YYYY-MM-DD') as due_on, status, result->>'찾음' as found,
+                                    coalesce(name,'') as name, coalesce(road_address,'') as road_address, info
+                               from honbap.check_queue where kind = '새가게'`) as unknown as Tried[];
+    const retries = dueNewRetries(tried, day);
 
     const out = { since, read: seen.read, road: seen.road, new_permits: seen.permit, fresh: fresh.length, closed: closed.length,
-      recheck_due: due.total, recheck_queued: due.picked.length };
-    if (dry) return Response.json({ dry: true, ...out, fresh_names: fresh.map((f) => f.name), closed_names: closed.map((c) => c.db_name) });
+      recheck_due: due.total, recheck_queued: due.picked.length, new_retry: retries.length };
+    if (dry) return Response.json({ dry: true, ...out, fresh_names: fresh.map((f) => f.name), closed_names: closed.map((c) => c.db_name),
+      retry_names: retries.map((r) => `${r.name}(${r.try_no}번째)`) });
 
     await sql.begin(async (tx) => {
       for (const c of closed) {   // 폐업: 기록을 남기고 가게를 뺀다(근거·주요메뉴·1인석 등은 함께 지워짐)
@@ -100,7 +107,18 @@ Deno.serve(async (req) => {
                  where not exists (select 1 from honbap.check_queue q where q.kind = '후기다시보기' and q.target_key = ${t.target_key}
                                      and q.status in ('대기', '처리중'))`;
       }
+      for (const r of retries) {
+        await tx`insert into honbap.check_queue (kind, target_key, name, road_address, due_on, info, note)
+                 values ('새가게', ${r.target_key}, ${r.name}, ${r.road_address}, ${r.due_on}, ${tx.json(r.info as any)},
+                         ${`못 찾음 다시 찾기 ${r.try_no}번째`})
+                 on conflict (kind, target_key, due_on) do nothing`;
+      }
       await tx`insert into honbap.settings (name, value) values ('last_compare', ${day})
+               on conflict (name) do update set value = excluded.value`;
+      // 사람이 보는 요약 (예전 파일 DB의 '누적 파일 기준' 값 대신 클라우드 매주 갱신 결과)
+      const summary = `${day} 클라우드 매주 갱신: 인허가 ${seen.read}줄 읽음, 새 가게 후보 ${fresh.length}곳 확인 대기에 쌓음, ` +
+        `폐업 ${closed.length}곳 뺌, 후기 다시 볼 곳 ${due.picked.length}곳, 못 찾은 새 가게 다시 찾기 ${retries.length}곳`;
+      await tx`insert into honbap.settings (name, value) values ('매주갱신', ${summary})
                on conflict (name) do update set value = excluded.value`;
       await tx`update honbap.weekly_runs set status = '끝', finished_at = now(), read_rows = ${seen.read}, new_count = ${fresh.length},
                closed_count = ${closed.length}, recheck_count = ${due.picked.length} where run_id = ${runId}`;
