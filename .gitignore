@@ -10,8 +10,8 @@ __pycache__/
 *.bak
 
 # 앱을 실행하면 생기는 로컬 데이터
-app/app/honbap-vercel/data/users.json
-app/app/honbap-vercel/data/passwords.json
-app/app/honbap-vercel/data/members.json
-app/app/honbap-vercel/data/revoked.json
-app/app/honbap-vercel/data/diaries.json
+11_앱/app/honbap-vercel/data/users.json
+11_앱/app/honbap-vercel/data/passwords.json
+11_앱/app/honbap-vercel/data/members.json
+11_앱/app/honbap-vercel/data/revoked.json
+11_앱/app/honbap-vercel/data/diaries.json
