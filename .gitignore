@@ -1,6 +1,32 @@
-# 키 · 로컬 데이터는 올리지 않는다
+# 키 (값은 저장소에 올리지 않는다. 견본은 .env.example)
 .env
+.env.*
+!.env.example
+agents/api_key.txt
+
+# 파이썬 · 배포 도구
 __pycache__/
 *.pyc
-시험/결과_*.txt
-!시험/결과_20261202_1833.txt
+.vercel
+*.bak
+
+# 실행하면 생기는 로컬 데이터 (계정 · 일기 · 사진 · 사용량)
+data/users.json
+data/passwords.json
+data/members.json
+data/revoked.json
+data/ads.json
+data/usage.json
+data/diaries.json
+data/diaries.json.tmp
+data/storephotos.json
+data/photos/
+data/private_photos/
+data/backup/
+agents/weather_result.json
+agents/앱데이터.json
+agents/취향요약.json
+
+# 시험 결과 (기준 결과 파일만 올린다)
+tests/결과_*.txt
+!tests/결과_20261202_1833.txt
