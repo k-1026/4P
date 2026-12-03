@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python -m unittest discover -s tests -t .)",
+      "Bash(python run.py:*)",
+      "Bash(sh tests/run_tests.sh)"
+    ],
+    "deny": [
+      "Read(./.env)"
+    ]
+  }
+}
