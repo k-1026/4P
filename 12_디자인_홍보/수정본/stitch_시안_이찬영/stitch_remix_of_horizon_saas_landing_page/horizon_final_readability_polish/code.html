@@ -1,0 +1,544 @@
+<!DOCTYPE html><html class="light" lang="en"><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0" name="viewport">
+<title>Horizon - Build Limitless Apps</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<style>
+        .material-symbols-outlined {
+            font-family: 'Material Symbols Outlined';
+            font-weight: normal;
+            font-style: normal;
+            font-size: 24px;
+            line-height: 1;
+            letter-spacing: normal;
+            text-transform: none;
+            display: inline-block;
+            white-space: nowrap;
+            word-wrap: normal;
+            direction: ltr;
+            -webkit-font-feature-settings: 'liga';
+            -webkit-font-smoothing: antialiased;
+        }
+        
+        @keyframes gradient-shift {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+        .animate-gradient {
+            background-size: 200% 200%;
+            animation: gradient-shift 15s ease infinite;
+        }
+    </style>
+<script id="tailwind-config">
+  tailwind.config = {
+    darkMode: "class",
+    theme: {
+      extend: {
+        "colors": {
+                "on-tertiary-fixed": "#001f29",
+                "on-tertiary-container": "#074457",
+                "on-secondary-fixed-variant": "#3f4c00",
+                "outline-variant": "#ddc0b8",
+                "surface": "#ffffff",
+                "secondary-container": "#d6ed7a",
+                "inverse-primary": "#ffb59e",
+                "tertiary-container": "#80b1c7",
+                "surface-bright": "#ffffff",
+                "on-surface-variant": "#555555",
+                "tertiary": "#326578",
+                "surface-container-highest": "#e8e2d7",
+                "on-primary-fixed-variant": "#7f2a0d",
+                "on-primary-fixed": "#3a0b00",
+                "primary": "#FF5E3A",
+                "on-surface": "#000000",
+                "on-error-container": "#93000a",
+                "surface-tint": "#9f4122",
+                "surface-container-low": "#f9f3e8",
+                "secondary-fixed": "#d6ed7a",
+                "secondary": "#556500",
+                "on-secondary-fixed": "#181e00",
+                "on-tertiary": "#ffffff",
+                "primary-container": "#ff8a65",
+                "error-container": "#ffdad6",
+                "on-error": "#ffffff",
+                "on-primary-container": "#752305",
+                "tertiary-fixed-dim": "#9ccee4",
+                "on-tertiary-fixed-variant": "#154d5f",
+                "surface-container-lowest": "#ffffff",
+                "background": "#ffffff",
+                "on-secondary-container": "#5a6c00",
+                "surface-container-high": "#ede8dd",
+                "inverse-surface": "#333029",
+                "on-primary": "#ffffff",
+                "tertiary-fixed": "#bbe9ff",
+                "primary-fixed-dim": "#ffb59e",
+                "on-secondary": "#ffffff",
+                "inverse-on-surface": "#f6f0e5",
+                "surface-container": "#f3ede2",
+                "primary-fixed": "#ffdbd0",
+                "on-background": "#000000",
+                "secondary-fixed-dim": "#bbd062",
+                "error": "#ba1a1a",
+                "surface-dim": "#dfd9cf",
+                "surface-variant": "#f4f4f4",
+                "outline": "#89726b"
+        },
+        "borderRadius": {
+                "DEFAULT": "1rem",
+                "lg": "2rem",
+                "xl": "3rem",
+                "full": "9999px"
+        },
+        "spacing": {
+                "unit": "8px",
+                "gutter": "32px",
+                "container-padding": "64px",
+                "section-gap": "120px",
+                "card-internal": "40px"
+        },
+        "fontFamily": {
+                "label-caps": [
+                        "Plus Jakarta Sans"
+                ],
+                "headline-lg": [
+                        "Plus Jakarta Sans"
+                ],
+                "body-lg": [
+                        "Plus Jakarta Sans"
+                ],
+                "headline-md": [
+                        "Plus Jakarta Sans"
+                ],
+                "display-xl": [
+                        "Plus Jakarta Sans"
+                ],
+                "body-md": [
+                        "Plus Jakarta Sans"
+                ]
+        },
+        "fontSize": {
+                "label-caps": [
+                        "12px",
+                        {
+                                "lineHeight": "1",
+                                "letterSpacing": "0.1em",
+                                "fontWeight": "700"
+                        }
+                ],
+                "headline-lg": [
+                        "40px",
+                        {
+                                "lineHeight": "1.2",
+                                "letterSpacing": "-0.02em",
+                                "fontWeight": "700"
+                        }
+                ],
+                "body-lg": [
+                        "18px",
+                        {
+                                "lineHeight": "1.6",
+                                "letterSpacing": "0",
+                                "fontWeight": "400"
+                        }
+                ],
+                "headline-md": [
+                        "24px",
+                        {
+                                "lineHeight": "1.3",
+                                "letterSpacing": "-0.01em",
+                                "fontWeight": "600"
+                        }
+                ],
+                "display-xl": [
+                        "64px",
+                        {
+                                "lineHeight": "1.1",
+                                "letterSpacing": "-0.04em",
+                                "fontWeight": "800"
+                        }
+                ],
+                "body-md": [
+                        "16px",
+                        {
+                                "lineHeight": "1.6",
+                                "letterSpacing": "0",
+                                "fontWeight": "400"
+                        }
+                ]
+        }
+},
+    },
+  }
+</script>
+</head>
+<body class="bg-background text-on-background font-body-md antialiased overflow-x-hidden selection:bg-primary-container selection:text-on-primary-container">
+<!-- Navigation -->
+<nav class="fixed top-6 left-1/2 -translate-x-1/2 w-[95%] max-w-7xl rounded-full border border-white/60 bg-white/40 dark:bg-surface-dim/40 backdrop-blur-xl shadow-[0_8px_32px_rgba(0,0,0,0.05)] z-50 flex justify-between items-center px-8 py-3">
+<a class="font-display-xl text-headline-md tracking-tighter text-primary dark:text-primary-fixed-dim flex items-center gap-2" href="#">
+<svg class="h-8 w-8" fill="none" height="32" viewBox="0 0 32 32" width="32" xmlns="http://www.w3.org/2000/svg">
+<circle cx="16" cy="16" r="15" stroke="black" stroke-width="2"></circle>
+<path d="M11 10V22M21 10V22M11 16H21" stroke="black" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"></path>
+</svg>
+</a>
+<div class="hidden md:flex items-center gap-6">
+<a class="text-primary font-bold font-body-md text-body-md scale-95 active:scale-90 transition-transform" href="#">Product</a>
+<a class="inline-flex items-center gap-1.5 bg-primary/10 text-primary font-bold px-3 py-1 rounded-full border border-primary/20 hover:bg-primary/20 transition-all font-body-md text-body-md shadow-sm scale-95 active:scale-90 transition-transform" href="#"><span class="material-symbols-outlined text-[16px]">map</span>혼밥 지도 탐색<span class="w-1.5 h-1.5 rounded-full bg-primary"></span></a>
+<a class="text-on-surface-variant font-medium hover:text-primary transition-colors duration-300 font-body-md text-body-md scale-95 active:scale-90 transition-transform" href="#">Resources</a>
+<a class="text-on-surface-variant font-medium hover:text-primary transition-colors duration-300 font-body-md text-body-md scale-95 active:scale-90 transition-transform" href="#">Pricing</a>
+<a class="text-on-surface-variant font-medium hover:text-primary transition-colors duration-300 font-body-md text-body-md scale-95 active:scale-90 transition-transform" href="#">Enterprise</a>
+</div>
+<div class="flex items-center gap-4">
+<button class="text-on-surface-variant hover:text-primary transition-colors duration-300 scale-95 active:scale-90 transition-transform flex items-center justify-center">
+<span class="material-symbols-outlined">language</span>
+</button>
+<a class="bg-white/40 text-on-surface border border-white/60 shadow-sm backdrop-blur-md font-body-md text-body-md font-medium px-6 py-2 rounded-full hover:bg-white/60 transition-colors duration-300 scale-95 active:scale-90 transition-transform" href="#">
+                Start Building
+            </a>
+</div>
+</nav>
+<main class="max-w-[1728px] mx-auto w-full">
+<!-- Section 1: Hero -->
+<section class="relative pt-48 pb-section-gap px-container-padding min-h-[90vh] flex flex-col items-center justify-center text-center overflow-hidden">
+<div class="absolute inset-0 bg-gradient-to-b from-[#38BDF8]/20 via-[#C084FC]/10 to-background -z-10"></div>
+<div class="inline-flex items-center gap-2 bg-white/40 backdrop-blur-xl border border-white/60 rounded-full px-4 py-2 mb-8 shadow-sm"><span class="bg-secondary-container text-on-secondary-container font-label-caps text-label-caps px-2 py-1 rounded-full uppercase">AI BETA</span>
+<span class="font-body-md text-body-md text-on-surface flex items-center gap-1.5"><span class="material-symbols-outlined text-[16px] text-primary">auto_awesome</span>취향 맞춤 혼밥 발견 AI 어시스턴트</span></div>
+<h1 class="font-display-xl text-[64px] leading-[1.1] tracking-tighter text-on-surface max-w-4xl mb-6">오늘 나를 위한 가장 편안한 혼밥 아지트 찾기</h1>
+<p class="font-body-lg text-body-lg text-on-surface-variant max-w-2xl mb-12">혼밥 난이도, 원하는 좌석 구조(칸막이·창가 다찌석), 오늘 끌리는 메뉴를 편하게 말해보세요. 빅데이터 기반 안심 1인 식당을 즉시 찾아드립니다.</p>
+<div class="w-full max-w-[870px] bg-white/40 rounded-3xl border border-white/60 shadow-[0_8px_32px_rgba(0,0,0,0.04)] p-6 mb-8 backdrop-blur-xl">
+<div class="flex flex-col gap-4">
+<textarea class="w-full bg-transparent border-none resize-none font-body-lg text-body-lg text-on-surface placeholder:text-outline focus:ring-0 min-h-[80px]" placeholder="예: '강남역 근처에 조용하고 칸막이 있는 솥밥이나 일식집 추천해줘', '퇴근하고 눈치 안 보고 혼술·반주하기 좋은 곳'"></textarea>
+<div class="flex items-center justify-between pt-4 border-t border-white/40">
+<div class="flex items-center gap-3"><button class="p-2 rounded-full hover:bg-white/50 transition-colors text-on-surface-variant flex items-center justify-center" title="필터 추가">
+<span class="material-symbols-outlined text-[20px]">tune</span>
+</button>
+<div class="flex items-center gap-1.5 bg-white/50 border border-white/60 rounded-full px-3 py-1.5 cursor-pointer shadow-sm hover:bg-white/70 transition-colors">
+<span class="material-symbols-outlined text-primary text-[18px]">check_circle</span>
+<span class="font-body-md text-sm text-on-surface font-medium">1인 칸막이석</span>
+</div>
+<div class="flex items-center gap-1.5 bg-white/50 border border-white/60 rounded-full px-3 py-1.5 cursor-pointer shadow-sm hover:bg-white/70 transition-colors">
+<span class="material-symbols-outlined text-[18px] text-on-surface-variant">volume_mute</span>
+<span class="font-body-md text-sm text-on-surface-variant">조용한 분위기</span>
+</div></div>
+<button class="bg-white/50 border border-white/60 text-on-surface rounded-full w-12 h-12 flex items-center justify-center shadow-sm hover:bg-white/70 transition-colors scale-95 active:scale-90">
+<span class="material-symbols-outlined">arrow_upward</span>
+</button>
+</div>
+</div>
+</div><div class="mb-8 flex items-center justify-center"><a class="inline-flex items-center gap-2.5 px-6 py-3 rounded-full bg-primary text-white font-medium text-body-md shadow-[0_8px_32px_rgba(0,0,0,0.05)] hover:scale-105 active:scale-95 transition-all cursor-pointer group" href="#"><span class="material-symbols-outlined text-white text-[20px] group-hover:translate-x-0.5 transition-transform">near_me</span><span class="font-bold tracking-tight">🗺️ 내 주변 혼밥 지도 바로가기</span><span class="bg-white/20 text-white text-xs px-2 py-0.5 rounded-full font-normal">실시간 탐색</span><span class="material-symbols-outlined text-white text-[18px] group-hover:translate-x-0.5 transition-transform">arrow_forward</span></a></div>
+<div class="flex flex-wrap items-center justify-center gap-3"><button class="bg-white/30 text-on-surface border border-white/50 shadow-sm rounded-full px-5 py-2 font-body-md text-body-md hover:bg-white/50 transition-colors backdrop-blur-md flex items-center gap-1.5">🍜 칸막이 집중형 라멘·한식</button>
+<button class="bg-white/30 text-on-surface border border-white/50 shadow-sm rounded-full px-5 py-2 font-body-md text-body-md hover:bg-white/50 transition-colors backdrop-blur-md flex items-center gap-1.5">🌿 잔잔한 음악과 샐러드·브런치</button>
+<button class="bg-white/30 text-on-surface border border-white/50 shadow-sm rounded-full px-5 py-2 font-body-md text-body-md hover:bg-white/50 transition-colors backdrop-blur-md flex items-center gap-1.5">🍺 퇴근길 1인 반주 &amp; 꼬치</button>
+<button class="bg-white/30 text-on-surface border border-white/50 shadow-sm rounded-full px-5 py-2 font-body-md text-body-md hover:bg-white/50 transition-colors backdrop-blur-md flex items-center gap-1.5">⚡ 역삼/테헤란로 빠른 1인 착석</button>
+<button class="bg-white/30 text-on-surface border border-white/50 shadow-sm rounded-full px-5 py-2 font-body-md text-body-md hover:bg-white/50 transition-colors backdrop-blur-md flex items-center gap-1.5">🔰 혼밥 초보 안심 식당</button></div>
+</section>
+<!-- Section 2: Minimal Slogan -->
+<section class="py-section-gap px-container-padding bg-surface relative min-h-[810px] flex items-center justify-center">
+<div class="max-w-5xl mx-auto text-center relative z-10">
+<h2 class="font-display-xl text-[62px] leading-[1.2] font-normal text-on-surface tracking-tight">
+                    Imagine lorem ipsum without limits
+                </h2>
+</div>
+</section>
+<!-- Section 3: Feature 01 -->
+<section class="pt-section-gap pb-0 px-container-padding relative">
+<div class="max-w-[1118px] mx-auto bg-white/40 backdrop-blur-2xl rounded-[10px] border border-white/60 shadow-[0_8px_32px_rgba(0,0,0,0.04)] overflow-hidden flex flex-col md:flex-row min-h-[596px]">
+<div class="p-card-internal flex-1 flex flex-col justify-center">
+<span class="font-label-caps text-label-caps text-on-surface-variant mb-6 tracking-widest">01 / 04</span>
+<h3 class="font-headline-lg text-[32px] text-on-surface mb-6 leading-tight">Tell Horizon your lorem ipsum idea...</h3>
+<p class="font-body-lg text-body-lg text-on-surface-variant mb-10 max-w-md">
+                        Transform your ideas into functional applications seamlessly. Our intuitive builder lets you craft complex interfaces and logics without traditional coding constraints.
+                    </p>
+<a class="inline-flex items-center justify-center gap-2 bg-white/40 border border-white/60 shadow-sm backdrop-blur-md text-on-surface font-body-md text-body-md font-medium px-8 py-4 rounded-[8px] w-fit hover:bg-white/60 transition-colors" href="#">
+                        Start building
+                    </a>
+</div>
+<div class="flex-1 bg-white/20 relative overflow-hidden flex items-center justify-end border-l border-white/40">
+<div class="absolute inset-0 bg-gradient-to-br from-primary/10 via-surface-bright/50 to-tertiary/10"></div>
+<div class="absolute inset-0 overflow-hidden opacity-20">
+<div class="absolute top-1/4 left-1/4 w-64 h-64 bg-primary/20 rounded-full blur-[100px]"></div>
+<div class="absolute bottom-1/4 right-1/4 w-64 h-64 bg-tertiary/20 rounded-full blur-[100px]"></div>
+</div>
+<div class="relative z-10 w-[85%] h-[80%] mx-auto bg-white/10 backdrop-blur-[32px] rounded-2xl border border-white/40 shadow-[0_40px_80px_-20px_rgba(0,0,0,0.1)] flex flex-col overflow-hidden">
+<!-- Tabs -->
+<div class="flex items-center justify-center p-4 border-b border-white/10">
+<div class="flex p-1 rounded-full border border-white/20 backdrop-blur-md bg-white/40"><button class="px-4 py-1.5 rounded-full text-[12px] font-bold bg-white text-on-surface shadow-sm">Chat</button><button class="px-4 py-1.5 rounded-full text-[12px] font-semibold text-on-surface hover:text-primary transition-colors">Idea</button><button class="px-4 py-1.5 rounded-full text-[12px] font-semibold text-on-surface hover:text-primary transition-colors">Narration</button></div>
+</div>
+<!-- Content -->
+<div class="flex-1 p-6 space-y-6"><div class="flex gap-4">
+<div class="w-8 h-8 rounded-full bg-primary/30 shrink-0 border border-white/40 flex items-center justify-center">
+<span class="material-symbols-outlined text-primary text-sm font-bold">auto_awesome</span>
+</div>
+<div class="flex-1 space-y-2">
+<div class="h-2 w-1/3 bg-on-surface/60 rounded-full"></div>
+<div class="h-2 w-full bg-on-surface/30 rounded-full"></div>
+<div class="h-2 w-5/6 bg-on-surface/30 rounded-full"></div>
+</div>
+</div>
+<div class="flex gap-4">
+<div class="w-8 h-8 rounded-full bg-tertiary/30 shrink-0 border border-white/40 flex items-center justify-center">
+<span class="material-symbols-outlined text-tertiary text-sm font-bold">person</span>
+</div>
+<div class="flex-1 space-y-2">
+<div class="h-2 w-1/4 bg-on-surface/60 rounded-full"></div>
+<div class="h-12 w-full bg-white/40 rounded-xl border border-white/60"></div>
+</div>
+</div>
+<div class="mt-4 grid grid-cols-3 gap-3">
+<div class="h-12 bg-white/30 rounded-lg border border-white/40"></div>
+<div class="h-12 bg-white/30 rounded-lg border border-white/40"></div>
+<div class="h-12 bg-white/30 rounded-lg border border-white/40"></div>
+</div></div>
+</div>
+</div>
+</div>
+</section>
+<!-- Section 4: Feature 02 -->
+<section class="pt-10 pb-section-gap px-container-padding relative">
+<div class="max-w-[1118px] mx-auto bg-white/40 backdrop-blur-2xl rounded-[10px] border border-white/60 shadow-[0_8px_32px_rgba(0,0,0,0.04)] overflow-hidden flex flex-col md:flex-row min-h-[596px]">
+<div class="p-card-internal flex-1 flex flex-col justify-center">
+<span class="font-label-caps text-label-caps text-on-surface-variant mb-6 tracking-widest">02 / 04</span>
+<h3 class="font-headline-lg text-[32px] text-on-surface mb-6 leading-tight">A backend for lorem ipsum</h3>
+<p class="font-body-lg text-body-lg text-on-surface-variant mb-10 max-w-md">
+                        Robust infrastructure generated instantly. From authentication to database schemas, Horizon writes the backend so you can focus on the user experience.
+                    </p>
+</div>
+<div class="flex-1 bg-surface relative overflow-hidden flex items-center justify-center backdrop-blur-md">
+<div class="absolute inset-0 bg-gradient-to-br from-primary/30 via-primary/5 to-tertiary/10"></div>
+<div class="absolute inset-0 opacity-30 mix-blend-soft-light" style="background-image: radial-gradient(circle at 50% 50%, #ffffff 0%, transparent 100%);"></div>
+<div class="relative z-10 w-[80%] bg-white/60 backdrop-blur-[40px] rounded-3xl border border-white/60 shadow-[0_40px_80px_-20px_rgba(0,0,0,0.15)] p-8 overflow-hidden"><div class="flex items-center gap-4 mb-8 border-b border-black/10 pb-6">
+<div class="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center border border-primary/20 shadow-sm">
+<span class="material-symbols-outlined text-primary text-xl">cloud_upload</span>
+</div>
+<div>
+<span class="block text-on-surface font-bold text-base leading-none">Deployment</span>
+<span class="text-on-surface-variant text-[11px] font-bold uppercase tracking-widest">v1.2.0-stable</span>
+</div>
+</div>
+<div class="space-y-6">
+<div class="space-y-3">
+<div class="flex items-center justify-between text-[13px] font-semibold">
+<div class="flex items-center gap-2">
+<div class="w-1.5 h-1.5 rounded-full bg-[#27C93F] shadow-[0_0_8px_rgba(39,201,63,0.8)]"></div>
+<span class="text-on-surface">Edge Runtime</span>
+</div>
+<span class="text-on-surface font-mono">99.9%</span>
+</div>
+<div class="h-1.5 w-full bg-black/5 rounded-full overflow-hidden p-[1px] border border-black/10">
+<div class="h-full w-[85%] bg-gradient-to-r from-primary to-primary/40 rounded-full"></div>
+</div>
+</div>
+<div class="pt-4 space-y-4">
+<div class="flex items-center gap-3 text-on-surface-variant text-[13px] font-medium">
+<span class="material-symbols-outlined text-sm font-bold">data_object</span>
+<span class="font-body-md">Syncing edge database...</span>
+</div>
+<div class="flex items-center gap-3 text-on-surface-variant text-[13px] font-medium">
+<span class="material-symbols-outlined text-sm font-bold">bolt</span>
+<span class="font-body-md">Optimizing cold starts...</span>
+</div>
+<div class="mt-6 p-4 bg-white/80 rounded-2xl border border-white shadow-sm flex items-center justify-between">
+<div class="flex items-center gap-3">
+<span class="material-symbols-outlined text-[#27C93F] font-bold">check_circle</span>
+<span class="text-on-surface text-sm font-bold">Live in production</span>
+</div>
+<span class="text-on-surface-variant text-[11px] font-mono font-bold">0.4ms</span>
+</div>
+</div>
+</div></div></div>
+</div>
+</section>
+<!-- Section 5: Showcase -->
+<section class="py-section-gap bg-surface relative overflow-hidden">
+<div class="absolute inset-0" style="background-image: radial-gradient(#C084FC 1px, transparent 1px); background-size: 32px 32px; opacity: 0.2;"></div>
+<div class="max-w-7xl mx-auto px-container-padding flex flex-col items-center justify-center mb-16 relative z-10">
+<div class="text-center max-w-3xl mx-auto"><h2 class="font-display-xl text-headline-lg text-on-surface">Seamless integration from idea to execution</h2></div>
+</div>
+<div class="w-full flex gap-6 overflow-x-auto px-8 pb-12 snap-x snap-mandatory hide-scrollbar relative z-10 justify-center">
+<!-- Card 1 -->
+<div class="snap-center shrink-0 w-[400px] h-[333px] bg-white/40 backdrop-blur-xl rounded-[10px] border border-white/60 shadow-sm flex flex-col overflow-hidden group">
+<div class="h-full bg-[#38BDF8]/10 relative overflow-hidden p-6">
+<div class="absolute inset-0 bg-gradient-to-t from-black/5 to-transparent"></div>
+<div class="relative z-10 h-full bg-white/60 backdrop-blur-md rounded-[8px] border border-white/80 shadow-[0_4px_16px_rgba(0,0,0,0.02)] p-4">
+<div class="h-4 w-24 rounded mb-6 w-fit"><span class="font-body-md text-on-surface-variant font-normal px-2">Streaming Dashboard</span></div>
+<div class="grid grid-cols-2 gap-2 mb-4">
+<div class="h-32 bg-[#38BDF8]/20 border border-white/50 rounded"></div>
+<div class="h-32 bg-[#C084FC]/20 border border-white/50 rounded"></div>
+</div>
+<div class="h-8 bg-white/80 rounded"></div>
+</div>
+</div>
+</div>
+<!-- Card 2 -->
+<div class="snap-center shrink-0 w-[400px] h-[333px] bg-white/40 backdrop-blur-xl rounded-[10px] border border-white/60 shadow-sm flex flex-col overflow-hidden group">
+<div class="h-full bg-[#C084FC]/10 relative overflow-hidden p-6">
+<div class="absolute inset-0 bg-gradient-to-t from-black/5 to-transparent"></div>
+<div class="relative z-10 h-full bg-white/60 backdrop-blur-md rounded-[8px] border border-white/80 shadow-[0_4px_16px_rgba(0,0,0,0.02)] p-4 flex flex-col">
+<div class="h-6 w-full rounded mb-4"><span class="font-body-md text-on-surface-variant font-normal px-2">Finance Ledger</span></div>
+<div class="flex-1 border-t border-b border-white/40 flex flex-col gap-4 py-4">
+<div class="h-4 bg-white/80 rounded w-full"></div>
+<div class="h-4 bg-white/80 rounded w-5/6"></div>
+<div class="h-4 bg-white/80 rounded w-full"></div>
+</div>
+<div class="h-8 w-24 bg-[#FF5E3A]/60 backdrop-blur border border-white/50 mt-auto rounded-full self-end"></div>
+</div>
+</div>
+</div>
+<!-- Card 3 -->
+<div class="snap-center shrink-0 w-[400px] h-[333px] bg-white/40 backdrop-blur-xl rounded-[10px] border border-white/60 shadow-sm flex flex-col overflow-hidden group">
+<div class="h-full bg-[#FF9A9E]/10 relative overflow-hidden p-6">
+<div class="absolute inset-0 bg-gradient-to-t from-black/5 to-transparent"></div>
+<div class="relative z-10 h-full bg-white/60 backdrop-blur-md rounded-[8px] border border-white/80 shadow-[0_4px_16px_rgba(0,0,0,0.02)] p-4">
+<div class="flex gap-2 mb-4">
+<div class="w-10 h-10 rounded-full bg-[#FF5E3A]/20 border border-white/50"></div>
+<div class="flex-1 h-10 rounded"><span class="font-body-md text-on-surface-variant font-normal px-2 flex items-center h-full">Travel Planner</span></div>
+</div>
+<div class="h-40 bg-white/50 rounded-lg border border-white/60"></div>
+</div>
+</div>
+</div>
+<!-- Card 4 -->
+<div class="snap-center shrink-0 w-[400px] h-[333px] bg-white/40 backdrop-blur-xl rounded-[10px] border border-white/60 shadow-sm flex flex-col overflow-hidden group">
+<div class="h-full bg-[#FFD166]/10 relative overflow-hidden p-6">
+<div class="absolute inset-0 bg-gradient-to-t from-black/5 to-transparent"></div>
+<div class="relative z-10 h-full bg-white/60 backdrop-blur-md rounded-[8px] border border-white/80 shadow-[0_4px_16px_rgba(0,0,0,0.02)] p-4 grid grid-cols-2 gap-4">
+<div class="bg-white/80 rounded aspect-square"></div>
+<div class="bg-white/80 rounded aspect-square"></div>
+<div class="bg-white/80 rounded aspect-square"></div>
+<div class="bg-white/80 rounded aspect-square"></div>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- Section 6: Pricing -->
+<section class="py-section-gap px-container-padding">
+<div class="max-w-[1516px] mx-auto relative z-10">
+<div class="grid grid-cols-1 md:grid-cols-3 gap-8">
+<!-- Column 1: Info -->
+<div class="p-8 flex flex-col justify-center bg-white/40 backdrop-blur-xl rounded-[10px] border border-white/60 shadow-[0_8px_32px_rgba(0,0,0,0.02)]">
+<h2 class="font-display-xl text-[38px] leading-tight text-on-surface mb-4">Simple, transparent pricing.</h2>
+<p class="font-body-lg text-body-lg text-on-surface-variant mb-8">Choose the plan that fits your ambition. No hidden fees.</p>
+</div>
+<!-- Column 2: Free -->
+<div class="p-8 bg-white/40 backdrop-blur-xl rounded-[10px] border border-white/60 shadow-[0_8px_32px_rgba(0,0,0,0.04)] flex flex-col relative overflow-hidden">
+<div class="absolute inset-0 bg-gradient-to-b from-[#38BDF8]/10 to-transparent -z-10"></div>
+<h3 class="font-headline-md text-[38px] text-on-surface mb-2">Start with lorem</h3>
+<div class="font-display-xl text-[56px] text-on-surface mb-6">$0<span class="font-body-md text-body-md text-on-surface-variant">/mo</span></div>
+<ul class="space-y-4 mb-8 flex-1 font-body-md text-body-md text-on-surface-variant">
+<li class="flex items-center gap-3"><span class="material-symbols-outlined text-primary">check</span> 3 Projects</li>
+<li class="flex items-center gap-3"><span class="material-symbols-outlined text-primary">check</span> Community Support</li>
+<li class="flex items-center gap-3"><span class="material-symbols-outlined text-primary">check</span> Basic UI Components</li>
+</ul>
+<button class="w-full bg-white/50 backdrop-blur-md border border-white/60 shadow-sm text-on-surface rounded-[8px] py-4 font-body-md text-body-md hover:bg-white/70 transition-colors">Get Started</button>
+</div>
+<!-- Column 3: Pro -->
+<div class="p-8 bg-white/40 backdrop-blur-xl rounded-[10px] border border-white/60 shadow-[0_8px_32px_rgba(0,0,0,0.04)] flex flex-col relative overflow-hidden">
+<div class="absolute inset-0 bg-gradient-to-b from-[#C084FC]/20 to-[#FF9A9E]/20 -z-10"></div>
+<div class="absolute top-4 right-4 bg-white/60 backdrop-blur-md border border-white/80 text-on-surface shadow-sm text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider">Popular</div>
+<h3 class="font-headline-md text-[38px] text-on-surface mb-2">Paid lorem</h3>
+<div class="font-display-xl text-[56px] text-on-surface mb-6">$20<span class="font-body-md text-body-md text-on-surface-variant">/mo</span></div>
+<ul class="space-y-4 mb-8 flex-1 font-body-md text-body-md text-on-surface-variant">
+<li class="flex items-center gap-3"><span class="material-symbols-outlined text-on-surface">check</span> Unlimited Projects</li>
+<li class="flex items-center gap-3"><span class="material-symbols-outlined text-on-surface">check</span> Priority Support</li>
+<li class="flex items-center gap-3"><span class="material-symbols-outlined text-on-surface">check</span> Custom Domains</li>
+<li class="flex items-center gap-3"><span class="material-symbols-outlined text-on-surface">check</span> Advanced Integrations</li>
+</ul>
+<button class="w-full bg-white/50 backdrop-blur-md border border-white/60 shadow-sm text-on-surface rounded-[8px] py-4 font-body-md text-body-md hover:bg-white/70 transition-colors">Upgrade to Pro</button>
+</div>
+</div>
+<div class="mt-8 bg-white/40 backdrop-blur-xl rounded-[10px] p-8 flex flex-col md:flex-row items-center justify-between border border-white/60 shadow-[0_8px_32px_rgba(0,0,0,0.02)] relative overflow-hidden">
+<div class="absolute inset-0 bg-[#38BDF8]/5 -z-10"></div>
+<div>
+<h4 class="font-headline-md text-[28px] text-on-surface mb-2">Enterprise needs?</h4>
+<p class="font-body-md text-body-md text-on-surface-variant">Custom SLAs, dedicated account management, and more.</p>
+</div>
+<button class="mt-4 md:mt-0 bg-white/50 backdrop-blur-md border border-white/60 shadow-sm text-on-surface rounded-[8px] px-8 py-3 font-body-md text-body-md hover:bg-white/70 transition-colors">Contact Sales</button>
+</div>
+</div>
+</section>
+<!-- Section 7: FAQ -->
+<section class="py-section-gap px-container-padding bg-surface">
+<div class="max-w-[1515px] mx-auto flex flex-col lg:flex-row gap-16">
+<div class="lg:w-1/3">
+<h2 class="font-display-xl text-[60px] leading-[1.1] text-on-surface sticky top-32">
+                        Frequently asked questions
+                    </h2>
+</div>
+<div class="lg:w-2/3 flex flex-col">
+<!-- FAQ Item 1 -->
+<div class="border-b border-outline-variant/30 py-4 group cursor-pointer flex items-center">
+<div class="flex justify-between items-center w-full">
+<h3 class="font-headline-md text-headline-md text-on-surface group-hover:text-primary transition-colors text-xl">What is Horizon?</h3>
+<span class="material-symbols-outlined text-on-surface-variant group-hover:text-primary transition-colors">add</span>
+</div>
+</div>
+<!-- FAQ Item 2 -->
+<div class="border-b border-outline-variant/30 py-4 group cursor-pointer flex items-center">
+<div class="flex justify-between items-center w-full">
+<h3 class="font-headline-md text-headline-md text-on-surface group-hover:text-primary transition-colors text-xl">How does Horizon work?</h3>
+<span class="material-symbols-outlined text-on-surface-variant group-hover:text-primary transition-colors">add</span>
+</div>
+</div>
+<!-- FAQ Item 3 -->
+<div class="border-b border-outline-variant/30 py-4 group cursor-pointer flex items-center">
+<div class="flex justify-between items-center w-full">
+<h3 class="font-headline-md text-headline-md text-on-surface group-hover:text-primary transition-colors text-xl">Can I export my code?</h3>
+<span class="material-symbols-outlined text-on-surface-variant group-hover:text-primary transition-colors">add</span>
+</div>
+</div>
+<!-- FAQ Item 4 -->
+<div class="border-b border-outline-variant/30 py-4 group cursor-pointer flex items-center">
+<div class="flex justify-between items-center w-full">
+<h3 class="font-headline-md text-headline-md text-on-surface group-hover:text-primary transition-colors text-xl">Is there a free trial?</h3>
+<span class="material-symbols-outlined text-on-surface-variant group-hover:text-primary transition-colors">add</span>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- Section 8: Final CTA -->
+<section class="py-section-gap px-container-padding relative overflow-hidden flex flex-col items-center justify-center min-h-[70vh] group/cta" onmousemove="this.style.setProperty('--mouse-x', event.clientX - this.getBoundingClientRect().left + 'px'); this.style.setProperty('--mouse-y', event.clientY - this.getBoundingClientRect().top + 'px');" style="--mouse-x: 822px; --mouse-y: 55.4375px;">
+<!-- Vibrant moving gradient background -->
+<div class="absolute inset-0 bg-surface -z-10"></div>
+<!-- Sophisticated deep gradient base -->
+<div class="absolute inset-0 opacity-20 -z-10" style="background: radial-gradient(circle at 10% 20%, #312e81 0%, transparent 50%), radial-gradient(circle at 90% 80%, #581c87 0%, transparent 50%), radial-gradient(circle at 50% 50%, #134e4a 0%, transparent 70%);"></div>
+<!-- Interactive cursor-following glow -->
+<div class="absolute inset-0 -z-10 opacity-0 group-hover/cta:opacity-40 transition-opacity duration-500" style="background: radial-gradient(600px circle at var(--mouse-x, 50%) var(--mouse-y, 50%), rgba(99, 102, 241, 0.4), rgba(168, 85, 247, 0.3), transparent 60%);"></div>
+<h2 class="font-display-xl text-[54px] leading-tight mb-10 text-center relative z-10 max-w-2xl drop-shadow-sm text-on-surface">
+    So, what lorem are we building?
+</h2>
+<a class="inline-flex items-center gap-3 bg-white/40 backdrop-blur-md border border-white/60 font-body-lg text-body-lg font-medium px-10 py-5 rounded-full hover:bg-white/60 hover:scale-105 transition-all shadow-sm group relative z-10 text-on-surface" href="#">
+    Get started
+    <div class="w-6 h-6 rounded-full bg-white/60 flex items-center justify-center">
+<span class="material-symbols-outlined text-on-surface text-sm group-hover:translate-x-0.5 transition-transform">arrow_forward</span>
+</div>
+</a>
+</section>
+</main>
+<!-- Footer Component -->
+<footer class="bg-transparent w-full py-8 text-secondary dark:text-secondary-fixed-dim font-body-md text-body-md relative z-20 -mt-[80px]">
+<div class="max-w-[1515px] mx-auto px-container-padding flex flex-col md:flex-row justify-between items-center gap-8">
+<div class="font-display-xl text-headline-md text-white opacity-80 hover:opacity-100 transition-opacity flex items-center gap-2">
+<svg class="h-6 w-6 grayscale opacity-70" fill="none" height="24" viewBox="0 0 32 32" width="24" xmlns="http://www.w3.org/2000/svg">
+<circle cx="16" cy="16" r="15" stroke="currentColor" stroke-width="2"></circle>
+<path d="M11 10V22M21 10V22M11 16H21" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"></path>
+</svg>
+</div>
+<div class="flex flex-wrap items-center justify-center gap-6">
+<a class="text-white hover:text-white/80 transition-colors opacity-80 hover:opacity-100 transition-opacity" href="#">Privacy Policy</a>
+<a class="text-white hover:text-white/80 transition-colors opacity-80 hover:opacity-100 transition-opacity" href="#">Terms of Service</a>
+<a class="text-white hover:text-white/80 transition-colors opacity-80 hover:opacity-100 transition-opacity" href="#">Security</a>
+<a class="text-white hover:text-white/80 transition-colors opacity-80 hover:opacity-100 transition-opacity" href="#">Status</a>
+<a class="text-white hover:text-white/80 transition-colors opacity-80 hover:opacity-100 transition-opacity" href="#">Contact</a>
+</div>
+<div class="text-white/70 text-sm">
+                © 2024 Horizon AI. Built for the future of SaaS.
+            </div>
+</div>
+</footer>
+
+
+</body></html>
