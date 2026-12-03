@@ -15,15 +15,16 @@ jobs:
   test:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
-        python-version: ["3.9", "3.12"]
+        python-version: ["3.12", "3.x"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python-version }}
-      - uses: actions/setup-node@v4   # 거리 규칙 JS 판과 비교하는 시험에 씀
+      - uses: actions/setup-node@v5   # 거리 규칙 JS 판과 비교하는 시험에 씀
         with:
-          node-version: "20"
+          node-version: "22"
       - name: 시험 돌리기
         run: python -m unittest discover -v -s tests -t .
