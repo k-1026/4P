@@ -1,0 +1,17 @@
+# 키 (값은 저장소에 올리지 않는다)
+.env
+.env.*
+!.env.example
+
+# 파이썬 · 배포 도구
+__pycache__/
+*.pyc
+.vercel
+*.bak
+
+# 앱을 실행하면 생기는 로컬 데이터
+app/app/honbap-vercel/data/users.json
+app/app/honbap-vercel/data/passwords.json
+app/app/honbap-vercel/data/members.json
+app/app/honbap-vercel/data/revoked.json
+app/app/honbap-vercel/data/diaries.json
