@@ -103,13 +103,14 @@ def recommend(body, now=None, keep=None):
         stores, moved = real_stores.agent_stores(origin), True
     diary = app_data.diary({"posts": clean_posts(body.get("posts")),
                             "restaurants": [{"id": s["id"], "name": s["name"]} for s in stores]})
-    kinds = {key: taste_agent.main_kind(s) or "기타" for s in stores for key in (s["name"], s["id"])}  # 취향 설문과 같은 15가지
+    menus, menus_day = real_stores.menus()
+    # 취향 설문과 같은 15가지. 메뉴 에이전트가 후보에 붙이는 대표 메뉴(첫 1인분 메뉴)로 정해야 일기와 후보의 종류가 같다 (12-03)
+    kinds = {key: taste_agent.main_kind(s) or "기타" for s in menu_agent.as_shared(stores, menus) for key in (s["name"], s["id"])}
     profile = {**taste.build_profile(diary, kinds, now.date()), "설문분류": True, "번호로": True}
     picked = clean_categories(body.get("category"))
     wanted = "·".join(picked) or None   # 화면·에이전트 말에 쓰는 이름
     if wanted:  # 고른 음식 종류의 가게만 후보로 (일기를 읽은 뒤에 거른다)
         stores = [s for s in stores if s["category"] in picked]
-    menus, menus_day = real_stores.menus()
     agents = [
         {"name": "혼밥", "weight": 35, "module": solo_agent},
         {"name": "거리", "weight": 20, "module": distance_agent},

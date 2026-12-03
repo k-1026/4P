@@ -119,6 +119,18 @@ def summarize(store, menus, removed=(), from_main=False):
     return info
 
 
+def as_shared(stores, menus):
+    """share()가 다른 에이전트에게 넘기는 것과 같은 모양(대표 메뉴 = 첫 1인분 메뉴)으로 가게들을 돌려준다.
+    1인 메뉴가 없는 가게는 받은 그대로. 12-03: 혼밥일기 속 가게의 음식 종류를 후보와 같은 메뉴로 정하려고 쓴다
+    (전에는 일기는 DB 대표 메뉴, 후보는 첫 1인분 메뉴로 정해서 같은 가게가 다른 종류가 되기도 했다)."""
+    state = {"menus": _clean(menus)}
+    out = []
+    for store in stores:
+        solo, removed, from_main = menus_of(state, store)
+        out.append({**store, **summarize(store, solo, removed, from_main)} if solo else store)
+    return out
+
+
 def _split(state, stores):
     kept, gone = [], []
     for store in stores:

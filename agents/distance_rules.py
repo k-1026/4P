@@ -26,6 +26,12 @@ def josa(word, with_batchim, without):
     return word + (with_batchim if 0xAC00 <= code <= 0xD7A3 and (code - 0xAC00) % 28 else without)
 
 
+def walk_min(meters):
+    """직선거리(m) -> 도보 분: 직선 x 1.3(돌아가는 길) ÷ 분당 70m, 올림, 최소 1분. 모르면 None.
+    12-03부터 지도 탭·가게 목록·추천이 모두 이 식을 쓴다 (화면 index.html의 walk()도 같은 식)."""
+    return None if meters is None else max(1, math.ceil(_round(meters * DETOUR) / WALK_M_PER_MIN))
+
+
 def walk_label(minutes):
     return "알 수 없음" if minutes is None else f"약 {minutes}분"
 
@@ -44,7 +50,7 @@ def build_report(places, origin, options=None):
     for p in places or []:
         distance = p.get("distance")
         straight = None if distance is None or distance == "" else float(distance)
-        walk = None if straight is None else max(1, math.ceil(_round(straight * DETOUR) / WALK_M_PER_MIN))
+        walk = walk_min(straight)
         confidence = "low" if straight is None or low_origin else "medium"
         candidates.append({"id": str(p["id"]), "name": p.get("place_name"), "walk_min": walk,
                            "walk_label": walk_label(walk), "source": "straight_line_estimate",

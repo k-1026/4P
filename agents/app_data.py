@@ -7,17 +7,17 @@
 """
 import glob
 import json
-import math
 import os
+import re
 from datetime import datetime
 
+import distance_rules   # 도보 분은 거리 에이전트와 같은 식 (12-03)
 import user_location
 
 FOLDER = os.path.dirname(os.path.abspath(__file__))
 FILE = "앱데이터.json"
 DOWNLOAD_PATTERN = "honbap_agent_data*.json"
 MAX_BYTES = 2_000_000
-WALK_M_PER_MIN = 67  # 걷는 속도 (분당 약 67m = 시속 4km)
 
 # 앱의 가게 분류(cat) -> 취향 에이전트의 11가지 음식 종류. 메뉴 이름이 더 정확하면 MENU_WORDS가 먼저
 CAT_MAP = {"국밥": "국밥·탕", "라멘": "면", "우동": "면", "국수": "면", "한식": "밥·덮밥",
@@ -36,9 +36,17 @@ MENU_WORDS = (("분식", ("김밥", "떡볶이", "라볶이")),
 # 날씨용 음식 갈래. 위에서부터 먼저 맞는 것: 시원 -> 국물+따뜻 -> 따뜻 -> 평범
 COLD_WORDS = ("냉면", "밀면", "콩국수", "메밀", "냉모밀", "물회", "포케", "샐러드", "쫄면", "비빔국수", "냉칼국수", "냉국수")
 SOUP_WORDS = ("국밥", "탕", "찌개", "전골", "칼국수", "라멘", "우동", "짬뽕", "샤브",
-              "해장국", "쌀국수", "잔치국수", "칼제비", "수제비")
+              "해장국", "쌀국수", "잔치국수", "칼제비", "수제비", "국시",
+              "뚝배기", "츠케멘", "우육면", "도삭면", "훠궈", "짜글이", "육개장",
+              "샤부", "나베", "백숙", "순두부", "콩나물국")
 NOT_SOUP_WORDS = ("탕수", "볶음", "비빔", "마제")
-WARM_WORDS = ("덮밥", "돈까스", "돈가스", "구이", "볶음", "파스타", "정식", "찜", "피자", "짜장", "죽")
+RAW_WORDS = ("육회", "마구로", "연어", "사케동", "회덮밥", "사시미")   # 날것이라 따뜻한 요리로 보지 않는다
+WARM_WORDS = ("덮밥", "돈까스", "돈가스", "구이", "볶음", "파스타", "정식", "찜", "피자", "짜장", "죽",
+              "카츠", "솥밥", "함박", "불고기", "떡볶이", "파전", "찌짐", "부침", "타코", "꼬치", "스테이크",
+              "라이스", "도리아", "그라탕", "리조또", "뇨끼", "텐동", "규동", "부타동", "동 ", "백반", "돌솥", "쌈밥",
+              "도시락", "카레", "오므라이스", "탕수", "만두", "수육",
+              "까르보나라", "스테키", "등심", "차오미엔", "동파육",
+              "커리", "갈비", "오코노미야끼", "팟타이", "라자냐", "목살", "야키토리", "솥비빔")
 
 
 def hot_noodle(menu):
@@ -58,11 +66,14 @@ def food_kind(store):
 def weather_type(store):
     """날씨 에이전트가 쓰는 음식 종류: 따뜻한 국물 / 따뜻한 요리 / 평범 / 차가운 요리 (대표 메뉴와 가게 이름으로)"""
     menu = f"{store.get('menu', '')} {store.get('name', '')}"
+    menu = re.sub(r"동(?=\s|$|\()", "동 ", menu)   # 텐동·호르몬동처럼 '동'으로 끝나는 덮밥
     if any(word in menu for word in COLD_WORDS) and not hot_noodle(store.get("menu") or store.get("name") or ""):
         return "차가운 요리"
-    if any(word in menu for word in SOUP_WORDS) and not any(word in menu for word in NOT_SOUP_WORDS):
+    flat = menu.replace(" ", "")   # '짬 뽕'처럼 띄어 쓴 메뉴
+    if any(word in flat for word in SOUP_WORDS) and not any(word in flat for word in NOT_SOUP_WORDS):
         return "따뜻한 국물"
-    return "따뜻한 요리" if any(word in menu for word in WARM_WORDS) else "평범"
+    warm = any(word in menu for word in WARM_WORDS) and not any(word in menu for word in RAW_WORDS)
+    return "따뜻한 요리" if warm else "평범"
 
 
 def validate(data):
@@ -128,7 +139,7 @@ def stores(data):
         if place and all(isinstance(r.get(k), (int, float)) for k in ("lat", "lng")):
             dist, src = round(user_location.distance_m(place["lat"], place["lng"], r["lat"], r["lng"])), "내 위치"
         result.append({**r, "kind": food_kind(r), "weather_type": weather_type(r), "dist_m": dist, "dist_from": src,
-                       "walk_min": None if dist is None else max(1, math.ceil(dist / WALK_M_PER_MIN))})
+                       "walk_min": distance_rules.walk_min(dist)})
     return result
 
 

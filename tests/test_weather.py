@@ -64,13 +64,17 @@ class WeatherTest(unittest.TestCase):
         self.assertEqual(got("따뜻한 요리", "따뜻한 국물", "명동", "바지락칼국수"), (10, "칼국수"))
         self.assertEqual(got("따뜻한 요리", "따뜻한 국물", "장터국밥"), (10, "국밥"))  # 쌀쌀한 날엔 한파 메뉴도 가산
         self.assertEqual(got("따뜻한 국물", "따뜻한 국물", "명동칼국수"), (8, None))  # 반대로는 아님
-        self.assertEqual(got("없음", "평범", "김밥천국"), (10, "김밥"))
-        self.assertEqual(got("없음", "평범", "치킨 피자"), (10, "치킨"))           # 여러 개여도 한 번만
+        self.assertEqual(got("없음", "평범", "김밥천국"), (8, None))     # 12-03: 날씨가 순한 날은 가산점 없음
+        self.assertEqual(got("없음", "평범", "치킨 피자"), (8, None))
+        self.assertEqual(got("폭염", "평범", "물냉면 밀면"), (8, "냉면"))  # 여러 개여도 한 번만
         self.assertEqual(got("따뜻한 요리", "차가운 요리", "냉우동"), (0, None))  # 0점이면 가산 없음
 
     def test_rebut_counts_bonus(self):
-        report = {"direction": "없음", "feels_like": 15.0}
-        answer = weather.rebut(report, "거리", "돈까스집", "따뜻한 요리", "김밥집", "따뜻한 요리")
+        mild = {"direction": "없음", "feels_like": 15.0}   # 순한 날은 가산점이 없어 날씨로 반론하지 않는다
+        answer = weather.rebut(mild, "거리", "돈까스집", "따뜻한 요리", "김밥집", "따뜻한 요리")
+        self.assertEqual(answer["stance"], "판단 안 함")
+        chilly = {"direction": "따뜻한 요리", "feels_like": 5.0}   # 같은 갈래여도 칼국수 가산점 2점 차이로 반대
+        answer = weather.rebut(chilly, "거리", "돈까스집", "따뜻한 요리", "칼국수집", "따뜻한 요리")
         self.assertEqual(answer["stance"], "반대")
 
     def test_rebut(self):
