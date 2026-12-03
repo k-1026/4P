@@ -82,7 +82,7 @@ cp .env.example .env      # Windows: copy .env.example .env
 
 ### 시험
 
-인터넷과 키 없이 돌아간다. 2026-12-03 이 코드로 451개 모두 통과했고, GitHub에 올릴 때마다 [Actions](https://github.com/k-1026/4P/actions/workflows/tests.yml)가 같은 시험을 다시 돌린다.
+인터넷과 키 없이 돌아간다. 2026-12-03 이 코드로 460개 모두 통과했고, GitHub에 올릴 때마다 [Actions](https://github.com/k-1026/4P/actions/workflows/tests.yml)가 같은 시험을 다시 돌린다.
 
 ```bash
 python -m unittest discover -s tests -t .      # 마지막 줄에 OK
@@ -111,7 +111,7 @@ python -m unittest discover -s tests -t .      # 마지막 줄에 OK
 | [`data/`](data/) | 동성로 혼밥 DB 391곳(SQLite), 가게 번호, 가격 보정 |
 | [`supabase/`](supabase/) | DB 표 SQL 001~018, 앱 저장 표, 매주 갱신 클라우드 함수 |
 | [`tools/`](tools/) | 혼밥 DB 만들기: 수집 · DB · 매주 갱신 · 대표 메뉴 꾸러미 |
-| [`tests/`](tests/) | 시험 451개 (인터넷 · 키 없이) |
+| [`tests/`](tests/) | 시험 460개 (인터넷 · 키 없이) |
 | [`docs/`](docs/) | 기획 요약, 기능 명세 · 유저플로우 · 화면 구성 · 에이전트 함수 · 계정과 개인정보 · 관리자, DB 사전 · 출처, 설계도 |
 | [`brand/`](brand/) | 레벨 캐릭터 밥톨이 10장 |
 | [`.github/`](.github/) | 시험 자동 실행(`workflows/tests.yml`), PR 양식 |
