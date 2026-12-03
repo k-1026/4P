@@ -88,9 +88,16 @@ cp .env.example .env      # Windows: copy .env.example .env
 python -m unittest discover -s tests -t .      # 마지막 줄에 OK
 ```
 
-### 배포 (Vercel)
+### 배포 중인 앱과 똑같이 만들기 (키 넣기)
 
-저장소 맨 위가 Vercel 프로젝트 폴더다. `vercel.json`이 `public/`을 화면으로, `api/index.py`를 서버 함수로 쓴다. Vercel 환경 변수에 `.env.example`의 키를 넣고 배포한다.
+`main`의 화면(`public/`)과 서버(`api/` · `agents/`)는 지금 배포 중인 https://honbap-bapchingu-v2.vercel.app 과 같은 코드다 (2026-12-03 대조). 키만 넣으면 같은 앱이 된다.
+
+1. **키**: `.env.example`을 `.env`로 복사하고 '배포에 넣은 키'를 채운다. 로컬은 이대로 `python run.py`
+2. **Supabase** (일기 · 사진 · 광고 · 계정 저장): 새 프로젝트 → SQL Editor에서 [`supabase/앱_저장표_kv_photos.sql`](supabase/앱_저장표_kv_photos.sql) 실행 → Project URL · secret 키를 `SUPABASE_URL` · `SUPABASE_SERVICE_KEY`에
+3. **주소 등록**: 구글 OAuth 클라이언트의 '승인된 JavaScript 원본'과 카카오 'JavaScript SDK 도메인'에 접속 주소(로컬 `http://localhost:8770`, 배포 주소)를 넣는다
+4. **Vercel**: 저장소 맨 위가 프로젝트 폴더다(`vercel.json`이 `public/`을 화면으로, `api/index.py`를 서버 함수로). 환경 변수에 `.env`와 같은 키를 넣고 `npx vercel --prod`
+
+배포본과 다른 점: 공개 저장소라 가게 DB의 **지도 링크 칸을 비웠다**. 그래서 가게 상세의 '가게 정보'(네이버 지도) 버튼만 안 보이고, 길찾기 · 지도 탭 · 추천은 그대로 된다. 개인정보처리방침의 문의 이메일도 비웠으니 `public/privacy.html`에 적어 넣는다.
 
 ---
 
