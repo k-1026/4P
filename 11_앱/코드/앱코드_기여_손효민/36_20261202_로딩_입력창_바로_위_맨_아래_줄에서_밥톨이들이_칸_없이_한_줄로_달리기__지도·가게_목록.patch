@@ -1,0 +1,132 @@
+커밋 266a1a8 · 2026-12-02 10:32 · 손효민
+
+로딩: 입력창 바로 위 맨 아래 줄에서 밥톨이들이 칸 없이 한 줄로 달리기 / 지도·가게 목록 업종 이모지를 선 아이콘으로
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+---
+ honbap-live/index.html | 59 ++++++++++++++++++++++++++++++++++++++---------------------
+ 1 file changed, 38 insertions(+), 21 deletions(-)
+
+diff --git a/honbap-live/index.html b/honbap-live/index.html
+index ea80597..1e04e26 100644
+--- a/honbap-live/index.html
++++ b/honbap-live/index.html
+@@ -2257,9 +2257,13 @@ renderSaved();renderMy();renderDiary();
+   .gemleft.empty{color:#d6202a;border-color:#f1b5b8;background:#fdf1f1}.hdr-right{display:flex;align-items:center}
+   .gem{border:1px solid #8a7bd8;background:#f4f2fd}.gemtag{display:inline-block;font-size:11px;font-weight:700;color:#fff;background:#6741d9;border-radius:999px;padding:2px 8px;margin-bottom:6px}
+   .gemfoot{display:block;margin-top:8px;font-size:11px;color:var(--sub);line-height:1.5}
+-  #crewLoading{display:none;position:absolute;left:0;right:0;z-index:6;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:#fff7f0;border-top:2px solid var(--brand);overflow:hidden}
+-  .phone:has(#v-home.on) #crewLoading{display:flex}
+-  #crewLoading b{font-size:15px;color:var(--brand)}#crewLoading small{font-size:11px;color:var(--sub)}
++  #crewLoading{display:none;position:absolute;left:0;right:0;height:78px;z-index:6;overflow:hidden;pointer-events:none;background:none;animation:ldfade .25s ease-out}
++  .phone:has(#v-home.on) #crewLoading{display:block}
++  #crewLoading .ld-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
++  .ld-r{position:absolute;bottom:4px;left:-90px;width:66px;height:66px;object-fit:contain;filter:drop-shadow(0 8px 8px rgba(80,40,15,.18));
++    animation:ldrun2 var(--run,2.8s) linear infinite,ldhop .22s ease-in-out infinite alternate;animation-delay:var(--d,0s),0s}
++  @keyframes ldrun2{from{left:-90px}to{left:calc(100% + 20px)}}
++  @keyframes ldfade{from{opacity:0}to{opacity:1}}
+   .ld-dots::after{content:'';animation:ldots 1.2s steps(1) infinite}
+   @keyframes ldots{0%{content:''}25%{content:'.'}50%{content:'..'}75%{content:'...'}}
+   .ld-track{width:100%;position:relative;height:55%;max-height:96px;border-bottom:2px dashed #e5c8b3}
+@@ -2272,7 +2276,7 @@ renderSaved();renderMy();renderDiary();
+   .crewdone img{flex:1;min-width:0;max-width:52px;height:52px;object-fit:contain;animation:ldjoy .5s ease-out 2 alternate}
+   .crewdone b{display:block;margin-top:6px;font-size:16px;color:var(--brand)}
+   @keyframes ldjoy{from{transform:translateY(0)}to{transform:translateY(-9px)}}
+-  @media (prefers-reduced-motion:reduce){.ld-runner{animation:none;left:40%}.ld-runner img,.crewdone img{animation:none}}
++  @media (prefers-reduced-motion:reduce){.ld-runner{animation:none;left:40%}.ld-runner img,.crewdone img{animation:none}.ld-r{animation:none;left:calc(50% - 38px)}.ld-r~.ld-r{display:none}}
+   .routelink{color:inherit;text-decoration:none;display:inline-block}.routelink em{display:inline-block;margin-left:6px;font-style:normal;font-size:11px;color:#fff;background:var(--brand);border-radius:999px;padding:2px 8px}
+   .pickwhy{font-size:12.5px;margin:6px 0 0;color:var(--sub)}.pickwhy b{color:var(--brand)}
+   .crewbtn.catpick.on,.crewbtn.go{background:var(--brand);color:#fff}
+@@ -2478,7 +2482,7 @@ function getLocation(){
+   },{enableHighAccuracy:true,timeout:15000,maximumAge:60000});
+ }
+ 
+-/* ---------- 상의하는 동안의 로딩 화면: 채팅창 아래 1/4에서 밥톨이가 한 명씩 번갈아 달림 ---------- */
++/* ---------- 상의하는 동안의 로딩 화면 (12-02): 입력창 바로 위 맨 아래 줄에서 밥톨이들이 칸 없이 한 줄로 이어서 달림 ---------- */
+ let loadStart=0,loadTimer=null;
+ const RUN_MS=1100;   // 한 명이 화면을 가로지르는 시간
+ const RUNNERS=['조율자','날씨','취향','거리','혼밥','가격','메뉴'];
+@@ -2486,20 +2490,11 @@ const crewName=k=>CREW[k][1].split(' · ')[0];
+ function showLoading(){
+   if($('#crewLoading'))return;
+   loadStart=Date.now();
++  const total=RUN_MS*RUNNERS.length/2.75;            // 한 바퀴(약 2.8초) 동안 7명이 고르게 지나가게
+   const phone=$('.phone'),bar=$('#homebar');
+-  const h=Math.round((bar.offsetTop-sc.offsetTop)/4);
+-  phone.insertAdjacentHTML('beforeend',`<div id="crewLoading" role="status" style="height:${h}px;bottom:${phone.clientHeight-bar.offsetTop}px">
+-    <div class="ld-track"></div><b>로딩중<span class="ld-dots"></span></b><small></small></div>`);
+-  let turn=0;
+-  const next=()=>{
+-    const box=$('#crewLoading');if(!box)return;
+-    const k=RUNNERS[turn++%RUNNERS.length];
+-    // 새 요소를 넣어야 달리기 움직임이 처음부터 다시 시작한다
+-    box.querySelector('.ld-track').innerHTML=`<div class="ld-runner" style="animation-duration:${RUN_MS}ms"><i>💨</i><img src="${BOBIMG[CREW[k][0]]}" alt="${crewName(k)}"></div>`;
+-    box.querySelector('small').textContent=`${crewName(k)}가 달려가는 중`;
+-  };
+-  next();loadTimer=setInterval(next,RUN_MS);
+-  chat.style.paddingBottom=(h+16)+'px';down();
++  phone.insertAdjacentHTML('beforeend',`<div id="crewLoading" role="status" aria-live="polite" style="bottom:${phone.clientHeight-bar.offsetTop}px"><span class="ld-sr">밥톨이들이 상의하는 중이에요</span>
++    ${RUNNERS.map((k,i)=>`<img class="ld-r" src="${BOBIMG[CREW[k][0]]}" alt="" style="--run:${total.toFixed(0)}ms;--d:${(-i*total/RUNNERS.length).toFixed(0)}ms">`).join('')}</div>`);
++  chat.style.paddingBottom='86px';down();       // 마지막 말풍선이 달리는 줄에 가리지 않게
+ }
+ function hideLoading(){
+   clearInterval(loadTimer);loadTimer=null;
+@@ -3074,6 +3069,8 @@ window.renderMap=renderMap=function(){
+ nav button .i .ic{width:24px;height:24px;margin:0;stroke-width:1.8;transition:fill-opacity .15s}
+ nav button.on .i .ic{fill:currentColor;fill-opacity:.22;stroke-width:2}
+ .logo .ic{width:20px;height:20px;color:var(--brand)}
++.kpin.mini .ic{width:15px;height:15px;vertical-align:-3px;stroke-width:2}
++.ico>.ic.solo,.sv .ico .ic.solo{width:22px;height:22px;color:var(--brand)}
+ </style>
+ 
+ <script>
+@@ -3124,8 +3121,27 @@ nav button.on .i .ic{fill:currentColor;fill-opacity:.22;stroke-width:2}
+     thermo:'<path d="M10 14V5a2 2 0 0 1 4 0v9a4 4 0 1 1-4 0z"/>',
+     check:'<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+     settings:'<circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/>',
+-    city:'<path d="M4 21V9l5-3v15M9 21V4l7 3v14M16 21v-9l4 2v7M3 21h18"/>'
++    city:'<path d="M4 21V9l5-3v15M9 21V4l7 3v14M16 21v-9l4 2v7M3 21h18"/>',
++    f_rice:'<path d="M3.5 12h17a8.5 8.5 0 0 1-17 0z"/><path d="M6.5 12a5.5 5.5 0 0 1 11 0"/><path d="M9 20.5h6"/>',
++    f_curry:'<ellipse cx="12" cy="14.5" rx="9" ry="4.5"/><path d="M6.5 13.5c1.5-2.8 3.7-4 5.5-4s4 1.2 5.5 4"/>',
++    f_sushi:'<rect x="4" y="11" width="16" height="7" rx="3.5"/><path d="M4.5 12.5c2-3.2 5-4.8 7.5-4.8s5.5 1.6 7.5 4.8"/><path d="m10 8-.8 3.2M14 8l.8 3.2"/>',
++    f_noodle:'<path d="M3.5 12h17a8.5 8.5 0 0 1-17 0z"/><path d="m15 3-5.5 9M19 4l-5 8"/><path d="M8.5 20.5h7"/>',
++    f_onigiri:'<path d="M12 4.5 4 18.5h16z"/><path d="M9.5 13h5v5.5h-5z"/>',
++    f_dumpling:'<path d="M3 14c0-4 4-7 9-7s9 3 9 7c-3 2-6 3-9 3s-6-1-9-3z"/><path d="m8 8.5 1 2.5M12 7.5v3M16 8.5l-1 2.5"/>',
++    f_pot:'<path d="M4.5 9h15v6a5 5 0 0 1-5 5h-5a5 5 0 0 1-5-5z"/><path d="M2.5 10.5h2M19.5 10.5h2M9.5 5.5c0-1 1-1.5 1-2.5M14 5.5c0-1 1-1.5 1-2.5"/>',
++    f_pasta:'<ellipse cx="12" cy="16.5" rx="9" ry="3.8"/><path d="M12 3v9.5M9.5 3v4a2.5 2.5 0 0 0 5 0V3"/>',
++    f_burger:'<path d="M4 10.5a8 5.5 0 0 1 16 0z"/><path d="M3 14h18"/><path d="M4.5 17.5h15a2 2 0 0 1-2 2.5h-11a2 2 0 0 1-2-2.5z"/>',
++    f_chili:'<path d="M17 7C10.5 7 5 12.5 4 20c6.5-1 13-6 13-13z"/><path d="M17 7c0-2 1-3.5 3-3.5"/>',
++    f_sandwich:'<path d="m3 11 9-6 9 6-9 6z"/><path d="M3 11v3l9 6 9-6v-3"/>',
++    f_cutlery:'<path d="M7 3v18M5 3v5a2 2 0 0 0 4 0V3M17 21V3c-2.2 2-2.2 7.5 0 9.5"/>',
++    f_meat:'<path d="M8.5 15C4.5 13 4.5 6 10 4.2s11 2 10.2 6.8S14.5 18 8.5 15z"/><circle cx="11.5" cy="9.5" r="2"/><path d="m8.5 15-4.5 5"/>',
++    f_chicken:'<path d="M15 3.5a5.5 5.5 0 0 1 4.5 8.5l-4.5 1-1 4.5a5.5 5.5 0 0 1-8.5-4.5c0-4.6 4.5-9.5 9.5-9.5z"/><path d="m9.5 16.5-4 4M3.5 18.5l2 2"/>',
++    f_fish:'<path d="M4 12c3-4 6.5-6 10-6 3 0 5.2 2 7 6-1.8 4-4 6-7 6-3.5 0-7-2-10-6z"/><path d="M4 12 2 9M4 12l-2 3"/><circle cx="16" cy="11" r=".6" fill="currentColor"/>',
++    f_bento:'<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M12 6v13M3 12.5h9"/>'
+   };
++  // 가게 업종 이모지 → 업종 선 아이콘 (지도 핀·가게 목록·가게 정보 등 어디서나)
++  const FOOD={'🍚':'f_rice','🍛':'f_curry','🍣':'f_sushi','🍜':'f_noodle','🍙':'f_onigiri','🥟':'f_dumpling','🍲':'f_pot','🍝':'f_pasta',
++    '🍔':'f_burger','🌶':'f_chili','🥪':'f_sandwich','🍽':'f_cutlery','🥓':'f_meat','🥩':'f_meat','🍗':'f_chicken','🍴':'f_cutlery','🐟':'f_fish','🍱':'f_bento'};
+   const MAP={'🤖':'chat','📍':'pin','🗺':'map','📔':'book','👤':'user','🔍':'search','♡':'heart','♥':'heart!','💬':'bubble','↗':'share','📤':'share',
+     '📋':'copy','📷':'camera','🖼':'image','✏':'pen','✍':'pen','🧭':'nav','🔁':'refresh','🔄':'refresh','📝':'book','🪑':'chair','⚡':'zap','🤫':'quiet',
+     '🔌':'plug','🖥':'kiosk','👀':'eye','😊':'smile','🍚':'bowl','🍽':'bowl','💰':'coins','💸':'coins','🏅':'rank','🚶':'walk','🌡':'thermo','🏙':'city',
+@@ -3133,7 +3149,7 @@ nav button.on .i .ic{fill:currentColor;fill-opacity:.22;stroke-width:2}
+     '✅':'check','📣':'megaphone','📮':'inbox','🧹':'trash','🧑‍🤝‍🧑':'users','🛡':'shield','🔎':'check'};
+   const DROP=new Set(['🎉','👍','🙌','😢','👋','👇','⏳','⚠','🎯','📱','✨','🏃','🍲','🍜','🥩','🍔','🍝','🍙']);
+   const LV=['🍙','🍲','🍜','🍳','🍱','🍣','🥩','🦀','🦞','🍽'];
+-  const keys=[...new Set([...Object.keys(MAP),...DROP,...LV])].sort((a,b)=>b.length-a.length).map(k=>k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'));
++  const keys=[...new Set([...Object.keys(MAP),...DROP,...LV,...Object.keys(FOOD)])].sort((a,b)=>b.length-a.length).map(k=>k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'));
+   const RE=new RegExp('('+keys.join('|')+')\\uFE0F?','gu');
+   const SKIP=/^(SCRIPT|STYLE|TEXTAREA|INPUT|OPTION|SELECT|TITLE|svg)$/i;
+   const svg=(name,solo)=>{const fill=name.endsWith('!');const k=fill?name.slice(0,-1):name;
+@@ -3151,8 +3167,9 @@ nav button.on .i .ic{fill:currentColor;fill-opacity:.22;stroke-width:2}
+       let out=null,eat=0;
+       if(LV.includes(em)&&/^\s*Lv\./.test(after))out=lvImg(em);                 // "🍙 Lv.1" → 캐릭터 그림
+       else if((solo===em||solo===m[0].replace(/\uFE0F/g,''))&&LV.includes(em)&&par.closest&&par.closest('.lvemo,.lvfoods,.ph-emo,.pav,.lvtag,.lvbadge,.lvconf,.lvcard,.uc-av,.bob-wrap'))out=lvImg(em);   // 레벨 자리 → 캐릭터
+-      else if(solo===em||solo===m[0].replace(/\uFE0F/g,'')){if(MAP[em])out=svg(MAP[em],true);else{continue}}   // 혼자 있는 이모지: 아이콘이 있으면 바꾸고, 없으면(가게 업종 아이콘 등) 그대로
++      else if(solo===em||solo===m[0].replace(/\uFE0F/g,'')){if(FOOD[em]&&!(par.closest&&par.closest('.msg,.opts')))out=svg(FOOD[em],true);else if(MAP[em])out=svg(MAP[em],true);else{continue}}   // 혼자 있는 이모지: 아이콘이 있으면 바꾸고, 없으면(가게 업종 아이콘 등) 그대로
+       else if(/^[\s!.?,~)]*$/.test(after)&&/[가-힣]/.test(t.slice(0,m.index))){out=null}   // 문장 끝 장식 → 지움
++      else if(FOOD[em]&&par.closest&&par.closest('.kpin,.ico,.listrow,.sv,.mitem,#v-map,.place,.uc-post,.rd')){out=svg(FOOD[em]);eat=/^\s/.test(after)?1:0}   // 가게 이름 앞 업종
+       else if(DROP.has(em)){out=null;eat=/^\s/.test(after)?1:0}               // 글 앞 장식(음식 칩 등) → 지움
+       else if(MAP[em]){out=svg(MAP[em]);eat=/^\s/.test(after)?1:0}
+       else continue;

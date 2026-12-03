@@ -1,0 +1,75 @@
+커밋 751bbec · 2026-12-01 16:25 · 손효민
+
+관리자 메뉴에 '안 쓰는 사진 정리' 버튼 (목록 확인 후 지우기)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+---
+ honbap-live/index.html                | 19 ++++++++++++++++++-
+ honbap-vercel/agents/orphan_photos.py |  3 ++-
+ honbap-vercel/agents/test_privacy.py  |  1 +
+ 3 files changed, 21 insertions(+), 2 deletions(-)
+
+diff --git a/honbap-live/index.html b/honbap-live/index.html
+index 416388c..5a341a6 100644
+--- a/honbap-live/index.html
++++ b/honbap-live/index.html
+@@ -1755,6 +1755,23 @@ async function loadStats(){
+   try{const r=await post('/api/stats',{token:AUTH.token});if(r.ok)userCount=r.users}catch(e){}
+   document.querySelectorAll('[data-usercount]').forEach(el=>el.textContent=userCount??'-');
+ }
++// 관리자만: 어느 일기에도 연결되지 않은 사진 찾기 → 확인 후 지우기 (방금 올린 1시간 안의 사진은 서버가 빼고 보여 준다)
++async function orphanPhotos(){
++  sheet('안 쓰는 사진 정리','<div class="vhint" style="margin-top:0">찾는 중…</div>');
++  let r;try{r=await post('/api/admin/orphan-photos',{token:AUTH&&AUTH.token})}catch(e){r={ok:false,text:'서버에 연결하지 못했어요.'}}
++  if(!r.ok){$('#sheetBody').innerHTML=`<div class="vhint" style="margin-top:0">${esc(r.text||'불러오지 못했어요.')}</div>`;return}
++  const pub=r.public||[],priv=r.private||[],names=[...pub,...priv];
++  const thumbs=(r.public_urls||[]).filter(okImg).map(u=>`<img src="${esc(u)}" alt="안 쓰는 사진" style="width:64px;height:64px;object-fit:cover;border-radius:8px">`).join('');
++  $('#sheetBody').innerHTML=`<div class="vhint" style="margin-top:0">일기에 쓰이는 사진 <b>${+r.used||0}</b>장 · 어느 일기에도 없는 사진 <b>${names.length}</b>장 (공개 ${pub.length} · 나만 보기 ${priv.length})<br><small>방금 올려 아직 일기 저장 전일 수 있는 1시간 안의 사진은 빼고 보여 줘요. 나만 보기 사진은 열어 보지 않아요.</small></div>`
++    +(thumbs?`<div style="display:flex;flex-wrap:wrap;gap:6px;margin:10px 0">${thumbs}</div>`:'')
++    +(names.length?`<button type="button" class="cta" id="orphanGo" style="margin-top:8px">${names.length}장 지우기</button>`:'<div class="vhint">정리할 사진이 없어요 👍</div>');
++  if(!names.length)return;
++  $('#orphanGo').onclick=()=>askConfirm('사진을 지울까요?',`어느 일기에도 연결되지 않은 사진 <b>${names.length}장</b>을 지워요. <b>되돌릴 수 없어요.</b>`,'지우기',async()=>{
++    let d;try{d=await post('/api/admin/orphan-photos',{token:AUTH&&AUTH.token,delete:true,names})}catch(e){d={ok:false,text:'서버에 연결하지 못했어요.'}}
++    snack(d.ok?`${(d.deleted||[]).length}장을 지웠어요`:(d.text||'지우지 못했어요'));
++    orphanPhotos();
++  });
++}
+ // 관리자만: 누가 들어왔는지 (서버가 관리자 확인 후에만 보내 준다)
+ async function memberList(){
+   sheet('사용자 목록','<div class="vhint" style="margin-top:0">불러오는 중…</div>');
+@@ -1940,7 +1957,7 @@ function renderMy(){
+   $('#myAccount').innerHTML=`<div class="mc-h"><span>👤 계정</span><small>${isAdmin()?'관리자':'사용자'}</small></div>
+     <div class="vhint" style="margin-top:0">${AUTH?esc(AUTH.email):'로그인하지 않았어요'}</div>
+     ${AUTH?`<div class="ustat">오늘 남은 AI <b data-gemleft>-</b></div>`:''}
+-    ${isAdmin()?`<div class="ustat">사용자 수 <b data-usercount>${userCount??'-'}</b>명</div><button type="button" class="cta ghost" style="margin-bottom:8px" onclick="memberList()">🧑‍🤝‍🧑 사용자 목록 보기</button><button type="button" class="cta ghost" onclick="bannerSettings()">📣 광고 배너 설정</button><button type="button" class="cta ghost" style="margin-top:8px" onclick="storePhotoAdmin()">📷 가게 사진 확인</button>`:''}
++    ${isAdmin()?`<div class="ustat">사용자 수 <b data-usercount>${userCount??'-'}</b>명</div><button type="button" class="cta ghost" style="margin-bottom:8px" onclick="memberList()">🧑‍🤝‍🧑 사용자 목록 보기</button><button type="button" class="cta ghost" onclick="bannerSettings()">📣 광고 배너 설정</button><button type="button" class="cta ghost" style="margin-top:8px" onclick="storePhotoAdmin()">📷 가게 사진 확인</button><button type="button" class="cta ghost" style="margin-top:8px" onclick="orphanPhotos()">🧹 안 쓰는 사진 정리</button>`:''}
+     ${AUTH?'<button type="button" class="cta ghost" style="margin-top:8px" onclick="logout()">로그아웃</button><button type="button" class="help" style="display:block;margin:10px auto 0" onclick="withdraw()">회원 탈퇴</button>':''}`;
+   loadStats();showGem();
+   renderSaved();
+diff --git a/honbap-vercel/agents/orphan_photos.py b/honbap-vercel/agents/orphan_photos.py
+index 51dcc5a..f72f4db 100644
+--- a/honbap-vercel/agents/orphan_photos.py
++++ b/honbap-vercel/agents/orphan_photos.py
+@@ -61,7 +61,8 @@ def handle(body):
+         return {"ok": False, "text": "배포 저장소에서만 써요."}
+     public, private, used = find()
+     if body.get("delete") is not True:
+-        return {"ok": True, "used": used, "public": public, "private": private}
++        return {"ok": True, "used": used, "public": public, "private": private,
++                "public_urls": [store.photo_base() + n for n in public]}   # 공개 사진만 미리보기 (나만 보기 사진은 보내지 않음)
+     wanted = {str(n) for n in body.get("names") or []}
+     gone = []
+     for name in public:
+diff --git a/honbap-vercel/agents/test_privacy.py b/honbap-vercel/agents/test_privacy.py
+index 38fea74..167b538 100644
+--- a/honbap-vercel/agents/test_privacy.py
++++ b/honbap-vercel/agents/test_privacy.py
+@@ -344,6 +344,7 @@ class OrphanPhotoTest(Cloud):
+             self.assertFalse(orphan_photos.handle({"token": auth._issue("x@example.com")})["ok"])
+             got = orphan_photos.handle({"token": token})
+             self.assertEqual((got["public"], got["private"]), ([old], ["c" * 32 + ".png"]))
++            self.assertEqual(got["public_urls"], [store.photo_base() + old])   # 나만 보기 사진 주소는 보내지 않음
+             done = orphan_photos.handle({"token": token, "delete": True, "names": [old, used]})
+         self.assertEqual(done["deleted"], [old])
+         self.assertEqual((old in self.photos, used in self.photos, new in self.photos), (False, True, True))

@@ -1,0 +1,159 @@
+커밋 b12920d · 2026-12-03 11:40 · 손효민
+
+AI 채팅에서 추천을 원하면 바로 상의 시작 + 메뉴 이름을 음식 종류로(텐동 -> 덮밥)
+
+- 서버(gemini_chat): 추천을 원하는 말에 메뉴 이름이 있으면 가게 메뉴를 나누는 표(PREF_WORDS)로
+  종류를 찾아 좋아함에 넣는다. 긴 낱말 먼저(탕수육=중식, 회덮밥=초밥·회), '횟수' 같은 말은 빼고,
+  싫다·말고·먹었 같은 말이 있으면 넣지 않는다. AI 지침도 '밥톨이들이 바로 골라 드릴게요'로
+- 화면: want_recommend면 추천받기 버튼 없이 바로 runCrew. 음식을 말했으면 취향 설문은 건너뛰고,
+  안 고른 업종·예산은 상관없음(빠른 버튼으로 바꿀 수 있다고 안내). 남은 질문(취향·순위)에 답하면 바로 상의
+- 가게는 그대로 밥톨이들이 점수 규칙과 검증을 거쳐 고른다 (AI가 가게를 말하지 않음)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+---
+ honbap-live/index.html              | 15 +++++++++++++++
+ honbap-vercel/agents/gemini_chat.py | 30 +++++++++++++++++++++++++++++-
+ honbap-vercel/agents/test_gemini.py | 34 +++++++++++++++++++++++++++++++---
+ 3 files changed, 75 insertions(+), 4 deletions(-)
+
+diff --git a/honbap-live/index.html b/honbap-live/index.html
+index c629ee3..4c51128 100644
+--- a/honbap-live/index.html
++++ b/honbap-live/index.html
+@@ -2782,12 +2782,27 @@ function useHints(h){
+   if(h.category){category=h.category;notes.push(`업종: ${h.category}`)}
+   if(h.budget){budget=h.budget;notes.push(budgetLabel(h.budget))}
+   if(!notes.length&&!h.want_recommend)return;
++  if(h.want_recommend&&!busy){chatGo(notes);return}
+   const m=crewSay('조율자',(notes.length?`추천에 참고할게요.<br><b>${notes.map(esc).join('<br>')}</b><br><small>다음 추천 한 번에만 반영해요.</small><br>`:'')+
+     `<button type="button" class="crewbtn" data-h="go">🍽 ${notes.length?'이대로 ':''}추천받기</button>${notes.length?' <button type="button" class="crewbtn" data-h="drop">참고하지 않기</button>':''}`);
+   m.querySelector('[data-h="go"]').onclick=()=>{if(busy)return;me('추천받기');runCrew()};
+   const drop=m.querySelector('[data-h="drop"]');
+   if(drop)drop.onclick=()=>{if(busy)return;said=before.said;category=before.category;budget=before.budget;m.innerHTML='참고하지 않을게요.'};
+ }
++// 12-03: 채팅에서 추천을 원하면(예: "동성로 텐동집 추천해줘") 버튼 없이 바로 상의를 시작한다. 가게는 여전히 밥톨이들이 고른다
++// 채팅에서 음식을 말했으면 취향 설문은 건너뛰고, 아직 안 고른 업종·예산은 '상관없음'으로 본다 (빠른 버튼으로 바꿀 수 있음)
++function chatGo(notes){
++  const food=said.likes.length||said.dislikes.length,filled=[];
++  dropMsg(prefMsg);prefMsg=null;   // 위에 남은 취향 설문은 지운다 (음식을 말하지 않았으면 아래에 다시 묻는다)
++  if(!tastePick&&food)tastePick={likes:[],dislikes:[]};
++  if(category===undefined){category='';filled.push('업종 상관없음')}
++  if(budget===undefined){budget=null;filled.push('예산 상관없음')}
++  crewSay('조율자',(notes.length?`추천에 참고할게요.<br><b>${notes.map(esc).join('<br>')}</b><br>`:'')
++    +(filled.length?`<small>${filled.join(' · ')}으로 볼게요. 바꾸려면 아래 💰 예산 같은 빠른 버튼을 눌러 주세요.</small><br>`:'')
++    +(tastePick&&hasRank()?'밥톨이들이 바로 골라 볼게요!':'몇 가지만 더 여쭤보고 바로 골라 볼게요.'));
++  if(!tastePick||!hasRank())redo=true;   // 남은 질문(취향·순위)에 답하면 '추천 시작' 버튼 없이 바로 상의
++  runCrew();
++}
+ const GEMINI_API=AGENT_API.replace(/recommend$/,'chat');
+ function quotaLine(mine){
+   if(mine.left==null)return '관리자 계정은 횟수 제한이 없어요';
+diff --git a/honbap-vercel/agents/gemini_chat.py b/honbap-vercel/agents/gemini_chat.py
+index e32a592..66c70d9 100644
+--- a/honbap-vercel/agents/gemini_chat.py
++++ b/honbap-vercel/agents/gemini_chat.py
+@@ -26,7 +26,7 @@ SYSTEM = ("너는 혼밥 식당 추천 앱 '혼밥친구' 채팅의 도우미야
+           "앱과 상관없는 질문에도 아는 대로 바로 답하고, 답 끝에 점심 권유를 덧붙이지 마. 모르면 모른다고 말해. 식당 이름·가격·영업시간처럼 확인할 수 없는 정보는 지어내지 마. "
+           "가게 추천은 앱의 밥톨이들이 하니까 네가 식당을 고르지 마. "
+           "너는 이미 혼밥친구 앱 안에 있어. '앱에서 찾아보세요'·'검색해 보세요'라고 하지 마. "
+-          "want_recommend가 true일 때만 '아래 추천받기 버튼을 누르면 밥톨이들이 골라 줘요'라고 한 번 말하고, 아닐 때는 버튼 이야기를 하지 마. "
++          "want_recommend가 true일 때만 '밥톨이들이 바로 골라 드릴게요'라고 한 번 말하고(앱이 곧바로 추천을 시작해), 아닐 때는 추천 이야기를 하지 마. "
+           "앱이 추천에 반영하는 것은 아래 음식 종류·업종·예산뿐이야. 사용자가 맵기·양·분위기처럼 그 밖의 바람을 직접 말했을 때만, "
+           "'골라 드릴게요'라고 약속하지 말고 아직 추천에 반영하지 못한다고 짧게 말해. 사용자가 말하지 않았으면 그런 이야기는 꺼내지 마. "
+           "반드시 JSON 객체 하나로만 답해: "
+@@ -37,6 +37,31 @@ SYSTEM = ("너는 혼밥 식당 추천 앱 '혼밥친구' 채팅의 도우미야
+           f"음식 종류는 이 목록에서만: {', '.join(KINDS)}. 업종은 이 목록에서만: {', '.join(CATEGORIES)}. "
+           "말하지 않은 것은 추측해서 넣지 마.")
+ 
++# 12-03: 추천을 원하는 말에 메뉴 이름이 있으면(텐동 -> 덮밥) 그 종류를 좋아함에 넣는다.
++# AI가 놓쳐도 가게 메뉴를 나누는 같은 표(taste_agent.PREF_WORDS)로 찾는다. 싫다·말고 같은 말이 있으면 AI 판단에만 맡긴다
++NOT_WANT = re.compile(r"싫|말고|말구|빼고|빼 ?줘|제외|피하|피해|안 ?먹|못 ?먹|별로|질려|질렸|먹었|알레르기|알러지")
++NOT_MENU = ("횟수", "커리어")   # 메뉴 낱말(횟·커리)이 들어 있지만 음식이 아닌 말
++MENU_WORDS = sorted(((word, kind) for kind, words in taste_agent.PREF_WORDS for word in words), key=lambda p: -len(p[0]))
++
++
++def menu_kinds(question):
++    """말 속 메뉴 이름 -> 취향 종류 (말한 순서). 긴 낱말 먼저 본다: '탕수육'은 중식, '회덮밥'은 초밥·회"""
++    if NOT_WANT.search(str(question or "")):
++        return []
++    text = str(question or "").replace(" ", "").lower()
++    for word in NOT_MENU:
++        text = text.replace(word, " " * len(word))
++    taken = []
++    for word, kind in MENU_WORDS:
++        start = text.find(word)
++        while start != -1:
++            end = start + len(word)
++            if not any(s < end and start < e for s, e, _ in taken):
++                taken.append((start, end, kind))
++            start = text.find(word, start + 1)
++    return list(dict.fromkeys(kind for _, _, kind in sorted(taken)))
++
++
+ _used = {"day": None, "count": 0}   # 이 서버가 오늘 보낸 횟수 (서버를 다시 켜면 0부터)
+ 
+ 
+@@ -127,6 +152,9 @@ def read_answer(text, question=""):
+         hints["budget"] = budget
+     if data.get("want_recommend") is True:
+         hints["want_recommend"] = True
++        likes = list(dict.fromkeys(hints.get("likes", []) + [k for k in menu_kinds(question) if k not in hints.get("dislikes", [])]))
++        if likes:
++            hints["likes"] = likes[:3]
+     return answer, hints
+ 
+ 
+diff --git a/honbap-vercel/agents/test_gemini.py b/honbap-vercel/agents/test_gemini.py
+index fd88251..ba59183 100644
+--- a/honbap-vercel/agents/test_gemini.py
++++ b/honbap-vercel/agents/test_gemini.py
+@@ -57,6 +57,34 @@ class GeminiTest(unittest.TestCase):
+             told = g.ask({"question": "한식 먹고 싶어"}, send=reply(text))
+         self.assertEqual((guessed["hints"], told["hints"]), ({}, {"category": "한식"}))
+ 
++    def test_menu_name_in_recommend_request_becomes_like(self):
++        """12-03: '동성로 텐동집 추천해줘' -> AI가 음식 종류를 못 뽑아도 메뉴 표로 덮밥을 넣는다 (바로 추천에 씀)"""
++        text = '{"answer": "밥톨이들이 바로 골라 드릴게요", "want_recommend": true, "likes": []}'
++        with mock.patch.dict(os.environ, {"GEMINI_API_KEY": "k"}):
++            result = g.ask({"question": "동성로 텐동집 추천해줘"}, send=reply(text))
++        self.assertEqual(result["hints"], {"likes": ["덮밥"], "want_recommend": True})
++
++    def test_menu_name_only_when_asking_for_recommendation(self):
++        """추천을 원하지 않는 말(텐동이 뭐야?)이나 싫다는 말에는 메뉴 표로 좋아함을 넣지 않는다"""
++        asked = '{"answer": "튀김 덮밥이에요", "want_recommend": false}'
++        not_this = '{"answer": "네", "want_recommend": true, "dislikes": ["덮밥"]}'
++        with mock.patch.dict(os.environ, {"GEMINI_API_KEY": "k"}):
++            what = g.ask({"question": "텐동이 뭐야?"}, send=reply(asked))
++            avoid = g.ask({"question": "텐동 말고 추천해줘"}, send=reply(not_this))
++        self.assertEqual(what["hints"], {})
++        self.assertEqual(avoid["hints"], {"dislikes": ["덮밥"], "want_recommend": True})
++
++    def test_menu_kinds_reads_longest_word_first(self):
++        self.assertEqual(g.menu_kinds("탕수육 맛집 추천"), ["중식"])
++        self.assertEqual(g.menu_kinds("회덮밥이랑 라멘 추천해줘"), ["초밥·회", "라멘·우동"])
++        self.assertEqual(g.menu_kinds("짬뽕 짜장 돈까스 규동"), ["중식", "돈까스", "덮밥"])
++        for plain in ("점심 추천해줘", "오늘 횟수 남았어? 추천해줘", "따뜻한 국물 추천해줘", "국밥 먹었는데 추천"):
++            self.assertEqual(g.menu_kinds(plain), [], plain)
++
++    def test_ai_is_told_recommendation_starts_by_itself(self):
++        self.assertIn("바로 골라 드릴게요", g.SYSTEM)
++        self.assertNotIn("추천받기 버튼", g.SYSTEM)
++
+     def test_plain_text_answer_still_works(self):
+         with mock.patch.dict(os.environ, {"GEMINI_API_KEY": "k"}):
+             result = g.ask({"question": "q"}, send=reply("그냥 글"))
+@@ -129,10 +157,10 @@ class GeminiTest(unittest.TestCase):
+         self.assertIn("비·눈 없음", result["text"])
+ 
+     def test_no_empty_promises(self):
+-        """앱이 반영하지 못하는 바람(맵기 등)은 약속하지 않고, 앱 안이니 '추천받기' 버튼을 알려 주라고 한다"""
++        """앱이 반영하지 못하는 바람(맵기 등)은 약속하지 않고, 추천을 원할 때만 밥톨이들이 바로 고른다고 알려 주라고 한다 (12-03 바로 추천)"""
+         self.assertIn("약속하지 말고", g.SYSTEM)
+-        self.assertIn("want_recommend가 true일 때만", g.SYSTEM)                 # 버튼이 안 뜰 때는 버튼 이야기를 하지 않게
+-        self.assertIn("추천받기", g.SYSTEM)
++        self.assertIn("want_recommend가 true일 때만", g.SYSTEM)                 # 추천을 시작하지 않을 때는 추천 이야기를 하지 않게
++        self.assertIn("바로 골라 드릴게요", g.SYSTEM)
+ 
+ 
+ if __name__ == "__main__":

@@ -1,0 +1,222 @@
+커밋 e3d61e0 · 2026-12-02 16:18 · 손효민
+
+일기 표를 못 읽으면 멈추기 + 내 레벨을 남이 보는 레벨과 같게
+
+- 일기를 app.diary로 옮긴 뒤 표를 잠깐 못 읽으면 '일기 0편'으로 착각하지 않고 멈춘다 (TableDown).
+  불러오기·저장·나만 보기 저장·탈퇴가 아무것도 바꾸지 않고 "잠시 뒤 다시"를 알린다 (code=busy).
+  전에는 탈퇴한 사람의 일기가 표에 남거나 빈 목록으로 저장될 수 있었다.
+- 앱 화면: 처음 불러오기가 busy면 이 기기 전용 모드로 넘어가지 않고 15초 뒤 다시 불러온다.
+- 내 레벨: 서버가 센 횟수(meals, 웹 일기 포함)를 내 문서에 같이 보내, 마이와 피드의 레벨 기준을 맞춘다.
+- 시험 5개 추가 (test_one_table.py), 전체 29개 파일 통과.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+---
+ honbap-live/index.html                 |  8 ++++++--
+ honbap-vercel/agents/diaries.py        | 22 ++++++++++++++++++++++
+ honbap-vercel/agents/orphan_photos.py  |  4 ++--
+ honbap-vercel/agents/phone_app.py      |  2 ++
+ honbap-vercel/agents/test_one_table.py | 53 +++++++++++++++++++++++++++++++++++++++++++++++++++++
+ honbap-vercel/agents/test_privacy.py   |  1 +
+ 6 files changed, 86 insertions(+), 4 deletions(-)
+
+diff --git a/honbap-live/index.html b/honbap-live/index.html
+index 88e3b6d..2e4d7cc 100644
+--- a/honbap-live/index.html
++++ b/honbap-live/index.html
+@@ -740,7 +740,7 @@ const dayKey=ts=>Math.floor((ts+9*3600000)/86400000);   // 한국 날짜
+ const myDiaries=()=>SH.on?[...(SH.mine&&SH.mine.posts||[]),...SH.priv]:S.posts;
+ // 레벨에 세는 끼니: 같은 가게는 하루 한 번
+ const meals=()=>[...new Map(myDiaries().map(p=>[p.rid+'@'+dayKey(p.ts),{rid:p.rid,ts:p.ts}])).values()].sort((a,b)=>a.ts-b.ts);
+-const myLevel=()=>lvOf(meals().length);
++const myLevel=()=>lvOf(Math.max(meals().length,SH.on&&SH.mine&&Number.isFinite(SH.mine.meals)?SH.mine.meals:0));   // 12-02: 남이 보는 레벨과 같은 기준
+ function visitedToday(rid){const d=dayKey(Date.now());return myDiaries().some(p=>p.rid===rid&&dayKey(p.ts)===d)}
+ // 일기를 저장하거나 지운 뒤: 레벨 그림을 남에게도 맞추고, 올랐으면 축하한다
+ function levelChanged(before){
+@@ -1127,6 +1127,7 @@ let wq=Promise.resolve();
+ function writeErr(e){
+   if(e&&e.code==='invalid_argument'){SH.write=false;snack('이 화면에서는 일기를 저장할 수 없어요 (보기 전용)');refreshDiary()}
+   else if(e&&e.code==='quota_exceeded')snack('저장 공간이 가득 찼어요. 오래된 일기를 지워주세요');
++  else if(e&&e.code==='busy')snack(e.text||'지금 일기를 불러오지 못해 저장하지 않았어요. 잠시 뒤 다시 해 주세요');
+   else snack('저장하지 못했어요. 잠시 후 다시 시도해 주세요');
+ }
+ function pushMine(m){
+@@ -1199,7 +1200,9 @@ function askFirstNick(){
+ async function initShared(){
+   if(!AUTH)return;
+   let first;
+-  try{first=await diaryCall('/api/diary/load')}catch(e){return}   // 일기 서버가 없는 주소
++  try{first=await diaryCall('/api/diary/load')}catch(e){
++    if(e&&e.code==='busy'){snack(e.text||'일기를 잠시 불러오지 못했어요. 곧 다시 해 볼게요');setTimeout(initShared,15000)}   // 12-02: 표를 잠깐 못 읽음
++    return}   // 일기 서버가 없는 주소
+   SH.on=true;SH.adopted=false;
+   if(first.old){
+     if(S.acct===first.old)S.acct=first.me;
+@@ -1233,6 +1236,7 @@ function refreshDiary(){
+ function feedStatus(){
+   if(!SH.on)return '';
+   if(!SH.ready)return '⏳ 혼밥러들의 일기를 불러오는 중…';
++  if(SH.err==='busy')return '⚠️ 일기를 잠시 불러오지 못했어요. 잠시 뒤 새로고침해 주세요 (저장된 일기는 그대로예요)';
+   if(SH.err)return '⚠️ 공유 일기를 불러오지 못했어요. 새로고침해 주세요';
+   return `🌏 모두와 공유 중${Number.isInteger(SH.total)?` · 우리 앱 혼밥러 ${SH.total}명`:''}${SH.slow?' · 연결이 느려 최신이 아닐 수 있어요':''}${SH.write?'':' · 보기 전용'}`;
+ }
+diff --git a/honbap-vercel/agents/diaries.py b/honbap-vercel/agents/diaries.py
+index b99af62..df0a945 100644
+--- a/honbap-vercel/agents/diaries.py
++++ b/honbap-vercel/agents/diaries.py
+@@ -518,8 +518,29 @@ def _drop_cloud(uid):
+     store.delete("diary:" + uid)
+ 
+ 
++class TableDown(OSError):
++    """앱 일기를 표(app.diary)로 옮긴 뒤인데 지금 그 표를 읽지 못한다. '일기 0편'으로 착각해 저장·탈퇴하지 않게 멈춘다"""
++
++
++_moved = {"yes": False}    # 옮긴 표시는 한 번 생기면 사라지지 않으니 기억해 둔다
++
++
++def _need_table():
++    """옮긴 뒤(diarymove 표시)에는 표를 꼭 읽어야 한다. 못 읽으면 5분 기억을 버리고 한 번 더 본 뒤 TableDown (12-02)"""
++    if not _moved["yes"]:
++        if not store.get(MOVED):
++            return
++        _moved["yes"] = True
++    if _table_on():
++        return
++    _one["ok"] = None
++    if not _table_on():
++        raise TableDown("지금 일기를 불러오지 못했어요. 잠시 뒤 다시 해 주세요. (아무것도 바뀌지 않았어요)")
++
++
+ def _read(folder):
+     if _cloud(folder):
++        _need_table()
+         return _read_cloud()
+     try:
+         with open(os.path.join(folder, "diaries.json"), encoding="utf-8") as file:
+@@ -683,6 +704,7 @@ def view(data, me):
+         public = doc
+         if uid == me:
+             out[uid] = {k: v for k, v in public.items() if k != "private"}
++            out[uid]["meals"] = meal_count(doc)   # 내 레벨도 남이 보는 것과 같은 기준(웹 일기 포함)으로 (12-02)
+             continue
+         out[uid] = {"nick": doc.get("nick"), "av": doc.get("av"), "photo": doc.get("photo"),
+                     "visits": [{}] * meal_count(doc),   # 레벨 계산용 횟수만, 언제 어디 갔는지는 안 보냄
+diff --git a/honbap-vercel/agents/orphan_photos.py b/honbap-vercel/agents/orphan_photos.py
+index 5f90a02..afd776e 100644
+--- a/honbap-vercel/agents/orphan_photos.py
++++ b/honbap-vercel/agents/orphan_photos.py
+@@ -76,7 +76,7 @@ def handle(body):
+         return {"ok": False, "text": "배포 저장소에서만 써요."}
+     try:
+         public, private, used = find()
+-    except TableDown as error:
++    except (TableDown, diaries.TableDown) as error:
+         return {"ok": False, "text": str(error)}
+     if body.get("delete") is not True:
+         return {"ok": True, "used": used, "public": public, "private": private,
+@@ -103,7 +103,7 @@ def main(argv):
+         return 1
+     try:
+         public, private, used = find()
+-    except TableDown as error:
++    except (TableDown, diaries.TableDown) as error:
+         print(error)
+         return 1
+     print(f"일기에 쓰이는 사진: {used}장")
+diff --git a/honbap-vercel/agents/phone_app.py b/honbap-vercel/agents/phone_app.py
+index cd1dffe..37a9bec 100644
+--- a/honbap-vercel/agents/phone_app.py
++++ b/honbap-vercel/agents/phone_app.py
+@@ -312,6 +312,8 @@ class Handler(BaseHTTPRequestHandler):
+             return
+         try:
+             answer = routes[self.path](body)
++        except diaries.TableDown as error:   # 일기 표를 잠깐 못 읽음: 아무것도 바꾸지 않고 다시 해 달라고 (12-02)
++            answer = {"ok": False, "code": "busy", "text": str(error)}
+         except Exception as error:  # 에이전트 오류도 화면에 알린다
+             reason = store.problem() or type(error).__name__
+             answer = {"ok": False, "text": f"에이전트 실행 중 오류가 났어요: {reason}"}
+diff --git a/honbap-vercel/agents/test_one_table.py b/honbap-vercel/agents/test_one_table.py
+index 753ae6e..a589721 100644
+--- a/honbap-vercel/agents/test_one_table.py
++++ b/honbap-vercel/agents/test_one_table.py
+@@ -147,6 +147,7 @@ class OneTableTest(unittest.TestCase):
+             p.start()
+             self.addCleanup(p.stop)
+         d._one.update(ok=None, at=0.0, users={}, users_at=0.0, rids={}, sids={})
++        d._moved["yes"] = False
+         auth._sessions.clear()
+         auth._sessions.update(a="a@example.com", b="b@example.com", old="old@example.com", boss="boss@example.com")
+         self.uid = {t: d.uid_of(e) for t, e in auth._sessions.items()}
+@@ -275,6 +276,58 @@ class OneTableTest(unittest.TestCase):
+         doc = d._read_cloud()[self.uid["a"]]
+         self.assertEqual(d.meal_count(doc), 2)
+ 
++    def moved_then_down(self):
++        """일기를 표로 옮긴 뒤(diarymove 표시) 표가 잠깐 안 닿는 상황"""
++        self.save("a", posts=[self.post("p1"), self.post("p2")])
++        self.sb.kv[d.MOVED] = {"at": 1}
++        self.sb.table = False
++        d._one.update(ok=None, at=0.0)
++        d._moved["yes"] = False
++
++    def test_after_move_table_down_stops_instead_of_showing_zero(self):
++        """12-02: 표를 못 읽으면 '일기 0편'으로 보이지 않고 멈춘다 (화면은 잠시 뒤 다시)"""
++        self.moved_then_down()
++        with self.assertRaises(d.TableDown):
++            self.load("a")
++
++    def test_after_move_table_down_save_and_withdraw_change_nothing(self):
++        """표를 못 읽는 사이 저장·탈퇴를 하면 표 일기를 빈 목록으로 덮거나, 탈퇴한 사람 일기가 표에 남을 수 있었다"""
++        self.moved_then_down()
++        kv_before, rows_before = dict(self.sb.kv), [dict(r) for r in self.sb.diary]
++        with self.assertRaises(d.TableDown):
++            self.save("a", posts=[self.post("p3")])
++        with self.assertRaises(d.TableDown):
++            d.save_private({"token": "a", "posts": [self.post("s1")]})
++        with self.assertRaises(d.TableDown):
++            d.withdraw({"token": "a", "confirm": True}, path=self.users)
++        self.assertEqual((self.sb.kv, self.sb.diary), (kv_before, rows_before))   # 아무것도 바뀌지 않음
++        self.sb.table = True                                                     # 다시 닿으면 그대로 보인다
++        d._one.update(ok=None, at=0.0)
++        self.assertEqual([p["id"] for p in self.load("a")["users"][d.public_id(self.uid["a"])]["posts"]], ["p1", "p2"])
++
++    def test_server_says_busy_in_plain_words(self):
++        """앱 서버(phone_app)는 TableDown을 오류 대신 code=busy 안내로 돌려준다"""
++        import phone_app
++        self.moved_then_down()
++        sent = {}
++        h = phone_app.Handler.__new__(phone_app.Handler)
++        h.path, h.headers = "/api/diary/load", {"Content-Length": "14", "Host": "localhost:8770"}
++        h.rfile = __import__("io").BytesIO(b'{"token": "a"}')
++        h.send = lambda code, answer, origin=None: sent.update(code=code, answer=answer)
++        h.do_POST()
++        self.assertEqual((sent["code"], sent["answer"]["ok"], sent["answer"]["code"]), (200, False, "busy"))
++        self.assertIn("잠시 뒤", sent["answer"]["text"])
++
++    def test_my_level_count_is_the_same_as_what_others_see(self):
++        """12-02: 내 문서에도 meals(서버가 센 레벨 횟수, 웹 일기 포함)를 보내 마이와 피드의 레벨이 같다"""
++        self.save("a", posts=[self.post("p1")])
++        self.web_row("uuid-a", "w1", rid=1122)
++        mine = self.load("a")["users"][d.public_id(self.uid["a"])]
++        seen = self.load("b")["users"][d.public_id(self.uid["a"])]
++        self.assertEqual(mine["meals"], 2)
++        self.assertEqual(mine["meals"], len(seen["visits"]))
++        self.assertNotIn("meals", seen)                                          # 남에게는 예전처럼 횟수만
++
+     def test_table_failure_keeps_old_behaviour(self):
+         self.sb.table = False
+         self.save("a", posts=[self.post("p1")])
+diff --git a/honbap-vercel/agents/test_privacy.py b/honbap-vercel/agents/test_privacy.py
+index e2fabb8..b74d7bb 100644
+--- a/honbap-vercel/agents/test_privacy.py
++++ b/honbap-vercel/agents/test_privacy.py
+@@ -173,6 +173,7 @@ class Local(unittest.TestCase):
+ class Cloud(unittest.TestCase):
+     """배포처럼: 서명한 로그인 표 + 가짜 Supabase"""
+     def setUp(self):
++        d._moved["yes"] = False          # 다른 시험에서 남은 "옮김" 기억을 지운다
+         patcher = mock.patch.dict(os.environ, {"SUPABASE_URL": "https://x.supabase.co",
+                                                "SUPABASE_SERVICE_KEY": "<키>", "SESSION_SECRET": "s" * 32})
+         patcher.start()

@@ -1,0 +1,63 @@
+커밋 57abf06 · 2026-12-01 15:10 · 손효민
+
+안 쓰는 사진 정리: 방금 올린 나만 보기 사진은 1시간 동안 남기기
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+---
+ honbap-vercel/agents/diaries.py       | 2 +-
+ honbap-vercel/agents/orphan_photos.py | 7 ++++++-
+ honbap-vercel/agents/test_privacy.py  | 2 ++
+ 3 files changed, 9 insertions(+), 2 deletions(-)
+
+diff --git a/honbap-vercel/agents/diaries.py b/honbap-vercel/agents/diaries.py
+index 650585a..7e0240e 100644
+--- a/honbap-vercel/agents/diaries.py
++++ b/honbap-vercel/agents/diaries.py
+@@ -85,7 +85,7 @@ def _private_get(folder, name):
+ 
+ def _private_put(folder, name, uid, raw):
+     row = {"uid": uid, "data": base64.b64encode(raw).decode("ascii"),
+-           "mime": "image/jpeg" if name.endswith(".jpg") else "image/png"}
++           "mime": "image/jpeg" if name.endswith(".jpg") else "image/png", "ts": time.time()}
+     if _cloud(folder):
+         store.put("pphoto:" + name, row)
+         return
+diff --git a/honbap-vercel/agents/orphan_photos.py b/honbap-vercel/agents/orphan_photos.py
+index 9b9f56c..51dcc5a 100644
+--- a/honbap-vercel/agents/orphan_photos.py
++++ b/honbap-vercel/agents/orphan_photos.py
+@@ -43,7 +43,12 @@ def find(now=None):
+         when = _when(row["created_at"])
+         if diaries.PHOTO_NAME.match(row["name"]) and row["name"] not in used and when and now - when > FRESH:
+             public.append(row["name"])
+-    private = [n for n in store.keys("pphoto:") if diaries.PHOTO_NAME.match(n) and n not in used]
++    private = []
++    for name in store.keys("pphoto:"):
++        if diaries.PHOTO_NAME.match(name) and name not in used:
++            row = store.get("pphoto:" + name) or {}       # 방금 올린 나만 보기 사진은 아직 일기 저장 전일 수 있다
++            if now.timestamp() - (row.get("ts") or 0) > FRESH.total_seconds():
++                private.append(name)
+     return sorted(public), sorted(private), len(used)
+ 
+ 
+diff --git a/honbap-vercel/agents/test_privacy.py b/honbap-vercel/agents/test_privacy.py
+index 008497e..46f306f 100644
+--- a/honbap-vercel/agents/test_privacy.py
++++ b/honbap-vercel/agents/test_privacy.py
+@@ -3,6 +3,7 @@ import base64
+ import json
+ import os
+ import tempfile
++import time
+ import unittest
+ import urllib.parse
+ from unittest import mock
+@@ -302,6 +303,7 @@ class OrphanPhotoTest(Cloud):
+         old, new = "a" * 32 + ".jpg", "b" * 32 + ".jpg"
+         self.photos[old] = self.photos[new] = b"x"
+         self.rows["pphoto:" + "c" * 32 + ".png"] = {"uid": "u", "data": "", "mime": "image/png"}
++        self.rows["pphoto:" + "d" * 32 + ".png"] = {"uid": "u", "data": "", "mime": "image/png", "ts": time.time()}
+         listing = [{"name": used, "id": 1, "created_at": "2026-01-01T00:00:00Z"},
+                    {"name": old, "id": 2, "created_at": "2026-01-01T00:00:00Z"},
+                    {"name": new, "id": 3, "created_at": "2999-01-01T00:00:00Z"}]   # 방금 올린 것

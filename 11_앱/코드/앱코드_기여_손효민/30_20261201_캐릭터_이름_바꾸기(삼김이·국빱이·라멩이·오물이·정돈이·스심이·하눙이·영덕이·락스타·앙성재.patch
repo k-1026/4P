@@ -1,0 +1,189 @@
+커밋 263ee91 · 2026-12-01 17:39 · 손효민
+
+캐릭터 이름 바꾸기(삼김이·국빱이·라멩이·오물이·정돈이·스심이·하눙이·영덕이·락스타·앙성재), '관리자에게 말하기'로 이름 변경
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+---
+ honbap-live/index.html                | 36 ++++++++++++++++++------------------
+ honbap-vercel/agents/diaries.py       |  2 +-
+ honbap-vercel/agents/feedback.py      |  4 ++--
+ honbap-vercel/agents/test_feedback.py |  2 +-
+ 4 files changed, 22 insertions(+), 22 deletions(-)
+
+diff --git a/honbap-live/index.html b/honbap-live/index.html
+index aa80d62..fabe6af 100644
+--- a/honbap-live/index.html
++++ b/honbap-live/index.html
+@@ -1755,11 +1755,11 @@ async function loadStats(){
+   try{const r=await post('/api/stats',{token:AUTH.token});if(r.ok)userCount=r.users}catch(e){}
+   document.querySelectorAll('[data-usercount]').forEach(el=>el.textContent=userCount??'-');
+ }
+-/* ---------- 꼬밥이에게 말하기 (불편한 점 보내기 → 관리자 답장) ---------- */
++/* ---------- 관리자에게 말하기 (불편한 점 보내기 → 관리자 답장) ---------- */
+ const FB_IMG=()=>(typeof BOBIMG!=='undefined'&&BOBIMG[1])||'';
+ const fbTime=t=>{const d=new Date(t*1000);return `${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`};
+ function fbBubble(who,text,t,me,face){
+-  const img=face&&FB_IMG()?`<img src="${FB_IMG()}" alt="꼬밥이" style="width:30px;height:30px;object-fit:contain;flex:none">`:'';
++  const img=face&&FB_IMG()?`<img src="${FB_IMG()}" alt="삼김이" style="width:30px;height:30px;object-fit:contain;flex:none">`:'';
+   return `<div style="display:flex;gap:8px;align-items:flex-start;margin:8px 0;${me?'flex-direction:row-reverse':''}">${img}<div style="max-width:82%"><small style="color:var(--sub);display:block;${me?'text-align:right':''}">${who} · ${fbTime(t)}</small><div style="background:${me?'var(--brand)':'var(--mint-bg,#f4f8f8)'};color:${me?'#fff':'var(--text)'};border-radius:14px;padding:8px 11px;font-size:13px;white-space:pre-wrap;word-break:break-word">${esc(text)}</div></div></div>`;
+ }
+ async function loadFeedbackBadge(){
+@@ -1770,23 +1770,23 @@ async function loadFeedbackBadge(){
+   document.querySelectorAll('[data-fbopen]').forEach(el=>el.textContent=r.open?`(${r.open})`:'');
+ }
+ async function feedbackSheet(){
+-  sheet('🍙 꼬밥이에게 말하기','<div class="vhint" style="margin-top:0">불러오는 중…</div>');
++  sheet('💬 관리자에게 말하기','<div class="vhint" style="margin-top:0">불러오는 중…</div>');
+   let r;try{r=await post('/api/feedback',{token:AUTH&&AUTH.token,action:'mine'})}catch(e){r={ok:false,text:'서버에 연결하지 못했어요.'}}
+   if(!r.ok){$('#sheetBody').innerHTML=`<div class="vhint" style="margin-top:0">${esc(r.text||'불러오지 못했어요.')}</div>`;return}
+   const items=r.items||[];
+-  $('#sheetBody').innerHTML=`<div style="display:flex;gap:10px;align-items:center">${FB_IMG()?`<img src="${FB_IMG()}" alt="꼬밥이" style="width:46px;height:46px;object-fit:contain">`:''}<div class="vhint" style="margin:0;flex:1">쓰다가 불편한 점, 틀린 가게 정보, 바라는 기능을 알려 주세요. 꼬밥이(관리자)가 읽고 여기로 답장해요.</div></div>
++  $('#sheetBody').innerHTML=`<div style="display:flex;gap:10px;align-items:center">${FB_IMG()?`<img src="${FB_IMG()}" alt="삼김이" style="width:46px;height:46px;object-fit:contain">`:''}<div class="vhint" style="margin:0;flex:1">쓰다가 불편한 점, 틀린 가게 정보, 바라는 기능을 알려 주세요. 관리자가 읽고 여기로 답장해요.</div></div>
+     <textarea id="fbText" maxlength="1000" placeholder="예: 지도에서 가게를 누르면 화면이 멈춰요" style="width:100%;min-height:96px;margin-top:10px;border:1px solid var(--line);border-radius:12px;padding:10px;font-size:13.5px;resize:vertical"></textarea>
+     <small id="fbLen" style="color:var(--sub)">0자 · 5자 이상</small>
+     <button type="button" class="cta" id="fbSend" style="margin-top:8px">보내기</button>
+     ${items.length?'<h5 style="margin:16px 0 4px">보낸 이야기</h5>':''}
+-    ${items.map(it=>`<div class="mycard" style="margin:8px 0;padding:10px 12px">${fbBubble('나',it.text,it.ts,true,false)}${(it.replies||[]).map(x=>fbBubble('꼬밥이의 답장',x.text,x.ts,false,true)).join('')}${(it.replies||[]).length?'':'<small style="color:var(--sub)">꼬밥이가 아직 읽는 중이에요 🍙</small>'}</div>`).join('')}`;
++    ${items.map(it=>`<div class="mycard" style="margin:8px 0;padding:10px 12px">${fbBubble('나',it.text,it.ts,true,false)}${(it.replies||[]).map(x=>fbBubble('관리자의 답장',x.text,x.ts,false,true)).join('')}${(it.replies||[]).length?'':'<small style="color:var(--sub)">관리자가 아직 읽는 중이에요</small>'}</div>`).join('')}`;
+   const t=$('#fbText'),len=()=>{$('#fbLen').textContent=`${t.value.trim().length}자 · 5자 이상`};t.oninput=len;
+   $('#fbSend').onclick=async()=>{
+     const text=t.value.trim();if(text.length<5){snack('5자 이상 적어 주세요');return}
+     $('#fbSend').disabled=true;
+     let d;try{d=await post('/api/feedback',{token:AUTH&&AUTH.token,action:'send',text})}catch(e){d={ok:false,text:'서버에 연결하지 못했어요.'}}
+     if(!d.ok){$('#fbSend').disabled=false;snack(d.text||'보내지 못했어요');return}
+-    snack('꼬밥이에게 보냈어요 🍙');feedbackSheet();
++    snack('관리자에게 보냈어요');feedbackSheet();
+   };
+   loadFeedbackBadge();
+ }
+@@ -1795,14 +1795,14 @@ async function feedbackAdmin(){
+   let r;try{r=await post('/api/feedback',{token:AUTH&&AUTH.token,action:'list'})}catch(e){r={ok:false,text:'서버에 연결하지 못했어요.'}}
+   if(!r.ok){$('#sheetBody').innerHTML=`<div class="vhint" style="margin-top:0">${esc(r.text||'불러오지 못했어요.')}</div>`;return}
+   const items=r.items||[],open=items.filter(it=>!it.done).length;
+-  $('#sheetBody').innerHTML=`<div class="vhint" style="margin-top:0">받은 이야기 <b>${items.length}</b>개 · 답을 기다리는 것 <b>${open}</b>개<br><small>답장은 사용자에게 "꼬밥이의 답장"으로 보여요.</small></div>`
++  $('#sheetBody').innerHTML=`<div class="vhint" style="margin-top:0">받은 이야기 <b>${items.length}</b>개 · 답을 기다리는 것 <b>${open}</b>개<br><small>답장은 사용자에게 "관리자의 답장"으로 보여요.</small></div>`
+     +(items.length?items.map(it=>`<div class="mycard" style="margin:10px 0;padding:10px 12px;${it.done?'opacity:.8':''}">
+       <small style="color:var(--sub)">${esc(it.email||'')} · ${fbTime(it.ts)} ${it.done?'<span class="pill2 ok">처리됨</span>':'<span class="pill2 no">답 기다림</span>'}</small>
+       ${fbBubble('사용자',it.text,it.ts,false,false)}
+-      ${(it.replies||[]).map(x=>fbBubble('꼬밥이(나)',x.text,x.ts,true,false)).join('')}
++      ${(it.replies||[]).map(x=>fbBubble('나(관리자)',x.text,x.ts,true,false)).join('')}
+       <textarea data-fbr="${esc(it.id)}" maxlength="1000" placeholder="답장 쓰기" style="width:100%;min-height:60px;margin-top:6px;border:1px solid var(--line);border-radius:10px;padding:8px;font-size:13px"></textarea>
+       <div style="display:flex;gap:6px;margin-top:6px"><button type="button" class="cta" data-fbsend="${esc(it.id)}" style="flex:1;padding:9px">답장 보내기</button><button type="button" class="cta ghost" data-fbdone="${esc(it.id)}" data-v="${it.done?0:1}" style="flex:1;padding:9px">${it.done?'다시 열기':'처리됨으로'}</button></div></div>`).join('')
+-      :'<div class="vhint">아직 받은 이야기가 없어요 🍙</div>');
++      :'<div class="vhint">아직 받은 이야기가 없어요</div>');
+   document.querySelectorAll('[data-fbsend]').forEach(b=>b.onclick=async()=>{
+     const id=b.dataset.fbsend,text=(document.querySelector(`[data-fbr="${id}"]`).value||'').trim();
+     if(text.length<5){snack('답장을 5자 이상 적어 주세요');return}
+@@ -1983,7 +1983,7 @@ function renderSaved(){
+     :'<div class="vhint" style="margin-top:0">아직 찜한 식당이 없어요. AI 추천 카드나 식당 상세에서 ♡를 눌러 저장해 보세요.</div>';
+ }
+ // 맨 위 왼쪽 그림과 이름은 내 레벨의 밥톨이. 이름 순서는 레벨 1~10 (7~9는 임시 이름)
+-const BOBNAME=['꼬밥이','뽀글이','호로리','몽실이','도담이','초롱이','통통이','꼬물이','빨강이','반짝이'];
++const BOBNAME=['삼김이','국빱이','라멩이','오물이','정돈이','스심이','하눙이','영덕이','락스타','앙성재'];
+ function showLogo(){
+   const el=document.querySelector('.logo');if(!el)return;
+   const l=myLevel();el.innerHTML=`<img src="${BOBIMG[Math.min(Math.max(l,1),10)]}" alt="내 레벨 Lv.${l} 밥톨이">`;el.title=`Lv.${l} ${lvName(l)}`;
+@@ -2017,7 +2017,7 @@ function renderMy(){
+     <div class="vhint" style="margin-top:0">${AUTH?esc(AUTH.email):'로그인하지 않았어요'}</div>
+     ${AUTH?`<div class="ustat">오늘 남은 AI <b data-gemleft>-</b></div>`:''}
+     ${isAdmin()?`<div class="ustat">사용자 수 <b data-usercount>${userCount??'-'}</b>명</div><button type="button" class="cta ghost" style="margin-bottom:8px" onclick="memberList()">🧑‍🤝‍🧑 사용자 목록 보기</button><button type="button" class="cta ghost" onclick="bannerSettings()">📣 광고 배너 설정</button><button type="button" class="cta ghost" style="margin-top:8px" onclick="storePhotoAdmin()">📷 가게 사진 확인</button><button type="button" class="cta ghost" style="margin-top:8px" onclick="orphanPhotos()">🧹 안 쓰는 사진 정리</button><button type="button" class="cta ghost" style="margin-top:8px" onclick="feedbackAdmin()">📮 불편사항 <b data-fbopen></b></button>`:''}
+-    ${AUTH&&!/@guest\.local$/.test(AUTH.email||'')?'<button type="button" class="cta ghost" style="margin-top:8px" onclick="feedbackSheet()">🍙 꼬밥이에게 말하기 <b data-fbnew></b></button>':''}
++    ${AUTH&&!/@guest\.local$/.test(AUTH.email||'')?'<button type="button" class="cta ghost" style="margin-top:8px" onclick="feedbackSheet()">💬 관리자에게 말하기 <b data-fbnew></b></button>':''}
+     ${AUTH?'<button type="button" class="cta ghost" style="margin-top:8px" onclick="logout()">로그아웃</button><button type="button" class="help" style="display:block;margin:10px auto 0" onclick="withdraw()">회원 탈퇴</button>':''}`;
+   loadStats();showGem();loadFeedbackBadge();
+   renderSaved();
+@@ -2127,8 +2127,8 @@ renderSaved();renderMy();renderDiary();
+ (function(){
+ const AGENT_API=(location.port==='8010'||location.protocol==='file:')?'http://localhost:8770/api/recommend':'/api/recommend';
+ // 에이전트마다 맡은 밥톨이 (레벨 그림): 조율자=파인다이닝(왕관) · 날씨=국밥 · 취향=도시락 · 거리=라멘 · 혼밥=삼각김밥 · 가격=초밥 · 메뉴=오므라이스
+-const CREW={'조율자':[10,'반짝이 · 조율'],'날씨':[2,'뽀글이 · 날씨'],'취향':[5,'도담이 · 취향'],'거리':[3,'호로리 · 거리'],
+-  '혼밥':[1,'꼬밥이 · 혼밥'],'가격':[6,'초롱이 · 가격'],'메뉴':[4,'몽실이 · 메뉴']};
++const CREW={'조율자':[10,'앙성재 · 조율'],'날씨':[2,'국빱이 · 날씨'],'취향':[5,'정돈이 · 취향'],'거리':[3,'라멩이 · 거리'],
++  '혼밥':[1,'삼김이 · 혼밥'],'가격':[6,'스심이 · 가격'],'메뉴':[4,'오물이 · 메뉴']};
+ const ASSUMED=[];
+ const STEP={'①':'① 밥톨이들의 첫 의견','②':'② 후보 고르기','③':'③ 탈락 확인','④':'④ 1차 점수','⑤':'⑤ 상의 (반론 1회)','⑥':'⑥ 최종 추천','⑦':'⑦ 검증'};
+ const STANCE={'제안':'s1','반론':'s2','설득':'s1','반대':'s2','동의':'s3','판단 안 함':'s4'};
+@@ -2486,7 +2486,7 @@ function final(res){
+   lastRun={taste:tastePick,said};redo=false;
+   tastePick=null;said={likes:[],dislikes:[]};   // 취향은 이번 추천에 쓰고 버린다. 다음 추천 때 다시 물음
+   const last=res.log.filter(l=>l.step[0]==='⑥').pop();
+-  const m=crewSay('조율자',`<div class="crewfinal">${crewDone()}<b>🍽 반짝이의 최종 답</b>${fromArea(res)?`<p class="areanote">${areaNote} <button type="button" class="crewbtn" data-a="loc">📍 위치 켜기</button></p>`:''}${(res.final||[]).map(f=>`<h4>${routeLink(f)?`<a class="routelink" data-route="${+f.id}" data-ctx="reco" href="${routeLink(f)}" target="_blank" rel="noopener">${esc(areaHead(res,f.head))}${branch(f.id)}<em>🧭 길찾기 ›</em></a>`:esc(areaHead(res,f.head))}<span class="ai-badge">AI 추천</span></h4>${f.notes.map(n=>`<p>${esc(n)}</p>`).join('')}`).join('')}`+
++  const m=crewSay('조율자',`<div class="crewfinal">${crewDone()}<b>🍽 앙성재의 최종 답</b>${fromArea(res)?`<p class="areanote">${areaNote} <button type="button" class="crewbtn" data-a="loc">📍 위치 켜기</button></p>`:''}${(res.final||[]).map(f=>`<h4>${routeLink(f)?`<a class="routelink" data-route="${+f.id}" data-ctx="reco" href="${routeLink(f)}" target="_blank" rel="noopener">${esc(areaHead(res,f.head))}${branch(f.id)}<em>🧭 길찾기 ›</em></a>`:esc(areaHead(res,f.head))}<span class="ai-badge">AI 추천</span></h4>${f.notes.map(n=>`<p>${esc(n)}</p>`).join('')}`).join('')}`+
+     `<div class="crewnote">${(res.notes||[]).map(n=>'· '+esc(n)).join('<br>')}<br>· 가게는 <b>혼밥DB 동성로 최종본</b>의 실제 가게예요 (1인분 가능 · 혼밥 좋아요 5명 이상).</div>`+
+     (last?`<p style="margin-top:8px;color:var(--text)"><b>${esc(last.text)}</b></p>`:'')+crewBox(res.crew)+verifyBox(res.verify)+resAd(res)+
+     `<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="crewbtn" data-a="again">🔁 다시 상의하기</button><button class="crewbtn" data-a="loc">📍 위치 다시 가져오기</button></div></div>`);
+@@ -2503,11 +2503,11 @@ function act(a){
+   else if(a==='rank'){me('순위 바꾸기');askRank()}
+ }
+ 
+-/* ---------- 채팅 질문 나누기: 앱 사용법은 반짝이, 추천 요청은 밥톨이, 그 밖은 AI ---------- */
++/* ---------- 채팅 질문 나누기: 앱 사용법은 앙성재, 추천 요청은 밥톨이, 그 밖은 AI ---------- */
+ const APP_HELP=[
+   [/일기/,'혼밥일기는 아래 <b>혼밥일기</b> 탭의 ✏️ 버튼으로 써요. 후기는 15자 이상, 사진은 1장 이상이 필요해요.'],
+   [/찜/,'가게 상세에서 ♡를 누르면 찜돼요. <b>마이</b> 탭에서 모아 볼 수 있어요.'],
+-  [/취향/,'추천할 때마다 도담이가 좋아하는 음식을 물어봐요. 그 추천에만 쓰고 저장하지 않아요.'],
++  [/취향/,'추천할 때마다 정돈이가 좋아하는 음식을 물어봐요. 그 추천에만 쓰고 저장하지 않아요.'],
+   [/순위|가중치/,'아래의 <b>🏅 순위 바꾸기</b>를 누르면 돼요. 1위 33% · 2위 27% · 3위 20% · 4위 13% · 5위 7%로 반영해요.'],
+   [/레벨|밥톨이 ?키/,'혼밥일기를 쓰면 방문이 기록되고 <b>마이</b> 탭의 혼밥 레벨이 올라가요. 같은 가게는 하루 한 번만 세요.'],
+   [/지도/,'아래 <b>지도</b> 탭에서 주변 혼밥 가게를 볼 수 있어요.'],
+@@ -2593,7 +2593,7 @@ inp2.placeholder='예: 8천원 이하로 / 중식으로';
+ 
+ function startButton(){
+   dropMsg(startMsg);
+-  const m=startMsg=crewSay('조율자',`${category?`<b>${category}</b> 가게`:'업종 상관없음'} · <b>${budgetLabel(budget)}</b> 조건으로 호로리가 가까운 곳부터 찾아볼게요.<br>아래 버튼을 누르면 밥톨이들이 상의를 시작해요.<br><button class="cta" style="margin-top:8px">🍽 추천 시작</button>`);
++  const m=startMsg=crewSay('조율자',`${category?`<b>${category}</b> 가게`:'업종 상관없음'} · <b>${budgetLabel(budget)}</b> 조건으로 라멩이가 가까운 곳부터 찾아볼게요.<br>아래 버튼을 누르면 밥톨이들이 상의를 시작해요.<br><button class="cta" style="margin-top:8px">🍽 추천 시작</button>`);
+   m.querySelector('.cta').onclick=()=>startRec();
+ }
+ function startRec(){
+@@ -2608,7 +2608,7 @@ window.handleCrew=handleCrew;
+ 
+ /* ---------- 시작 ---------- */
+ chat.innerHTML='';
+-crewSay('조율자','안녕하세요! 저는 점심 상의를 이끄는 <b>반짝이</b>예요. 날씨·거리·취향·혼밥·가격·메뉴 밥톨이들과 오늘 점심을 상의해서 골라 드릴게요.');
++crewSay('조율자','안녕하세요! 저는 점심 상의를 이끄는 <b>앙성재</b>예요. 날씨·거리·취향·혼밥·가격·메뉴 밥톨이들과 오늘 점심을 상의해서 골라 드릴게요.');
+ startAuth();
+ if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
+ if(!tastePick)askPref();else if(hasRank())askCategory();else askRank();
+diff --git a/honbap-vercel/agents/diaries.py b/honbap-vercel/agents/diaries.py
+index 059775e..3cb3b5e 100644
+--- a/honbap-vercel/agents/diaries.py
++++ b/honbap-vercel/agents/diaries.py
+@@ -659,7 +659,7 @@ def remove_account(body, folder=DATA, path=auth.USERS):
+ 
+ 
+ def _forget_feedback(me, folder):
+-    """꼬밥이에게 보낸 요청·답장도 지운다 (서로 불러 쓰는 모듈이라 여기서 불러온다)"""
++    """관리자에게 보낸 요청·답장도 지운다 (서로 불러 쓰는 모듈이라 여기서 불러온다)"""
+     try:
+         import feedback
+         feedback.forget(me, folder)
+diff --git a/honbap-vercel/agents/feedback.py b/honbap-vercel/agents/feedback.py
+index 37bdf0d..83af5f1 100644
+--- a/honbap-vercel/agents/feedback.py
++++ b/honbap-vercel/agents/feedback.py
+@@ -1,4 +1,4 @@
+-"""꼬밥이에게 말하기: 사용자가 쓰다가 불편한 점을 보내고, 관리자가 마이 > 📮 불편사항에서 읽고 답장한다.
++"""관리자에게 말하기: 사용자가 쓰다가 불편한 점을 보내고, 관리자가 마이 > 📮 불편사항에서 읽고 답장한다.
+ 
+ POST /api/feedback {"token", "action", ...}
+   send   (로그인한 사용자) {"text"}            요청 하나 보내기. 하루 5개까지
+@@ -99,7 +99,7 @@ def handle(body, folder=diaries.DATA, now=None):
+     email, uid = _who(body)
+     admin = auth.is_admin(body)
+     if not uid:
+-        return {"ok": False, "text": "로그인하면 꼬밥이에게 말할 수 있어요."}
++        return {"ok": False, "text": "로그인하면 관리자에게 말할 수 있어요."}
+     with _lock:
+         every = _all(folder)
+         if action == "send":
+diff --git a/honbap-vercel/agents/test_feedback.py b/honbap-vercel/agents/test_feedback.py
+index 7bd0405..0280d5f 100644
+--- a/honbap-vercel/agents/test_feedback.py
++++ b/honbap-vercel/agents/test_feedback.py
+@@ -1,4 +1,4 @@
+-"""꼬밥이에게 말하기 시험 (인터넷 없이): python test_feedback.py"""
++"""삼김이에게 말하기 시험 (인터넷 없이): python test_feedback.py"""
+ import os
+ import tempfile
+ import unittest

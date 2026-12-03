@@ -1,0 +1,71 @@
+커밋 be92003 · 2026-12-01 17:50 · 손효민
+
+백업: 나만 보기 사진(pphoto: 줄)은 빼고 받기 (처리방침 '백업에 사진은 넣지 않음'과 맞춤)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+---
+ .github/workflows/supabase-backup.yml | 16 ++++++++++------
+ honbap-vercel/백업_안내.md            |  6 +++---
+ 2 files changed, 13 insertions(+), 9 deletions(-)
+
+diff --git a/.github/workflows/supabase-backup.yml b/.github/workflows/supabase-backup.yml
+index ae65410..f02b519 100644
+--- a/.github/workflows/supabase-backup.yml
++++ b/.github/workflows/supabase-backup.yml
+@@ -1,7 +1,8 @@
+ # 매주 혼밥친구 서버 저장소(Supabase) 백업 (2026-12-01)
+ # 처리방침 5절: "매주 만드는 백업에는 탈퇴한 뒤에도 최대 14일 동안 남았다가 지워집니다. 백업은 암호를 걸어 보관합니다. 사진 파일은 넣지 않습니다."
+ # - 월요일 9시 40분(한국 시각)에 돈다.
+-# - 앱 서버가 쓰는 kv 표(일기·광고·사용자·횟수)를 내려받는다. 사진 파일(photos 저장함)은 넣지 않는다.
++# - 앱 서버가 쓰는 kv 표(일기·광고·사용자·횟수)를 내려받는다. 사진은 넣지 않는다:
++#   공개 사진(photos 저장함)은 원래 표 밖에 있고, 나만 보기 사진은 같은 표의 pphoto: 줄이라 그 줄만 빼고 받는다 (12-01).
+ # - 암호(AES256)를 걸어 GitHub Actions 보관함에 14일만 둔다. 14일이 지나면 GitHub이 지운다.
+ # - 필요한 비밀값 2개 (GitHub > Settings > Secrets and variables > Actions, 손효민이 직접 넣음):
+ #     SUPABASE_DB_URL     손효민 Supabase > Connect > Session pooler 연결 주소 (비밀번호 포함)
+@@ -48,16 +49,19 @@ jobs:
+           day=$(TZ=Asia/Seoul date +%Y%m%d)
+           echo "DAY=$day" >> "$GITHUB_ENV"
+           umask 077
+-          /usr/lib/postgresql/17/bin/pg_dump "$DB_URL" --no-owner --no-privileges -t public.kv -Fc -f kv.dump
++          # 나만 보기 사진(pphoto: 줄)은 빼고 받는다 — 처리방침 "백업에 사진 파일은 넣지 않습니다"
++          /usr/lib/postgresql/17/bin/psql "$DB_URL" -v ON_ERROR_STOP=1 -q -c \
++            "\copy (select key, value from public.kv where key not like 'pphoto:%' order by key) to 'kv.csv' with (format csv, header true)"
++          echo "줄 수: $(($(wc -l < kv.csv) - 1))"
+           gpg --batch --yes --pinentry-mode loopback --passphrase "$PASS" --symmetric --cipher-algo AES256 \
+-            -o "honbab-server-backup-$day.dump.gpg" kv.dump
+-          rm -f kv.dump
+-          ls -l "honbab-server-backup-$day.dump.gpg"
++            -o "honbab-server-backup-$day.csv.gpg" kv.csv
++          rm -f kv.csv
++          ls -l "honbab-server-backup-$day.csv.gpg"
+ 
+       - name: 14일 동안 보관
+         uses: actions/upload-artifact@v4
+         with:
+           name: honbab-server-backup-${{ env.DAY }}
+-          path: honbab-server-backup-*.dump.gpg
++          path: honbab-server-backup-*.csv.gpg
+           retention-days: 14
+           if-no-files-found: error
+diff --git a/honbap-vercel/백업_안내.md b/honbap-vercel/백업_안내.md
+index 7791bc3..e85bb9a 100644
+--- a/honbap-vercel/백업_안내.md
++++ b/honbap-vercel/백업_안내.md
+@@ -9,7 +9,7 @@ Supabase 무료 플랜은 자동 백업이 없어서, GitHub이 매주 대신 
+ |---|---|
+ | 언제 | 매주 월요일 9시 40분. Actions 화면에서 바로 돌릴 수도 있음 |
+ | 무엇을 | 앱 서버가 쓰는 `kv` 표 (일기·광고·사용자·AI 횟수) |
+-| 넣지 않는 것 | 사진 파일 (처리방침 그대로) |
++| 넣지 않는 것 | 사진 (처리방침 그대로). 공개 사진은 저장함에 따로 있고, 나만 보기 사진은 표 안의 `pphoto:` 줄이라 그 줄만 빼고 받음 |
+ | 보관 | 암호(AES256)를 걸어 GitHub Actions 보관함에 **14일**. 지나면 GitHub이 지움 |
+ 
+ ## 처음 한 번만 (손효민)
+@@ -29,5 +29,5 @@ Supabase 무료 플랜은 자동 백업이 없어서, GitHub이 매주 대신 
+ ## 되살릴 때 (사고가 났을 때만)
+ 
+ 1. Actions → 원하는 날짜 실행 → Artifacts에서 내려받기 (zip을 풀면 `.gpg` 파일)
+-2. 암호 풀기: `gpg -d honbab-server-backup-날짜.dump.gpg > kv.dump`
+-3. 이재훈(Claude)과 함께 `pg_restore`로 필요한 줄만 되살림 (전체를 덮어쓰지 않도록 먼저 확인)
++2. 암호 풀기: `gpg -d honbab-server-backup-날짜.csv.gpg > kv.csv` (키·값 두 칸짜리 CSV)
++3. 이재훈(Claude)과 함께 필요한 줄만 되살림: 임시 표에 `\copy ... from 'kv.csv' with (format csv, header true)`로 넣고, 확인한 줄만 `kv`에 옮김 (전체를 덮어쓰지 않도록 먼저 확인). 나만 보기 사진은 백업에 없어 되살릴 수 없음

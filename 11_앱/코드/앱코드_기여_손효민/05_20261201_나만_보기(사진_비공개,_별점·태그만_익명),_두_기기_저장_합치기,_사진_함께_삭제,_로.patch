@@ -1,0 +1,1185 @@
+커밋 b650452 · 2026-12-01 09:45 · 손효민
+
+나만 보기(사진 비공개, 별점·태그만 익명), 두 기기 저장 합치기, 사진 함께 삭제, 로그아웃·탈퇴, 추천 로그인, 예산 버튼, 일기 관리 복원
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+
+---
+ honbap-live/index.html               | 123 ++++++++++++++++++++-----------
+ honbap-vercel/.gitignore             |   3 +
+ honbap-vercel/.vercelignore          |   3 +
+ honbap-vercel/agents/auth.py         |  86 ++++++++++++++++++++--
+ honbap-vercel/agents/diaries.py      | 301 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++---
+ honbap-vercel/agents/phone_app.py    |  11 ++-
+ honbap-vercel/agents/store.py        |  12 +++
+ honbap-vercel/agents/test_diaries.py |   4 +-
+ honbap-vercel/agents/test_privacy.py | 216 ++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ 9 files changed, 696 insertions(+), 63 deletions(-)
+
+diff --git a/honbap-live/index.html b/honbap-live/index.html
+index b336629..401e49e 100644
+--- a/honbap-live/index.html
++++ b/honbap-live/index.html
+@@ -274,6 +274,7 @@ nav button .i{font-size:19px}nav button .i img{display:block;width:28px;height:2
+   .ph-btns label{cursor:pointer}
+   .ph-nick{font-size:18px;display:flex;align-items:center;gap:8px}
+   .ph-badges{display:flex;gap:5px;flex-wrap:wrap;justify-content:center}
++.mrow{display:flex;gap:10px;align-items:center;min-height:44px;border-bottom:1px solid var(--line);cursor:pointer;font-size:13.5px}.mrow input{width:18px;height:18px;flex:none;accent-color:var(--brand)}.mrow small{display:block;color:var(--sub);font-size:11.5px}.mrow span{min-width:0;overflow:hidden}#mDel:disabled{opacity:.45}
+ .ph-nb{font-size:13px;color:var(--sub);background:none;border:0;padding:4px 8px;cursor:pointer;font-family:inherit}
+ button.pav.who{border:0;padding:0;cursor:pointer;font-family:inherit}.post-h .who{cursor:pointer}
+ .ucard{padding:4px 16px 18px;text-align:center}.ucard .uc-av{width:84px;height:84px;border-radius:50%;margin:0 auto 8px;overflow:hidden;display:grid;place-items:center;font-size:44px;background:#fdeee3}.uc-av img,.nbrow .uc-av img{width:100%;height:100%;object-fit:cover}
+@@ -651,7 +652,7 @@ function levelUp(l){
+     <div class="bob-wrap jump">${bobSVG(l)}</div>
+     <div class="lvtag">LEVEL UP!</div>
+     <h3>${lvEmo(l)} Lv.${l} ${lvName(l)}</h3>
+-    <div class="lvnew">${lvEmo(l-1)} ${lvFood(l-1)} → <b>${lvEmo(l)} ${lvFood(l)}</b> 업그레이드!</div>
++    <div class="lvnew">${lvEmo(l-1)} ${BOBNAME[l-2]} → <b>${lvEmo(l)} ${BOBNAME[l-1]}</b> 업그레이드!</div>
+     <p>밥톨이와 함께 혼밥 ${meals().length}끼를 기록했어요!<br>${lvNeed(l)?`다음 레벨까지 ${lvStart(l+1)-meals().length}번 더 가볼까요?`:'가장 높은 레벨이에요!'}</p>
+     <button class="cta" id="lvOk">좋아요!</button></div>`;
+   el.hidden=false;
+@@ -738,22 +739,25 @@ function detail(id){
+     ${placeDiaries(r)}`);
+ }
+ // 편의: 이 가게를 다녀온 사람들이 혼밥일기에서 누른 태그와 그 수 (나만 보기 글은 빼고, 많은 순)
++const anonOf=id=>(SH.anon&&SH.anon[id])||{n:0,sum:0,tags:{}};
+ function tagSummary(r){
+-  const posts=allPosts().filter(p=>p.rid===r.id&&p.vis!=='me');
++  const anon=anonOf(r.id),posts=allPosts().filter(p=>p.rid===r.id&&p.vis!=='me');
+   const count=new Map();
+   posts.forEach(p=>new Set(p.points||[]).forEach(t=>{if(POINTS.includes(t))count.set(t,(count.get(t)||0)+1)}));
++  Object.entries(anon.tags||{}).forEach(([t,n])=>{if(POINTS.includes(t))count.set(t,(count.get(t)||0)+(+n||0))});
+   if(!count.size)return '<small style="color:var(--sub)">아직 일기에서 누른 태그가 없어요</small>';
+   const examples=posts.filter(p=>p.example&&p.points&&p.points.length).length;
+   return [...count].sort((x,y)=>y[1]-x[1]).map(([t,n])=>`<span class="tagn">${esc(t)} <b>${n}</b></span>`).join('')
+-    +`<br><small style="color:var(--sub)">혼밥일기 ${posts.length}개 기준${examples?` (예시 일기 ${examples}개 포함)`:''}</small>`;
++    +`<br><small style="color:var(--sub)">혼밥일기 ${posts.length+anon.n}개 기준${examples?` (예시 일기 ${examples}개 포함)`:''}</small>`;
+ }
+-function diaryRate(r){const ps=allPosts().filter(p=>p.rid===r.id&&p.vis!=='me');return ps.length?` · 혼밥러 <b style="color:var(--amber)">★ ${(ps.reduce((s,p)=>s+p.rate,0)/ps.length).toFixed(1)}</b> (${ps.length})`:''}
++function diaryRate(r){const ps=allPosts().filter(p=>p.rid===r.id&&p.vis!=='me'),a=anonOf(r.id),n=ps.length+a.n;return n?` · 혼밥러 <b style="color:var(--amber)">★ ${((ps.reduce((s,p)=>s+p.rate,0)+a.sum)/n).toFixed(1)}</b> (${n})`:''}
+ function placeDiaries(r){
+   const rated=allPosts().filter(p=>p.rid===r.id&&p.vis!=='me');           // 별점은 모두·이웃 공유 모두 반영
+   const ps=allPosts().filter(p=>p.rid===r.id&&canSee(p)).sort((a,b)=>b.ts-a.ts); // 글은 볼 수 있는 것만
+-  if(!rated.length&&!ps.length)return `<div class="rdiary"><h6>📔 혼밥러 일기</h6><div class="rd" style="color:var(--sub)">아직 일기가 없어요. 다녀오셨다면 첫 일기를 남겨주세요!</div></div>`;
+-  const avg=rated.length?(rated.reduce((s,p)=>s+p.rate,0)/rated.length).toFixed(1):'-';
+-  return `<div class="rdiary"><h6>📔 혼밥러 별점 <span style="color:var(--amber)">★ ${avg}</span> <small style="font-weight:400;color:var(--sub)">(${rated.length}명 · 이웃 공유 포함)</small></h6>
++  const a=anonOf(r.id),count=rated.length+a.n;
++  if(!count&&!ps.length)return `<div class="rdiary"><h6>📔 혼밥러 일기</h6><div class="rd" style="color:var(--sub)">아직 일기가 없어요. 다녀오셨다면 첫 일기를 남겨주세요!</div></div>`;
++  const avg=count?((rated.reduce((s,p)=>s+p.rate,0)+a.sum)/count).toFixed(1):'-';
++  return `<div class="rdiary"><h6>📔 혼밥러 별점 <span style="color:var(--amber)">★ ${avg}</span> <small style="font-weight:400;color:var(--sub)">(${count}개 · 나만 보기 별점은 이름 없이 포함)</small></h6>
+     ${ps.slice(0,3).map(p=>`<div class="rd"><small>${esc(p.av)} ${esc(p.nick)} · ${ago(p.ts)} · ${'★'.repeat(p.rate)}</small><br>${esc(p.text.length>70?p.text.slice(0,70)+'…':p.text)}</div>`).join('')}
+     ${ps.length>3?`<small style="color:var(--sub)">외 ${ps.length-3}개는 혼밥일기 탭에서 볼 수 있어요</small>`:''}</div>`;
+ }
+@@ -807,12 +811,12 @@ const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+ const domId=k=>k.replace(/[^A-Za-z0-9_-]/g,'_');
+ 
+ /* ---- 공유 저장소 상태 ---- */
+-const SH={on:false,ready:false,slow:false,err:'',db:null,me:null,owner:false,write:true,assets:null,users:{},mine:null,priv:[],adopted:false};
++const SH={on:false,ready:false,slow:false,err:'',db:null,me:null,owner:false,write:true,assets:null,users:{},mine:null,priv:[],adopted:false,gone:[],anon:{}};
+ function myDoc(){const m=SH.mine?clone(SH.mine):{posts:[],likes:[],comments:[]};m.posts=m.posts||[];m.likes=m.likes||[];m.shares=m.shares||[];m.comments=m.comments||[];m.nick=S.nick;m.av=lvEmo(myLevel());m.photo=S.photo||null;delete m.mbti;delete m.visits;m.friends=S.friends.slice(0,500);return m}
+ const MIN_TEXT=15; // 후기 최소 글자 수 (앞뒤 공백 제외)
+ const MAX_IMGS=5;  // 혼밥일기 사진: 최소 1장, 최대 5장
+ const postImgs=p=>{const a=(Array.isArray(p.imgs)?p.imgs:[]).filter(okImg);return a.length?a:(okImg(p.img)?[p.img]:[])};
+-function okImg(u){return typeof u==='string'&&(u.startsWith('https://')||u.startsWith('/photos/')||u.startsWith('/_blob/')||u.startsWith('data:image/'))?u:null}
++function okImg(u){return typeof u==='string'&&(u.startsWith('https://')||u.startsWith('/photos/')||u.startsWith('/api/pphoto/')||u.startsWith('/_blob/')||u.startsWith('data:image/'))?u:null}
+ function norm(p,u,uid,extra){ // 다른 사람이 쓴 값은 신뢰하지 않음 → 모양 정리
+   const rid=+p.rid; if(!byId(rid))return null;
+   return {id:String(p.id||''),rid,rate:Math.min(5,Math.max(1,Math.round(+p.rate)||5)),ts:+p.ts||0,
+@@ -936,7 +940,7 @@ function useAccount(me){
+   S.acct=me;save();
+ }
+ function takeShared(r){
+-  SH.me=r.me;SH.owner=r.owner;SH.write=r.write;SH.users=r.users;SH.total=r.total;SH.priv=clone(r.private||[]);
++  SH.me=r.me;SH.anon=r.anon||{};SH.owner=r.owner;SH.write=r.write;SH.users=r.users;SH.total=r.total;SH.priv=clone(r.private||[]);
+   const d=r.users[r.me];
+   SH.mine=d?clone(d):null;
+   if(d&&!SH.adopted){
+@@ -979,12 +983,17 @@ async function initShared(){
+   let first;
+   try{first=await diaryCall('/api/diary/load')}catch(e){return}   // 일기 서버가 없는 주소
+   SH.on=true;SH.adopted=false;
++  if(first.old){
++    if(S.acct===first.old)S.acct=first.me;
++    for(const k of ['stash','nickAsked'])if(S[k]&&S[k][first.old]){S[k][first.me]=S[k][first.old];delete S[k][first.old]}
++  }
+   useAccount(first.me);
++  S.friends=S.friends.filter(f=>!/^u[0-9a-f]{20}$/.test(f));   // 옛 계정 번호. 새 번호는 서버의 내 문서에서 다시 받는다
+   SH.db={doc:path=>({set:body=>diaryCall(path.startsWith('diary/')?'/api/diary/save':'/api/diary/private',
+-    path.startsWith('diary/')?{doc:body}:{posts:body.posts})})};
+-  SH.assets=first.write?{upload:blob=>new Promise((ok,no)=>{
++    path.startsWith('diary/')?{doc:body,gone:SH.gone}:{posts:body.posts,gone:SH.gone})})};
++  SH.assets=first.write?{upload:(blob,priv)=>new Promise((ok,no)=>{
+     const fr=new FileReader();
+-    fr.onload=()=>diaryCall('/api/diary/photo',{data:fr.result}).then(ok,no);
++    fr.onload=()=>diaryCall('/api/diary/photo',{data:fr.result,private:!!priv}).then(ok,no);
+     fr.onerror=no;fr.readAsDataURL(blob);
+   })}:null;
+   takeShared(first);SH.ready=true;refreshDiary();renderMy();
+@@ -1141,7 +1150,7 @@ function sharePost(p){
+     try{
+       await loadKakaoShare();
+       const link={mobileWebUrl:location.origin,webUrl:location.origin},img=postImgs(p)[0];
+-      const abs=img&&(img.startsWith('https://')?img:img.startsWith('/')?location.origin+img:null);
++      const abs=img&&p.vis!=='me'&&(img.startsWith('https://')?img:img.startsWith('/')?location.origin+img:null);
+       Kakao.Share.sendDefault(abs?{objectType:'feed',content:{title:`${r.name} ${'★'.repeat(p.rate)}`,description:p.text.slice(0,100),imageUrl:abs,link},buttons:[{title:'혼밥친구 열기',link}]}
+         :{objectType:'text',text:text.slice(0,200),link,buttonTitle:'혼밥친구 열기'});
+       countShare(p);closeSheet();
+@@ -1162,14 +1171,34 @@ function askConfirm(title,msg,yes,onYes){
+   sheet(title,`<div class="wform"><p style="font-size:14px;line-height:1.6">${msg}</p><div class="btns" style="padding:0"><button class="cta ghost" id="cNo">취소</button><button class="cta" id="cYes">${yes}</button></div></div>`);
+   $('#cNo').onclick=closeSheet;$('#cYes').onclick=()=>{closeSheet();onYes()};
+ }
++// 내 일기 지우기 (하나든 여러 개든 같은 길). 지운 번호를 서버에 알려야 사진까지 지워지고 다른 기기가 다시 올리지 않는다
++function removePosts(list){
++  const before=myLevel(),ids=new Set(list.map(p=>p.id)),keys=new Set(list.map(p=>p.key));
++  if(SH.on){
++    SH.gone.push(...ids);
++    if(list.some(p=>p.pub===false)){SH.priv=SH.priv.filter(x=>!ids.has(x.id));pushPriv()}
++    if(list.some(p=>p.pub!==false)){const m=myDoc();m.posts=(m.posts||[]).filter(x=>!ids.has(x.id));m.comments=m.comments.filter(c=>!keys.has(c.post));pushMine(m)}
++  }else{S.posts=S.posts.filter(x=>!ids.has(x.id));save()}
++  levelChanged(before);renderDiary();
++}
+ function delPost(p){
+-  askConfirm('일기 삭제','이 일기를 삭제할까요? 삭제하면 되돌릴 수 없어요.','삭제',()=>{
+-    if(SH.on){
+-      if(p.pub===false){SH.priv=SH.priv.filter(x=>x.id!==p.id);pushPriv()}
+-      else{const m=myDoc();m.posts=m.posts.filter(x=>x.id!==p.id);m.comments=m.comments.filter(c=>c.post!==p.key);pushMine(m)}
+-    }else{S.posts=S.posts.filter(x=>x.id!==p.id);save()}
+-    levelChanged(myLevel());renderDiary();snack('일기를 삭제했어요');
+-  });
++  askConfirm('일기 삭제','이 일기를 삭제할까요? 사진도 함께 지워지고 되돌릴 수 없어요.','삭제',()=>{removePosts([p]);snack('일기를 삭제했어요')});
++}
++// 마이 → 내 일기 관리: 골라서 삭제, 전체 삭제
++function manageMine(){
++  const list=allPosts().filter(p=>p.mine&&!p.example).sort((a,b)=>b.ts-a.ts);
++  if(!list.length){sheet('내 일기 관리','<div class="wform"><div class="vhint" style="margin:0">아직 내가 쓴 일기가 없어요.</div></div>');return}
++  sheet(`내 일기 ${list.length}개 관리`,`<div class="wform">
++    <label class="mrow all"><input type="checkbox" id="mAll"><b>모두 선택</b></label>
++    ${list.map((p,i)=>`<label class="mrow"><input type="checkbox" class="mpick" data-i="${i}"><span><b>${esc(byId(p.rid).name)}</b><small>${ago(p.ts)} · ${esc(p.text.slice(0,30))}</small></span></label>`).join('')}
++    <div class="btns" style="padding:0;margin-top:12px"><button type="button" class="cta ghost" id="mDelAll">전체 삭제</button><button type="button" class="cta" id="mDel" disabled>선택 삭제</button></div></div>`);
++  const picks=[...document.querySelectorAll('#sheetBody .mpick')],all=$('#mAll'),del=$('#mDel');
++  const sync=()=>{const n=picks.filter(c=>c.checked).length;del.disabled=!n;del.textContent=n?`선택 삭제 (${n})`:'선택 삭제';all.checked=n===picks.length};
++  picks.forEach(c=>c.onchange=sync);
++  all.onchange=()=>{picks.forEach(c=>c.checked=all.checked);sync()};
++  const ask=(title,chosen)=>askConfirm(title,`내 일기 <b>${chosen.length}개</b>를 삭제할까요? 삭제하면 되돌릴 수 없어요.`,'삭제',()=>{removePosts(chosen);snack(`일기 ${chosen.length}개를 삭제했어요`)});
++  del.onclick=()=>ask('선택한 일기 삭제',picks.filter(c=>c.checked).map(c=>list[+c.dataset.i]));
++  $('#mDelAll').onclick=()=>ask('내 일기 전체 삭제',list);
+ }
+ function modPost(p){
+   askConfirm('🛡 관리자 삭제',`<b>${esc(p.nick)}</b>님의 일기를 피드에서 내릴까요?<br><small style="color:var(--sub)">부적절한 글을 정리할 때 쓰는 기능이에요. 되돌릴 수 없어요.</small>`,'내리기',()=>{
+@@ -1182,7 +1211,7 @@ let W=null;
+ function openWrite(rid,editKey){
+   if(!canWrite()){snack('보기 전용이라 일기를 쓸 수 없어요');return}
+   const old=editKey&&postByKey(editKey);
+-  W=old?{rid:old.rid,rate:old.rate,points:[...(old.points||[])],text:old.text,img:old.img,imgs:postImgs(old),pub:true,vis:old.vis==='friends'?'friends':'all',editId:old.id,editKey}
++  W=old?{rid:old.rid,rate:old.rate,points:[...(old.points||[])],text:old.text,img:old.img,imgs:postImgs(old),pub:old.vis!=='me',vis:old.vis==='friends'?'friends':'all',editId:old.id,editKey}
+        :{rid:rid||null,rate:5,points:[],text:'',img:null,imgs:[],pub:true,vis:'all',editId:null};
+   const photoOK=!SH.on||!!SH.assets;
+   sheet(old?'✏️ 일기 수정':'✏️ 혼밥일기 쓰기',`<div class="wform">
+@@ -1197,6 +1226,7 @@ function openWrite(rid,editKey){
+       :`<div class="vhint">이 화면에서는 사진을 올릴 권한이 없어서 일기를 쓸 수 없어요. 공유한 분께 편집 권한을 요청해 주세요.</div>`}
+     ${W.vis==='friends'?'<div class="vhint" id="wNbOnly">이 글은 예전에 이웃 공유로 써서 내가 이웃으로 추가한 사람에게만 보여요. <button type="button" class="help" id="wMakeAll">모두에게 공개로 바꾸기</button></div>':''}
+       
++    <div><label>누가 볼까요?</label><div class="opts" id="wVis"><button type="button" class="opt" data-pub="1">🌏 모두에게 공개</button><button type="button" class="opt" data-pub="0">🔒 나만 보기</button></div><small class="vhint" id="wVisNote" style="display:block"></small></div>
+     <div class="wnote">📌 <b>유의사항</b><br>· 사진을 <b>1장 이상</b> 첨부해야 일기를 올릴 수 있어요.<br>· 일기를 쓰면 그 가게 방문으로 기록되고 밥톨이가 달려나가요. 같은 가게는 하루 한 번만 레벨에 세고, 일기를 지우면 함께 줄어요.</div>
+     <button class="cta" id="wSave" ${photoOK?'':'disabled'}>${old?'수정 완료':'일기 올리기'}</button>
+   </div>`);
+@@ -1219,9 +1249,15 @@ function openWrite(rid,editKey){
+       :'<div class="whit none">검색된 가게가 없어요</div>';
+   };
+   $('#wHits').onclick=e=>{const b=e.target.closest('[data-rid]');if(!b)return;W.rid=+b.dataset.rid;$('#wPlace').value=byId(W.rid).name;$('#wHits').innerHTML=''};
++  const drawVis=()=>{
++    $('#wVis').querySelectorAll('.opt').forEach(b=>b.classList.toggle('on',(b.dataset.pub==='1')===W.pub));
++    $('#wVisNote').innerHTML=W.pub?(W.vis==='friends'?'내가 이웃으로 추가한 사람에게만 보여요.':'글·사진·별점이 다른 혼밥러에게 보여요.')
++      :'글과 사진은 <b>나만</b> 볼 수 있어요. 다만 <b>별점과 혼밥 포인트(태그)는 이름 없이 모아</b> 가게 평균 별점·태그 수·추천에 써요.';
++  };
++  $('#wVis').querySelectorAll('.opt').forEach(b=>b.onclick=()=>{W.pub=b.dataset.pub==='1';drawVis()});drawVis();
+   const drawLen=()=>{const n=W.text.trim().length;$('#wLen').textContent=n<MIN_TEXT?`${n}자 · ${MIN_TEXT}자 이상 써야 올릴 수 있어요`:`${n}자`};
+   $('#wText').oninput=e=>{W.text=e.target.value;drawLen()};drawLen();
+-  if($('#wMakeAll'))$('#wMakeAll').onclick=()=>{W.vis='all';$('#wNbOnly').textContent='저장하면 모두에게 보여요.'};
++  if($('#wMakeAll'))$('#wMakeAll').onclick=()=>{W.vis='all';W.pub=true;drawVis();$('#wNbOnly').textContent='저장하면 모두에게 보여요.'};
+   if(photoOK){
+     // 사진 여러 장: 썸네일을 그리고, ✕로 한 장씩 뺀다. 첫 장이 대표 사진(피드·에이전트용 img)
+     const drawPh=()=>{
+@@ -1257,10 +1293,10 @@ async function saveWrite(){
+   const btn=$('#wSave');btn.disabled=true;btn.textContent='올리는 중…';
+   const imgs=[...W.imgs];
+   if(SH.on&&W.newImg){
+-    try{for(let i=0;i<imgs.length;i++)if(imgs[i].startsWith('data:'))imgs[i]=(await SH.assets.upload(dataUrlToBlob(imgs[i]))).url}
++    try{for(let i=0;i<imgs.length;i++)if(imgs[i].startsWith('data:'))imgs[i]=(await SH.assets.upload(dataUrlToBlob(imgs[i]),!W.pub)).url}
+     catch(e){btn.disabled=false;btn.textContent='다시 시도';snack('사진을 올리지 못했어요. 잠시 후 다시 시도해 주세요');return}
+   }
+-  const data={rid:W.rid,rate:W.rate,points:W.points,text,img:imgs[0]||null,imgs,vis:W.vis};
++  const data={rid:W.rid,rate:W.rate,points:W.points,text,img:imgs[0]||null,imgs,vis:W.vis,mod:Date.now(),use:!W.pub};
+   const before=myLevel(),counted=meals().length;
+   if(SH.on){
+     const m=myDoc(), id=W.editId||newId(), old=W.editId&&(m.posts.find(p=>p.id===id)||SH.priv.find(p=>p.id===id));
+@@ -1269,14 +1305,15 @@ async function saveWrite(){
+     m.posts=m.posts.filter(p=>p.id!==id);SH.priv=SH.priv.filter(p=>p.id!==id);
+     if(W.pub)m.posts.push(post);else SH.priv.push(post);
+     const jobs=[];
++    if(!W.pub)jobs.push(pushPriv());              // 나만 보기로 바꿀 때는 먼저 옮긴다
+     if(W.pub||m.posts.length!==(SH.mine&&SH.mine.posts||[]).length||!SH.mine)jobs.push(pushMine(m));
+-    if(!W.pub||wasPriv)jobs.push(pushPriv());
++    if(W.pub&&wasPriv)jobs.push(pushPriv());
+     const ok=(await Promise.all(jobs)).every(Boolean);
+     if(!ok){btn.disabled=false;btn.textContent='다시 시도';return}
+   }else{
+     const backup=JSON.stringify(S.posts);
+-    if(W.editId)Object.assign(S.posts.find(p=>p.id===W.editId),data,{pub:true});
+-    else S.posts.push({id:newId(),ts:Date.now(),...data,pub:true});
++    if(W.editId)Object.assign(S.posts.find(p=>p.id===W.editId),data,{pub:W.pub,vis:W.pub?data.vis:'me'});
++    else S.posts.push({id:newId(),ts:Date.now(),...data,pub:W.pub,vis:W.pub?data.vis:'me'});
+     if(!save()){S.posts=JSON.parse(backup);btn.disabled=false;btn.textContent='다시 시도';snack('저장 공간이 부족해요. 오래된 일기를 지우고 다시 시도해 주세요');return}
+   }
+   const edited=!!W.editId;
+@@ -1284,7 +1321,7 @@ async function saveWrite(){
+   closeSheet();if(!edited){feedTab='new';feedScope='all'}go('diary');levelChanged(before);
+   const n=meals().length,visited=!edited&&n>counted;
+   if(fromPlace&&!edited){setTimeout(()=>{detail(rid);snack(visited?`방문 기록 완료! 🍚 (총 ${n}번)`:'일기를 저장했어요. 이 가게는 오늘 이미 세었어요')},300);return}
+-  snack(visited?`일기 저장 · 🍚 방문 기록 완료 (총 ${n}번)`:edited?'일기를 수정했어요':W.vis==='friends'?'이웃에게만 일기를 공유했어요 👥':(SH.on?'모두에게 일기를 공유했어요 🎉':'일기를 저장했어요 🎉'));
++  snack(!W.pub?'나만 보기로 저장했어요 🔒':visited?`일기 저장 · 🍚 방문 기록 완료 (총 ${n}번)`:edited?'일기를 수정했어요':W.vis==='friends'?'이웃에게만 일기를 공유했어요 👥':(SH.on?'모두에게 일기를 공유했어요 🎉':'일기를 저장했어요 🎉'));
+ }
+ function writeDiary(id){closeSheet();go('diary');setTimeout(()=>{openWrite(id);if(W)W.fromPlace=true},260)}
+ 
+@@ -1325,7 +1362,7 @@ async function startAuth(){
+       keepAuth(null)}
+   }catch(e){$('#authGate')?.remove();return}   // 로그인 서버가 없는 주소(화면만 연 미리보기)는 그대로 둔다
+   if(cfg.google_client_id){
+-    gate('<p>구글 계정으로 시작해요</p><div id="gbtn"></div><p id="gateMsg" role="alert"></p><small>로그인하면 관리자가 이메일·이름·닉네임을 확인할 수 있어요.</small>');
++    gate('<p>구글 계정으로 시작해요</p><div id="gbtn"></div><p id="gateMsg" role="alert"></p><small>로그인하면 이메일·이름·닉네임·일기·사진을 저장하고, 관리자가 이메일·이름·닉네임을 확인할 수 있어요. 나만 보기 일기의 별점·태그는 이름 없이 모아 써요. 마이에서 탈퇴하면 지워져요.</small>');
+     const sc=document.createElement('script');sc.src='https://accounts.google.com/gsi/client';sc.async=true;
+     sc.onload=()=>{google.accounts.id.initialize({client_id:cfg.google_client_id,callback:res=>tryLogin({credential:res.credential})});
+       google.accounts.id.renderButton($('#gbtn'),{theme:'outline',size:'large',text:'continue_with',locale:'ko',width:260})};
+@@ -1343,6 +1380,14 @@ async function startAuth(){
+     $('#gateGuest').onclick=()=>tryLogin({guest:true});
+   }else gate('<p>구글 로그인이 아직 설정되지 않았어요.</p>');
+ }
++function withdraw(){
++  askConfirm('회원 탈퇴','내 일기·사진·댓글·좋아요·이웃 목록과 로그인 기록이 <b>모두 지워지고 되돌릴 수 없어요.</b>','탈퇴',async()=>{
++    let r;try{r=await post('/api/withdraw',{token:AUTH&&AUTH.token,confirm:true})}catch(e){r=null}
++    if(!r||!r.ok){snack((r&&r.text)||'탈퇴하지 못했어요. 잠시 뒤 다시 해 주세요');return}
++    try{localStorage.removeItem('honbap3')}catch(e){}
++    keepAuth(null);location.reload();
++  });
++}
+ async function logout(){
+   try{AUTH&&await post('/api/logout',{token:AUTH.token})}catch(e){}
+   keepAuth(null);location.reload();
+@@ -1538,7 +1583,8 @@ function renderMy(){
+     <div class="ph-btns"><label class="help" for="photoIn">${S.photo?'사진 바꾸기':'📷 사진 넣기'}</label>${S.photo?'<button class="help" onclick="removePhoto()">사진 삭제</button>':''}</div>
+     <b class="ph-nick">${esc(S.nick)} <button class="help" onclick="changeNick()">닉네임 변경</button></b>
+     <div class="ph-badges"><span class="lvbadge">${lvEmo(myLevel())} Lv.${myLevel()} ${lvName(myLevel())}</span></div>
+-    <button type="button" class="ph-nb" onclick="neighborList()">👥 이웃 <b>${S.friends.length}</b>명 ›</button></div>`;
++    <button type="button" class="ph-nb" onclick="neighborList()">👥 이웃 <b>${S.friends.length}</b>명 ›</button>
++    <button type="button" class="ph-nb" onclick="manageMine()">📝 내 일기 관리 ›</button></div>`;
+   $('#photoIn').onchange=e=>{const f=e.target.files&&e.target.files[0];if(!f)return;
+     if(!/^image\//.test(f.type)){snack('사진 파일만 넣을 수 있어요');return}
+     squareImg(f,240,url=>{const old=S.photo;S.photo=url;if(!save()){S.photo=old;snack('저장 공간이 부족해요');return}renderMy();syncProfile();if(curView==='diary')renderDiary();snack('프로필 사진을 넣었어요 📷')})};
+@@ -1557,7 +1603,7 @@ function renderMy(){
+     <div class="vhint" style="margin-top:0">${AUTH?esc(AUTH.email):'로그인하지 않았어요'}</div>
+     ${AUTH?`<div class="ustat">오늘 남은 제미나이 <b data-gemleft>-</b></div>`:''}
+     ${isAdmin()?`<div class="ustat">사용자 수 <b data-usercount>${userCount??'-'}</b>명</div><button type="button" class="cta ghost" style="margin-bottom:8px" onclick="memberList()">🧑‍🤝‍🧑 사용자 목록 보기</button><button type="button" class="cta ghost" onclick="bannerSettings()">📣 광고 배너 설정</button>`:''}
+-    ${AUTH?'<button type="button" class="cta ghost" style="margin-top:8px" onclick="logout()">로그아웃</button>':''}`;
++    ${AUTH?'<button type="button" class="cta ghost" style="margin-top:8px" onclick="logout()">로그아웃</button><button type="button" class="help" style="display:block;margin:10px auto 0" onclick="withdraw()">회원 탈퇴</button>':''}`;
+   loadStats();showGem();
+   renderSaved();
+ }
+@@ -1704,6 +1750,7 @@ function askBudget(){
+   const m=budMsg=crewSay('조율자',`<b>예산은 얼마로 할까요?</b><br>${BUDGET_CHOICES.map(([name],i)=>`<button class="crewbtn" data-b="${i}">${name}</button>`).join(' ')}`);
+   m.querySelectorAll('[data-b]').forEach(b=>b.onclick=()=>{
+     if(busy)return;
++    budMsg=null;m.querySelectorAll('button').forEach(x=>x.disabled=true);   // 고른 것은 대화에 남기고 다시 못 누르게
+     const [name,value]=BUDGET_CHOICES[+b.dataset.b];budget=value;me(name);nextStep();
+   });
+ }
+@@ -1901,7 +1948,7 @@ function routeLink(f){   // f: 최종 답의 한 곳. 이름이 같은 다른 
+ 
+ /* ---------- 밥톨이들 상의 ---------- */
+ let lastBody=null,runId=0;   // 마지막으로 보낸 추천 요청 / 몇 번째 상의인지 (지난 상의의 버튼은 무시)
+-const askServer=async body=>(await fetch(AGENT_API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).json();
++const askServer=async body=>(await fetch(AGENT_API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...body,token:AUTH&&AUTH.token})})).json();
+ async function runCrew(){
+   if(!tastePick||!hasRank()||category===undefined||budget===undefined){nextStep();return}
+   if(window.crewGps&&(!gps||(window.crewGps.time||0)>(gps.time||0)))gps=window.crewGps;
+@@ -2330,15 +2377,7 @@ function drawStores(){
+ }
+ // 지도에는 광고를 표시하지 않는다 (광고 가게도 보통 핀과 같고, 우선순위도 주지 않음). 광고는 아래 목록에만
+ function pinStore(r){
+-  let open=false;
+-  const o=overlay(latlng(r),`<div class="kpin mini">${r.ic}</div>`,()=>{
+-    if(open){detail(r.id);return}          // 한 번 누르면 이름, 한 번 더 누르면 가게 정보
+-    kitems.forEach(x=>x.close&&x.close());
+-    open=true;const el=o.getContent();el.classList.add('open');el.textContent=`${r.ic} ${r.name.split(' ')[0]}`;
+-    o.setZIndex(10);
+-  });
+-  o.close=()=>{if(!open)return;open=false;const el=o.getContent();el.classList.remove('open');el.textContent=r.ic;o.setZIndex(0)};
+-  return o;
++  return overlay(latlng(r),`<div class="kpin mini">${r.ic}</div>`,()=>detail(r.id));   // 한 번 누르면 바로 가게 정보
+ }
+ // 지금 화면에 보이는 가게 중 화면 가운데에서 가까운 곳만 PIN_MAX개까지
+ const pins=new Map();   // 가게 번호 -> 핀
+diff --git a/honbap-vercel/.gitignore b/honbap-vercel/.gitignore
+index 807a68c..fd1f82d 100644
+--- a/honbap-vercel/.gitignore
++++ b/honbap-vercel/.gitignore
+@@ -20,3 +20,6 @@ data/photos/
+ .vercel
+ .env*
+ data/members.json
++
++data/private_photos/
++data/revoked.json
+diff --git a/honbap-vercel/.vercelignore b/honbap-vercel/.vercelignore
+index faf7cd0..f7aa87a 100644
+--- a/honbap-vercel/.vercelignore
++++ b/honbap-vercel/.vercelignore
+@@ -15,3 +15,6 @@ agents/weather_result.json
+ *.bak
+ agents/test_*.py
+ data/members.json
++
++data/private_photos/
++data/revoked.json
+diff --git a/honbap-vercel/agents/auth.py b/honbap-vercel/agents/auth.py
+index 5252ca7..95dca33 100644
+--- a/honbap-vercel/agents/auth.py
++++ b/honbap-vercel/agents/auth.py
+@@ -39,7 +39,8 @@ def _sign(text):
+ 
+ def _issue(email):
+     if _secret():
+-        data = json.dumps({"e": email, "x": int(time.time()) + SESSION_DAYS * 86400})
++        now = time.time()   # i: 만든 시각, j: 표마다 다른 번호 (로그아웃·탈퇴 때 이 표를 못 쓰게 한다)
++        data = json.dumps({"e": email, "x": int(now) + SESSION_DAYS * 86400, "i": now, "j": secrets.token_hex(8)})
+         text = base64.urlsafe_b64encode(data.encode("utf-8")).decode("ascii")
+         return f"{text}.{_sign(text)}"
+     if store.cloud():
+@@ -49,6 +50,69 @@ def _issue(email):
+     return token
+ 
+ 
++def _revoked_file():
++    return os.path.join(os.path.dirname(USERS), "revoked.json")
++
++
++def _revoked(email):
++    """{"before": 이 시각까지 만든 표는 모두 무효, "tokens": {표 번호: 만료 시각}}"""
++    if store.cloud():
++        return store.get("revoked:" + _hash(email)) or {}
++    try:
++        with open(_revoked_file(), encoding="utf-8") as file:
++            return json.load(file).get(_hash(email)) or {}
++    except (OSError, ValueError, AttributeError):
++        return {}
++
++
++def _save_revoked(email, value):
++    if store.cloud():
++        store.put("revoked:" + _hash(email), value)
++        return
++    try:
++        with open(_revoked_file(), encoding="utf-8") as file:
++            every = json.load(file)
++    except (OSError, ValueError):
++        every = {}
++    every[_hash(email)] = value
++    with open(_revoked_file(), "w", encoding="utf-8") as file:
++        json.dump(every, file)
++
++
++def _payload(token):
++    """서명이 맞고 기한이 남은 표의 내용. 아니면 None"""
++    text, _, sign = token.partition(".")
++    if not text.isascii() or not sign.isascii() or not hmac.compare_digest(sign, _sign(text) if text else "-"):
++        return None
++    try:
++        data = json.loads(base64.urlsafe_b64decode(text))
++        return data if data["x"] > time.time() and data["e"] and data["j"] else None
++    except (ValueError, KeyError, TypeError):
++        return None
++
++
++def revoke_all(email):
++    """이 계정의 모든 로그인 표를 끝낸다 (탈퇴)"""
++    for token in [t for t, e in _sessions.items() if e == email]:
++        _sessions.pop(token, None)
++    if _secret():
++        _save_revoked(email, {**_revoked(email), "before": time.time()})
++
++
++def forget(email, path=USERS):
++    """탈퇴: 사용자 기록(이메일·이름·방문)을 지운다"""
++    key = _hash(email)
++    if store.cloud():
++        store.delete("user:" + key)
++        return
++    members = {h: p for h, p in profiles(path).items() if isinstance(p, dict) and h != key}
++    with open(_members_file(path), "w", encoding="utf-8") as file:
++        json.dump(members, file, ensure_ascii=False)
++    seen = [h for h in _seen(path) if h != key]
++    with open(path, "w", encoding="utf-8") as file:
++        json.dump(seen, file)
++
++
+ def client_id():
+     return os.environ.get("GOOGLE_CLIENT_ID", "").strip()
+ 
+@@ -157,14 +221,13 @@ def email_of(body):
+     token = str(body.get("token") or "")
+     if not _secret():
+         return _sessions.get(token)
+-    text, _, sign = token.partition(".")
+-    if not text.isascii() or not sign.isascii() or not hmac.compare_digest(sign, _sign(text) if text else "-"):
++    data = _payload(token)
++    if not data:
+         return None
+-    try:
+-        data = json.loads(base64.urlsafe_b64decode(text))
+-        return data["e"] if data["x"] > time.time() else None
+-    except (ValueError, KeyError, TypeError):
++    gone = _revoked(data["e"])
++    if data["j"] in gone.get("tokens", {}) or data.get("i", 0) <= gone.get("before", 0):
+         return None
++    return data["e"]
+ 
+ 
+ def is_admin(body):
+@@ -177,7 +240,14 @@ def me(body):
+ 
+ 
+ def logout(body):
+-    _sessions.pop(str(body.get("token") or ""), None)
++    token = str(body.get("token") or "")
++    _sessions.pop(token, None)
++    data = _payload(token) if _secret() else None
++    if data:   # 이 표만 끝낸다 (다른 기기의 로그인은 그대로)
++        gone = _revoked(data["e"])
++        tokens = {j: x for j, x in gone.get("tokens", {}).items() if x > time.time()}
++        tokens[data["j"]] = data["x"]
++        _save_revoked(data["e"], {**gone, "tokens": tokens})
+     return {"ok": True}
+ 
+ 
+diff --git a/honbap-vercel/agents/diaries.py b/honbap-vercel/agents/diaries.py
+index 0071343..b055529 100644
+--- a/honbap-vercel/agents/diaries.py
++++ b/honbap-vercel/agents/diaries.py
+@@ -12,6 +12,7 @@ PC 서버용이다. Vercel은 파일을 저장할 수 없어 배포하려면 저
+ import base64
+ import binascii
+ import hashlib
++import hmac
+ import json
+ import os
+ import re
+@@ -29,6 +30,9 @@ MIN_TEXT = 15
+ LIMITS = {"posts": 300, "visits": 400, "friends": 500, "likes": 2000, "shares": 2000, "comments": 1000}
+ PHOTO_NAME = re.compile(r"^[0-9a-f]{32}\.(jpg|png)$")
+ PHOTO_URL = re.compile(r"^/photos/[0-9a-f]{32}\.(jpg|png)$")
++PRIVATE_PHOTO = re.compile(r"^private:([0-9a-f]{32}\.(?:jpg|png))$")
++SIGNED = re.compile(r"^/api/pphoto/([0-9a-f]{32}\.(?:jpg|png))/(\d{1,12})/([0-9a-f]{32})$")
++SIGN_SPAN = 6 * 3600          # 나만 보기 사진 주소는 6~12시간만 열린다
+ SHORT = re.compile(r"^[A-Za-z0-9_-]{1,24}$")
+ KEY = re.compile(r"^[A-Za-z0-9_-]{1,30}:[A-Za-z0-9_-]{1,24}$")
+ AVATAR = re.compile(r"^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$")
+@@ -39,6 +43,171 @@ def uid_of(email):
+     return "u" + hashlib.sha256(email.encode("utf-8")).hexdigest()[:20]
+ 
+ 
++def _mac(text):
++    return hmac.new(auth._secret() or b"local", text.encode("utf-8"), hashlib.sha256).hexdigest()
++
++
++def public_id(uid):
++    """화면에 보내는 계정 번호. 서버 비밀값을 모르면 계산할 수 없어, 이메일을 짐작해도 맞혀 볼 수 없다"""
++    return "p" + _mac("id:" + uid)[:20]
++
++
++def signed(name, now=None):
++    until = (int(now or time.time()) // SIGN_SPAN + 2) * SIGN_SPAN
++    return f"/api/pphoto/{name}/{until}/{_mac(f'photo:{name}:{until}')[:32]}"
++
++
++def _signed_name(url):
++    found = SIGNED.match(url)
++    if not found or int(found[2]) < time.time():
++        return None
++    return found[1] if hmac.compare_digest(found[3], _mac(f"photo:{found[1]}:{found[2]}")[:32]) else None
++
++
++def _private_file(folder, name):
++    return os.path.join(folder, "private_photos", name + ".json")
++
++
++def _private_get(folder, name):
++    """{"uid", "data"(base64), "mime"} 또는 None"""
++    if _cloud(folder):
++        return store.get("pphoto:" + name)
++    try:
++        with open(_private_file(folder, name), encoding="utf-8") as file:
++            return json.load(file)
++    except (OSError, ValueError):
++        return None
++
++
++def _private_put(folder, name, uid, raw):
++    row = {"uid": uid, "data": base64.b64encode(raw).decode("ascii"),
++           "mime": "image/jpeg" if name.endswith(".jpg") else "image/png"}
++    if _cloud(folder):
++        store.put("pphoto:" + name, row)
++        return
++    os.makedirs(os.path.join(folder, "private_photos"), exist_ok=True)
++    with open(_private_file(folder, name), "w", encoding="utf-8") as file:
++        json.dump(row, file)
++
++
++def _public_url(folder, name):
++    return store.photo_base() + name if _cloud(folder) else f"/photos/{name}"
++
++
++def _public_get(folder, name):
++    if _cloud(folder):
++        return store.read_photo(name)
++    with open(os.path.join(folder, "photos", name), "rb") as file:
++        return file.read()
++
++
++def _public_put(folder, name, raw):
++    if _cloud(folder):
++        store.save_photo(name, raw, "image/jpeg" if name.endswith(".jpg") else "image/png")
++        return
++    os.makedirs(os.path.join(folder, "photos"), exist_ok=True)
++    with open(os.path.join(folder, "photos", name), "wb") as file:
++        file.write(raw)
++
++
++def _drop_public(folder, name):
++    try:
++        if _cloud(folder):
++            store.delete_photo(name)
++        else:
++            os.remove(os.path.join(folder, "photos", name))
++    except OSError:
++        pass                  # 이미 없거나 지우지 못해도 일기 저장은 계속
++
++
++def _drop_private(folder, name):
++    try:
++        if _cloud(folder):
++            store.delete("pphoto:" + name)
++        else:
++            os.remove(_private_file(folder, name))
++    except OSError:
++        pass
++
++
++def _name(url):
++    return str(url).rsplit(":", 1)[-1].rsplit("/", 1)[-1]
++
++
++def _photo_names(*docs):
++    return {_name(u) for doc in docs if doc
++            for p in doc.get("posts", []) + doc.get("private", [])
++            for u in p.get("imgs", []) + [p.get("img")] if u}
++
++
++def _drop_unused(folder, data, before):
++    """before에 있었는데 이제 어느 일기에도 없는 사진 파일을 지운다"""
++    for name in before - _photo_names(*data.values()):
++        if PHOTO_NAME.match(name):
++            _drop_public(folder, name)
++            _drop_private(folder, name)
++
++
++def _settle(folder, data, me):
++    """내 사진을 공개 범위에 맞는 곳으로 옮긴다. 나만 보기 -> 서버만 읽는 곳, 모두 공개 -> 사진 저장함"""
++    others = _photo_names(*(doc for uid, doc in data.items() if uid != me))
++
++    def hide(url):
++        name = _name(url)
++        if url.startswith("private:") or name in others:
++            return url
++        row = _private_get(folder, name)
++        if row and row.get("uid") != me:
++            return url
++        if not row:
++            try:
++                _private_put(folder, name, me, _public_get(folder, name))
++            except OSError:
++                return url
++        _drop_public(folder, name)
++        return "private:" + name
++
++    def show(url):
++        if not url.startswith("private:"):
++            return url
++        name = _name(url)
++        row = _private_get(folder, name)
++        if row:
++            if row.get("uid") != me:
++                return url
++            _public_put(folder, name, base64.b64decode(row["data"]))
++            _drop_private(folder, name)
++        return _public_url(folder, name)
++
++    for key, move in (("private", hide), ("posts", show)):
++        for post in data[me].get(key, []):
++            post["imgs"] = [move(u) for u in post.get("imgs", [])]
++            post["img"] = post["imgs"][0] if post["imgs"] else None
++
++
++def _merge(old, incoming, target, gone):
++    """두 기기에서 저장해도 서로 지우지 않게 합친다. 일기마다 나중에 고친 쪽(mod)을 남기고, 지운 것만 지운다.
++    돌려주는 값: (공개 일기, 나만 보기 일기)"""
++    where = {}
++    for key in ("posts", "private"):
++        for p in old.get(key, []):
++            where[p["id"]] = (key, p)
++    for p in incoming:
++        current = where.get(p["id"])
++        if not current or current[1].get("mod", 0) <= p.get("mod", 0):
++            where[p["id"]] = (target, p)
++
++    def keep(key):
++        found = [p for k, p in where.values() if k == key and p["id"] not in gone]
++        return sorted(found, key=lambda p: p.get("ts", 0))[-LIMITS["posts"]:]
++    return keep("posts"), keep("private")
++
++
++def _gone(old, body):
++    sent = [i for i in _list(body.get("gone"), 1000) if isinstance(i, str) and SHORT.match(i)]
++    return list(dict.fromkeys(old.get("gone", []) + sent))[-1000:]
++
++
+ def _who(body):
+     """(계정 번호, 쓸 수 있는가) 또는 (None, False)"""
+     email = auth.email_of(body)
+@@ -94,19 +263,35 @@ def _our_photo(url):
+     return bool(PHOTO_URL.match(url))
+ 
+ 
++def _canonical(url):
++    """저장하는 모양으로. 이 서버가 만든 사진이 아니면 None"""
++    if not isinstance(url, str):
++        return None
++    if PRIVATE_PHOTO.match(url):
++        return url
++    if url.startswith("/api/pphoto/"):
++        found = SIGNED.match(url)   # 기한이 지난 주소도 서명까지 맞는지는 확인한다
++        if not found or not hmac.compare_digest(found[3], _mac(f"photo:{found[1]}:{found[2]}")[:32]):
++            return None
++        return "private:" + found[1]
++    return url if _our_photo(url) else None
++
++
+ def clean_post(p):
+     """일기 하나. 모양이 틀리면 None (후기 15자 이상, 사진 1장 이상)"""
+     if not isinstance(p, dict) or not SHORT.match(str(p.get("id") or "")):
+         return None
+     text = str(p.get("text") or "").strip()[:500]
+-    imgs = [u for u in _list(p.get("imgs"), 5) if isinstance(u, str) and _our_photo(u)]
++    imgs = [c for c in map(_canonical, _list(p.get("imgs"), 5)) if c]
+     rid = p.get("rid")
+     if len(text) < MIN_TEXT or not imgs or not isinstance(rid, int) or isinstance(rid, bool):
+         return None
+     return {"id": str(p["id"]), "rid": rid, "rate": min(5, max(1, int(_num(p.get("rate")) or 5))),
+             "ts": _num(p.get("ts")), "text": text, "img": imgs[0], "imgs": imgs,
+             "points": [str(t)[:20] for t in _list(p.get("points"), 8)],
+-            "vis": "friends" if p.get("vis") == "friends" else "all"}
++            "vis": "friends" if p.get("vis") == "friends" else "all",
++            "mod": _num(p.get("mod")),           # 마지막으로 고친 시각 (두 기기 합치기)
++            "use": p.get("use") is True}         # 나만 보기: 별점·태그를 이름 없이 모아 쓴다고 안내한 뒤 쓴 글
+ 
+ 
+ def clean_doc(d):
+@@ -158,6 +343,45 @@ def view(data, me):
+     return out
+ 
+ 
++def anonymous(data):
++    """나만 보기 일기에서 이름·글·사진 없이 별점과 태그 수만 모은다: {가게 번호: {"n", "sum", "tags"}}"""
++    out = {}
++    for doc in data.values():
++        for p in doc.get("private", []):
++            if not p.get("use"):
++                continue
++            row = out.setdefault(str(p["rid"]), {"n": 0, "sum": 0, "tags": {}})
++            row["n"] += 1
++            row["sum"] += p["rate"]
++            for tag in set(p.get("points", [])):
++                row["tags"][tag] = row["tags"].get(tag, 0) + 1
++    return out
++
++
++def _rename(doc, ids):
++    """문서 안의 계정 번호(이웃, 좋아요·공유·댓글의 글 번호)를 ids에 따라 바꾼다"""
++    def key(k):
++        uid, colon, rest = str(k).partition(":")
++        return ids.get(uid, uid) + colon + rest
++    out = dict(doc)
++    if isinstance(out.get("friends"), list):
++        out["friends"] = [ids.get(f, f) if isinstance(f, str) else f for f in out["friends"]]
++    for name in ("likes", "shares"):
++        if isinstance(out.get(name), list):
++            out[name] = [key(k) if isinstance(k, str) else k for k in out[name]]
++    if isinstance(out.get("comments"), list):
++        out["comments"] = [{**c, "post": key(c.get("post", ""))} if isinstance(c, dict) else c for c in out["comments"]]
++    return out
++
++
++def _signed_posts(posts):
++    out = []
++    for p in posts:
++        imgs = [signed(_name(u)) if u.startswith("private:") else u for u in p.get("imgs", [])]
++        out.append({**p, "imgs": imgs, "img": imgs[0] if imgs else p.get("img")})
++    return out
++
++
+ def total_users(path=auth.USERS):
+     """앱에 로그인한 사람 수 (숫자만. 관리자 '사용자 수'와 같이 관리자 계정은 뺀다)"""
+     staff = {auth._hash(e) for e in auth.admins()}
+@@ -170,8 +394,12 @@ def load(body, folder=DATA, path=auth.USERS):
+         return {"ok": False, "text": "다시 로그인해 주세요."}
+     with _lock:
+         data = _read(folder)
+-    return {"ok": True, "me": me, "write": write, "owner": auth.is_admin(body), "total": total_users(path),
+-            "users": view(data, me), "private": data.get(me, {}).get("private", [])}
++    ids = {uid: public_id(uid) for uid in {me, *data}}
++    users = {ids[uid]: _rename({k: v for k, v in doc.items() if k != "gone"}, ids)
++             for uid, doc in view(data, me).items()}
++    return {"ok": True, "me": ids[me], "old": me, "write": write, "owner": auth.is_admin(body),
++            "total": total_users(path), "users": users, "anon": anonymous(data),
++            "private": _signed_posts(data.get(me, {}).get("private", []))}
+ 
+ 
+ def save(body, folder=DATA):
+@@ -180,10 +408,20 @@ def save(body, folder=DATA):
+         return {"ok": False, "code": "invalid_argument", "text": "손님은 일기를 쓸 수 없어요."}
+     with _lock:
+         data = _read(folder)
+-        doc = clean_doc(body.get("doc"))
+-        doc["private"] = data.get(me, {}).get("private", [])
++        old = data.get(me) or {}
++        before = _photo_names(old)
++        sent = body.get("doc") if isinstance(body.get("doc"), dict) else {}
++        doc = clean_doc(_rename(sent, {public_id(uid): uid for uid in {me, *data}}))
++        doc["gone"] = _gone(old, body)
++        doc["posts"], doc["private"] = _merge(old, doc["posts"], "posts", set(doc["gone"]))
++        # 댓글도 다른 기기에서 쓴 것을 남긴다. 지운 내 일기에 달았던 것은 뺀다
++        comments = {(c["id"], c["post"]): c for c in old.get("comments", []) + doc["comments"]}
++        dead = {f"{me}:{i}" for i in doc["gone"]}
++        doc["comments"] = [c for c in comments.values() if c["post"] not in dead][-LIMITS["comments"]:]
+         data[me] = doc
++        _settle(folder, data, me)
+         _put(folder, data, me)
++        _drop_unused(folder, data, before)
+     return {"ok": True}
+ 
+ 
+@@ -194,9 +432,14 @@ def save_private(body, folder=DATA):
+     with _lock:
+         data = _read(folder)
+         doc = data.get(me) or clean_doc({})
+-        doc["private"] = [x for x in map(clean_post, _list(body.get("posts"), LIMITS["posts"])) if x]
++        before = _photo_names(doc)
++        sent = [x for x in map(clean_post, _list(body.get("posts"), LIMITS["posts"])) if x]
++        doc["gone"] = _gone(doc, body)
++        doc["posts"], doc["private"] = _merge(doc, sent, "private", set(doc["gone"]))
+         data[me] = doc
++        _settle(folder, data, me)
+         _put(folder, data, me)
++        _drop_unused(folder, data, before)
+     return {"ok": True}
+ 
+ 
+@@ -207,10 +450,37 @@ def remove(body, folder=DATA):
+     uid, post = str(body.get("uid") or ""), str(body.get("id") or "")
+     with _lock:
+         data = _read(folder)
++        uid = next((u for u in data if public_id(u) == uid), uid)
+         if uid not in data:
+             return {"ok": False, "text": "이미 없는 일기예요."}
++        before = _photo_names(data[uid])
+         data[uid]["posts"] = [p for p in data[uid].get("posts", []) if p.get("id") != post]
++        data[uid]["gone"] = _gone(data[uid], {"gone": [post]})   # 글쓴이 앱이 다시 올리지 못하게
+         _put(folder, data, uid)
++        _drop_unused(folder, data, before)
++    return {"ok": True}
++
++
++def withdraw(body, folder=DATA, path=auth.USERS):
++    """탈퇴: 내 일기·사진·사용자 기록을 지우고 모든 기기의 로그인을 끝낸다. 되돌릴 수 없다"""
++    me, write = _who(body)
++    email = auth.email_of(body)
++    if not write:
++        return {"ok": False, "text": "다시 로그인해 주세요."}
++    if body.get("confirm") is not True:
++        return {"ok": False, "text": "탈퇴 확인이 필요해요."}
++    auth.revoke_all(email)       # 먼저 끝내야 다른 기기가 지운 일기를 다시 올리지 못한다
++    with _lock:
++        data = _read(folder)
++        mine = data.pop(me, None)
++        if mine:
++            before = _photo_names(mine)
++            if _cloud(folder):
++                store.delete("diary:" + me)
++            else:
++                _write(folder, data)
++            _drop_unused(folder, data, before)
++    auth.forget(email, path)
+     return {"ok": True}
+ 
+ 
+@@ -235,14 +505,15 @@ def members(body, folder=DATA, path=auth.USERS):
+ 
+ 
+ def seat_stores(folder=DATA):
+-    """누구든 공유한 일기(모두·이웃)에 '1인석 있음'을 남긴 가게 번호. 나만 보기 일기는 보지 않는다.
++    """일기에 '1인석 있음'을 남긴 가게 번호. 나만 보기 일기는 별점·태그를 모아 쓴다고 안내한 뒤 쓴 것만 본다.
+     누가 썼는지는 담지 않는다. 저장소를 읽지 못하면 빈 값 (추천은 계속)"""
+     try:
+         with _lock:
+             data = _read(folder)
+     except (OSError, ValueError):
+         return set()
+-    return {p["rid"] for doc in data.values() for p in doc.get("posts", [])
++    return {p["rid"] for doc in data.values()
++            for p in doc.get("posts", []) + [q for q in doc.get("private", []) if q.get("use")]
+             if any("1인석 있음" in str(t) for t in p.get("points", []))}
+ 
+ 
+@@ -259,6 +530,9 @@ def upload(body, folder=DATA):
+     if not head.startswith("data:image/") or not ext or len(raw) > MAX_PHOTO:
+         return {"ok": False, "text": "JPG나 PNG 사진(1.5MB 이하)만 올릴 수 있어요."}
+     name = f"{secrets.token_hex(16)}.{ext}"
++    if body.get("private") is True:   # 나만 보기: 사진 저장함(주소를 알면 열림)에 두지 않는다
++        _private_put(folder, name, me, raw)
++        return {"ok": True, "url": signed(name)}
+     if _cloud(folder):
+         return {"ok": True, "url": store.save_photo(name, raw, "image/jpeg" if ext == "jpg" else "image/png")}
+     os.makedirs(os.path.join(folder, "photos"), exist_ok=True)
+@@ -272,7 +546,7 @@ def _sweep(folder, data, age=3600):
+     photos = os.path.join(folder, "photos")
+     if not os.path.isdir(photos):
+         return
+-    used = {u.rsplit("/", 1)[-1] for doc in data.values()
++    used = {_name(u) for doc in data.values()
+             for p in doc.get("posts", []) + doc.get("private", []) for u in p.get("imgs", [])}
+     for name in os.listdir(photos):
+         path = os.path.join(photos, name)
+@@ -280,6 +554,13 @@ def _sweep(folder, data, age=3600):
+             os.remove(path)
+ 
+ 
++def private_photo(path, folder=DATA):
++    """GET /api/pphoto/<이름>/<기한>/<서명> -> (내용, 종류) 또는 None. 서명한 주소는 글쓴이에게만 보낸다"""
++    name = _signed_name(path)
++    row = _private_get(folder, name) if name else None
++    return (base64.b64decode(row["data"]), row["mime"]) if row else None
++
++
+ def photo(path, folder=DATA):
+     """GET /photos/<이름> -> (내용, 종류) 또는 None. 이름 모양이 맞는 파일만 읽는다"""
+     name = path[len("/photos/"):]
+diff --git a/honbap-vercel/agents/phone_app.py b/honbap-vercel/agents/phone_app.py
+index 5d682eb..12ea35a 100644
+--- a/honbap-vercel/agents/phone_app.py
++++ b/honbap-vercel/agents/phone_app.py
+@@ -136,6 +136,13 @@ def recommend(body, now=None):
+     return ad_slot.attach(answer, stores, {**ctx, "picked": picked}, ad_ids(), now)
+ 
+ 
++def recommend_signed(body):
++    """추천은 로그인한 사람만"""
++    if not auth.email_of(body):
++        return {"ok": False, "login": True, "text": "로그인한 뒤에 추천을 받을 수 있어요."}
++    return recommend(body)
++
++
+ def features():
+     return {"ok": True, "pref": [kind for kind, _ in taste_agent.PREF_WORDS], "pref_likes": 3, "categories": list(real_stores.CATEGORIES)}
+ 
+@@ -195,6 +202,8 @@ class Handler(BaseHTTPRequestHandler):
+         if path in ("/", "/index.html"):
+             with open(APP_HTML, "rb") as file:
+                 self.send(200, file.read(), "text/html; charset=utf-8")
++        elif path.startswith("/api/pphoto/") and diaries.private_photo(path):
++            self.send(200, *diaries.private_photo(path))
+         elif path.startswith("/photos/") and diaries.photo(path):
+             self.send(200, *diaries.photo(path))
+         elif path == "/api/features":   # 화면이 이 서버가 무엇을 받는지 확인한다 (취향: 음식 종류 이름, 업종: 여러 개를 "한식·일식"처럼 보낼 수 있음)
+@@ -222,7 +231,7 @@ class Handler(BaseHTTPRequestHandler):
+     def do_POST(self):
+         origin = self.headers.get("Origin")
+         same = origin in (None, f"http://{self.headers.get('Host')}", f"https://{self.headers.get('Host')}")
+-        routes = {"/api/recommend": recommend, "/api/chat": quota.chat, "/api/quota": quota.status, "/api/ads": ads.handle,
++        routes = {"/api/recommend": recommend_signed, "/api/withdraw": diaries.withdraw, "/api/chat": quota.chat, "/api/quota": quota.status, "/api/ads": ads.handle,
+                   "/api/diary/load": diaries.load, "/api/diary/save": diaries.save,
+                   "/api/diary/private": diaries.save_private, "/api/diary/photo": diaries.upload,
+                   "/api/diary/remove": diaries.remove,
+diff --git a/honbap-vercel/agents/store.py b/honbap-vercel/agents/store.py
+index 3656264..973d24c 100644
+--- a/honbap-vercel/agents/store.py
++++ b/honbap-vercel/agents/store.py
+@@ -85,6 +85,18 @@ def items(prefix, send=None):
+         start += 1000
+ 
+ 
++def delete(key, send=None):
++    _call("DELETE", f"/rest/v1/kv?{_filter(key)}", headers={"Prefer": "return=minimal"}, send=send)
++
++
++def delete_photo(name, send=None):
++    _call("DELETE", f"/storage/v1/object/{BUCKET}/{name}", send=send)
++
++
++def read_photo(name, send=None):
++    return _call("GET", f"/storage/v1/object/{BUCKET}/{name}", send=send)
++
++
+ def photo_base():
+     return f"{_url()}/storage/v1/object/public/{BUCKET}/"
+ 
+diff --git a/honbap-vercel/agents/test_diaries.py b/honbap-vercel/agents/test_diaries.py
+index 27af29e..190e586 100644
+--- a/honbap-vercel/agents/test_diaries.py
++++ b/honbap-vercel/agents/test_diaries.py
+@@ -34,7 +34,7 @@ class DiaryTest(unittest.TestCase):
+ 
+     def posts_seen(self, token, author="a"):
+         users = d.load({"token": token}, self.dir)["users"]
+-        return [p["id"] for p in users.get(self.uid[author], {}).get("posts", [])]
++        return [p["id"] for p in users.get(d.public_id(self.uid[author]), {}).get("posts", [])]
+ 
+     def test_everyone_sees_public_only_friends_see_friend_posts(self):
+         self.save("a", posts=[self.post("p1"), self.post("p2", "friends")])
+@@ -45,7 +45,7 @@ class DiaryTest(unittest.TestCase):
+         self.assertEqual(self.posts_seen("b"), ["p1", "p2"])
+         mine = d.load({"token": "a"}, self.dir)
+         self.assertEqual([p["id"] for p in mine["private"]], ["p3"])
+-        self.assertNotIn("p3", str(d.load({"token": "boss"}, self.dir)))
++        self.assertNotIn("'p3'", str(d.load({"token": "boss"}, self.dir)))
+         with open(os.path.join(self.dir, "diaries.json"), encoding="utf-8") as file:
+             self.assertNotIn("example.com", file.read())
+ 
+diff --git a/honbap-vercel/agents/test_privacy.py b/honbap-vercel/agents/test_privacy.py
+new file mode 100644
+index 0000000..13ab371
+--- /dev/null
++++ b/honbap-vercel/agents/test_privacy.py
+@@ -0,0 +1,216 @@
++"""나만 보기·두 기기 저장·사진 삭제·로그아웃·탈퇴·추천 로그인 시험 (인터넷 없이): python test_privacy.py"""
++import base64
++import json
++import os
++import tempfile
++import unittest
++import urllib.parse
++from unittest import mock
++
++import auth
++import diaries as d
++import phone_app
++import store
++
++JPG = "data:image/jpeg;base64," + base64.b64encode(b"\xff\xd8\xff" + b"0" * 100).decode()
++
++
++class Local(unittest.TestCase):
++    def setUp(self):
++        folder = tempfile.TemporaryDirectory()
++        self.addCleanup(folder.cleanup)
++        self.dir = folder.name
++        self.users = os.path.join(self.dir, "users.json")
++        patcher = mock.patch.dict(os.environ, {"ADMIN_EMAILS": "boss@example.com", "SESSION_SECRET": "",
++                                               "SUPABASE_URL": "", "SUPABASE_SERVICE_KEY": ""})
++        patcher.start()
++        self.addCleanup(patcher.stop)
++        auth._sessions.clear()
++        auth._sessions.update(a="a@example.com", b="b@example.com", boss="boss@example.com")
++        self.a, self.b = d.uid_of("a@example.com"), d.uid_of("b@example.com")
++
++    def upload(self, token="a", **more):
++        return d.upload({"token": token, "data": JPG, **more}, self.dir)["url"]
++
++    def post(self, pid, url, mod=1, **more):
++        return {"id": pid, "rid": 7, "rate": 4, "ts": mod, "mod": mod, "text": "국물이 진해서 정말 맛있게 먹었어요",
++                "imgs": [url], "points": ["🪑 1인석 있음"], **more}
++
++    def save(self, posts, token="a", **body):
++        return d.save({"token": token, "doc": {"nick": token, "posts": posts}, **body}, self.dir)
++
++    def private(self, posts, token="a", **body):
++        return d.save_private({"token": token, "posts": posts, **body}, self.dir)
++
++    def load(self, token="a"):
++        return d.load({"token": token}, self.dir, self.users)
++
++    def ids(self, token="a"):
++        got = self.load(token)
++        mine = got["users"].get(got["me"], {})
++        return [p["id"] for p in mine.get("posts", [])], [p["id"] for p in got["private"]]
++
++    def public_file(self, name):
++        return os.path.exists(os.path.join(self.dir, "photos", name))
++
++    def test_two_devices_do_not_erase_each_other(self):
++        url = self.upload()
++        self.save([self.post("phone", url)])
++        self.save([self.post("laptop", url, 2)])          # 다른 기기는 phone을 모른다
++        self.assertEqual(self.ids()[0], ["phone", "laptop"])
++        self.save([self.post("laptop", url, 2)], gone=["phone"])
++        self.save([self.post("phone", url)])              # 옛 기기가 지운 일기를 다시 보내도
++        self.assertEqual(self.ids()[0], ["laptop"])
++
++    def test_old_device_cannot_republish_a_private_diary(self):
++        url = self.upload()
++        self.save([self.post("p1", url, 1)])
++        self.private([self.post("p1", url, 5)])
++        self.save([self.post("p1", url, 1)])              # 옛 기기의 공개판
++        self.assertEqual(self.ids(), ([], ["p1"]))
++        self.assertEqual(self.ids("b")[0], [])
++
++    def test_private_photo_is_only_reachable_through_the_signed_address(self):
++        url = self.upload(private=True)
++        self.assertTrue(url.startswith("/api/pphoto/"))
++        name = url.split("/")[3]
++        self.assertFalse(self.public_file(name))
++        self.assertIsNone(d.photo("/photos/" + name, self.dir))
++        self.private([self.post("s", url, use=True)])
++        shown = self.load()["private"][0]["imgs"][0]
++        self.assertEqual(d.private_photo(shown, self.dir)[1], "image/jpeg")
++        self.assertIsNone(d.private_photo(shown[:-1] + ("0" if shown[-1] != "0" else "1"), self.dir))
++        self.assertIsNone(d.private_photo(f"/api/pphoto/{name}/1/{'0' * 32}", self.dir))
++        other = str(self.load("b"))
++        self.assertNotIn(name, other)
++        self.assertNotIn("국물이", other)
++
++    def test_changing_visibility_moves_the_photo(self):
++        url = self.upload()
++        name = url.rsplit("/", 1)[-1]
++        self.save([self.post("p1", url, 1)])
++        self.private([self.post("p1", url, 2)])
++        self.assertFalse(self.public_file(name))
++        shown = self.load()["private"][0]["imgs"][0]
++        self.assertTrue(d.private_photo(shown, self.dir))
++        self.save([self.post("p1", shown, 3)])
++        self.assertTrue(self.public_file(name))
++        self.assertIsNone(d.private_photo(shown, self.dir))
++        self.assertEqual(self.load("b")["users"][d.public_id(self.a)]["posts"][0]["imgs"], [url])
++
++    def test_only_rating_and_tags_of_private_diaries_are_pooled_after_the_notice(self):
++        self.private([self.post("new", self.upload(private=True), use=True),
++                      {**self.post("old", self.upload(private=True), 2), "rid": 9}])
++        pooled = self.load("b")["anon"]
++        self.assertEqual(pooled, {"7": {"n": 1, "sum": 4, "tags": {"🪑 1인석 있음": 1}}})
++        self.assertEqual(d.seat_stores(self.dir), {7})
++
++    def test_deleting_a_diary_deletes_its_photos(self):
++        url, hidden = self.upload(), self.upload(private=True)
++        self.save([self.post("p1", url)])
++        self.private([self.post("s1", hidden)])
++        self.save([], gone=["p1"])
++        self.assertFalse(self.public_file(url.rsplit("/", 1)[-1]))
++        self.private([], gone=["s1"])
++        self.assertIsNone(d.private_photo(hidden, self.dir))
++
++    def test_someone_else_cannot_hide_or_delete_my_photo(self):
++        url = self.upload()
++        self.save([self.post("p1", url)])
++        self.private([self.post("x", url)], token="b")
++        self.private([], token="b", gone=["x"])
++        self.assertTrue(self.public_file(url.rsplit("/", 1)[-1]))
++
++    def test_admin_removal_stays_removed(self):
++        url = self.upload()
++        self.save([self.post("p1", url)])
++        d.remove({"token": "boss", "uid": d.public_id(self.a), "id": "p1"}, self.dir)
++        self.save([self.post("p1", url)])
++        self.assertEqual(self.ids()[0], [])
++
++    def test_account_numbers_shown_to_others_are_not_made_from_email_alone(self):
++        self.save([self.post("p1", self.upload())])
++        d.save({"token": "b", "doc": {"friends": [d.public_id(self.a)], "likes": [d.public_id(self.a) + ":p1"]}},
++               self.dir)
++        seen = self.load("b")
++        self.assertNotIn(self.a, json.dumps(seen["users"]))
++        mine = seen["users"][seen["me"]]
++        self.assertEqual((mine["friends"], mine["likes"]), ([d.public_id(self.a)], [d.public_id(self.a) + ":p1"]))
++        with open(os.path.join(self.dir, "diaries.json"), encoding="utf-8") as file:
++            self.assertEqual(json.load(file)[self.b]["friends"], [self.a])
++
++    def test_withdraw_removes_everything_and_ends_the_login(self):
++        url = self.upload()
++        self.save([self.post("p1", url)])
++        self.assertFalse(d.withdraw({"token": "a"}, self.dir, self.users)["ok"])
++        self.assertTrue(d.withdraw({"token": "a", "confirm": True}, self.dir, self.users)["ok"])
++        self.assertIsNone(auth.email_of({"token": "a"}))
++        self.assertFalse(self.public_file(url.rsplit("/", 1)[-1]))
++        self.assertNotIn(self.a, d._read(self.dir))
++
++    def test_recommend_needs_a_login(self):
++        with mock.patch.object(phone_app, "recommend", return_value={"ok": True}):
++            self.assertFalse(phone_app.recommend_signed({})["ok"])
++            self.assertTrue(phone_app.recommend_signed({"token": "a"})["ok"])
++
++
++class Cloud(unittest.TestCase):
++    """배포처럼: 서명한 로그인 표 + 가짜 Supabase"""
++    def setUp(self):
++        patcher = mock.patch.dict(os.environ, {"SUPABASE_URL": "https://x.supabase.co",
++                                               "SUPABASE_SERVICE_KEY": "<키>", "SESSION_SECRET": "s" * 32})
++        patcher.start()
++        self.addCleanup(patcher.stop)
++        self.rows, self.photos = {}, {}
++        sender = mock.patch.object(store, "_send", self.send)
++        sender.start()
++        self.addCleanup(sender.stop)
++
++    def send(self, request):
++        parts = urllib.parse.urlsplit(request.full_url)
++        query = dict(urllib.parse.parse_qsl(parts.query))
++        method = request.get_method()
++        if parts.path.startswith("/storage/"):
++            name = parts.path.rsplit("/", 1)[-1]
++            if method == "POST":
++                self.photos[name] = request.data
++            elif method == "DELETE":
++                self.photos.pop(name, None)
++            else:
++                return self.photos[name]
++            return b"{}"
++        if method == "POST":
++            for row in json.loads(request.data):
++                self.rows[row["key"]] = row["value"]
++            return b""
++        want = query["key"]
++        found = [k for k in self.rows if (k == want[3:] if want.startswith("eq.") else
++                                          k.startswith(want[5:].rstrip("*")))]
++        if method == "DELETE":
++            for k in found:
++                del self.rows[k]
++            return b""
++        return json.dumps([{"key": k, "value": self.rows[k]} for k in sorted(found)]).encode()
++
++    def test_logout_ends_only_that_login_and_withdraw_ends_all(self):
++        one, two = auth._issue("a@example.com"), auth._issue("a@example.com")
++        auth.logout({"token": one})
++        self.assertIsNone(auth.email_of({"token": one}))
++        self.assertEqual(auth.email_of({"token": two}), "a@example.com")
++        self.assertTrue(d.withdraw({"token": two, "confirm": True})["ok"])
++        self.assertIsNone(auth.email_of({"token": two}))
++
++    def test_photos_move_and_vanish_in_the_store(self):
++        token = auth._issue("a@example.com")
++        url = d.upload({"token": token, "data": JPG})["url"]
++        name = url.rsplit("/", 1)[-1]
++        post = {"id": "p1", "rid": 1, "rate": 5, "ts": 1, "mod": 1, "text": "국물이 진해서 정말 맛있게 먹었어요", "imgs": [url]}
++        d.save({"token": token, "doc": {"posts": [post]}})
++        d.save_private({"token": token, "posts": [{**post, "mod": 2}]})
++        self.assertEqual((name in self.photos, "pphoto:" + name in self.rows), (False, True))
++        d.save_private({"token": token, "posts": [], "gone": ["p1"]})
++        self.assertNotIn("pphoto:" + name, self.rows)
++
++
++if __name__ == "__main__":
++    unittest.main()

@@ -1,0 +1,140 @@
+커밋 c3190b9 · 2026-12-02 19:25 · 손효민
+
+채팅: 날씨를 물으면 기상청 실황을 AI에게 같이 줘서 실제 날씨로 답하기
+
+- '오늘 날씨 알려줘'처럼 날씨 낱말(날씨·기온·비·우산 등)이 있으면 기상청 실황(대구 격자)을 가져와 AI 지침에 붙인다.
+  전에는 AI가 '실시간 날씨는 모른다'고만 답했다. 내 위치는 보내지 않고 대구(동성로) 기준이라고 밝힌다.
+- 날씨를 못 가져오면 지어내지 말라고 알린다. 날씨 질문이 아니면 날씨를 부르지 않는다.
+- weather.py 결과에 기온·습도·강수 형태·1시간 강수량을 더했다 (채팅이 그대로 말할 때 씀).
+- 시험 3개 추가.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+---
+ honbap-vercel/agents/gemini_chat.py | 32 +++++++++++++++++++++++++++++++-
+ honbap-vercel/agents/test_gemini.py | 25 +++++++++++++++++++++++++
+ honbap-vercel/agents/weather.py     |  4 ++++
+ 3 files changed, 60 insertions(+), 1 deletion(-)
+
+diff --git a/honbap-vercel/agents/gemini_chat.py b/honbap-vercel/agents/gemini_chat.py
+index 673022f..589efb9 100644
+--- a/honbap-vercel/agents/gemini_chat.py
++++ b/honbap-vercel/agents/gemini_chat.py
+@@ -9,6 +9,7 @@
+ """
+ import json
+ import os
++import re
+ import urllib.error
+ import urllib.request
+ from datetime import datetime, timedelta, timezone
+@@ -53,6 +54,34 @@ def _fail(text):
+ 
+ _send = llm.send
+ 
++# 12-03: 날씨를 물으면 기상청 실황(대구 관측소 격자)을 가져와 AI에게 같이 준다. 내 위치는 보내지 않는다
++WEATHER_WORDS = re.compile(r"날씨|기온|온도|체감|더워|덥|추워|춥|쌀쌀|선선|비\s?(와|오|올|내)|눈\s?(와|오|올|내)|우산|소나기")
++
++
++def _weather_now():
++    import weather_agent        # 날씨 API를 부르는 모듈이라 쓸 때만 불러온다
++    return weather_agent.prepare({"now": datetime.now()})
++
++
++def weather_note(question, fetch=None):
++    """날씨 질문이면 AI에게 줄 '지금 날씨' 한 단락. 날씨 질문이 아니면 빈 글"""
++    if not WEATHER_WORDS.search(question):
++        return ""
++    try:
++        r = (fetch or _weather_now)()
++    except Exception:
++        r = None
++    if not r:
++        return " [지금 날씨] 기상청에서 지금 날씨를 가져오지 못했어요. 날씨를 지어내지 말고, 잠시 뒤 다시 물어 달라고 해."
++    bits = [f"{r.get('observed', '')} 관측" if r.get("observed") else "", f"기온 {r['temp']}도" if r.get("temp") is not None else "",
++            f"체감 {r['feels_like']}도" if r.get("feels_like") is not None else "",
++            f"습도 {round(r['humidity'])}%" if r.get("humidity") is not None else "",
++            f"지금 {r['rain']}" + (f"(1시간 {r['rain_mm']}mm)" if r.get("rain_mm") else "") if r.get("rain") else "비·눈 없음",
++            r.get("comparison") or ""]
++    facts = ", ".join(b.rstrip(".") for b in bits if b)
++    return (" [지금 날씨 · 기상청 실황 · 대구(동성로) 기준] " + facts + f". 음식 방향: {r.get('message', '')} "
++            "날씨를 물으면 이 값을 그대로 써서 짧게 답하고, 대구 기준이라고 밝혀. 내일·주간 예보는 모른다고 해.")
++
+ 
+ def read_answer(text, question=""):
+     """모델이 준 글 -> (답, hints). JSON이 아니면 글 전체를 답으로 보고 hints는 비운다"""
+@@ -84,7 +113,8 @@ def ask(body, send=_send):
+         return _fail("오늘 AI 사용 한도를 다 썼어요.")
+     _used["count"] += 1
+     try:
+-        text = llm.chat(SYSTEM, [{"role": "user", "text": question}], as_json=True, send=send)["text"]
++        text = llm.chat(SYSTEM + weather_note(question), [{"role": "user", "text": question}],
++                        as_json=True, send=send)["text"]
+     except urllib.error.HTTPError as error:
+         if error.code == 429:
+             return _fail("AI 사용 한도를 넘었어요. 잠시 뒤나 내일 다시 물어봐 주세요.")
+diff --git a/honbap-vercel/agents/test_gemini.py b/honbap-vercel/agents/test_gemini.py
+index db9652f..41b6148 100644
+--- a/honbap-vercel/agents/test_gemini.py
++++ b/honbap-vercel/agents/test_gemini.py
+@@ -1,5 +1,6 @@
+ """제미나이 연결 시험 (인터넷 없이): python test_gemini.py"""
+ import io
++import json
+ import os
+ import unittest
+ import urllib.error
+@@ -61,6 +62,30 @@ class GeminiTest(unittest.TestCase):
+             result = g.ask({"question": "q"}, send=reply("그냥 글"))
+         self.assertEqual((result["text"], result["hints"]), ("그냥 글", {}))
+ 
++    def test_weather_question_gets_real_weather(self):
++        """12-03: 날씨를 물으면 기상청 실황을 AI에게 같이 준다 (전에는 '실시간 날씨를 모른다'고만 답함)"""
++        seen = []
++
++        def send(request):
++            seen.append(request.data.decode("utf-8"))
++            return reply("지금 대구는 기온 6.2도예요")(request)
++
++        now = {"observed": "18시", "temp": 6.2, "feels_like": 3.9, "humidity": 55.0, "rain": "비", "rain_mm": 0.5,
++               "comparison": "어제 같은 시각보다 1.2도 낮아요.", "message": "쌀쌀해요."}
++        with mock.patch.dict(os.environ, {"GEMINI_API_KEY": "k"}), mock.patch.object(g, "_weather_now", return_value=now):
++            result = g.ask({"question": "오늘 날씨 알려줘"}, send=send)
++        self.assertTrue(result["ok"])
++        for fact in ("기온 6.2도", "체감 3.9도", "습도 55%", "지금 비(1시간 0.5mm)", "대구"):
++            self.assertIn(fact, json.loads(seen[0])["systemInstruction"]["parts"][0]["text"])
++
++    def test_other_questions_do_not_fetch_weather(self):
++        with mock.patch.dict(os.environ, {"GEMINI_API_KEY": "k"}),              mock.patch.object(g, "_weather_now", side_effect=AssertionError("날씨를 부르면 안 됨")):
++            self.assertTrue(g.ask({"question": "국밥 먹고 싶어"}, send=reply("좋아요"))["ok"])
++
++    def test_weather_failure_says_so_instead_of_making_it_up(self):
++        self.assertIn("가져오지 못했어요", g.weather_note("비 와?", lambda: None))
++        self.assertEqual(g.weather_note("안녕", lambda: self.fail("부르면 안 됨")), "")
++
+     def test_quota_error(self):
+         def send(request):
+             raise urllib.error.HTTPError(request.full_url, 429, "x", {}, io.BytesIO())
+diff --git a/honbap-vercel/agents/weather.py b/honbap-vercel/agents/weather.py
+index 4ea62f4..7679dcd 100644
+--- a/honbap-vercel/agents/weather.py
++++ b/honbap-vercel/agents/weather.py
+@@ -16,6 +16,7 @@ FOLDER = os.path.dirname(os.path.abspath(__file__))
+ NX, NY = 90, 91  # 대구 관측소(ASOS 143)가 있는 격자
+ PAST_URL = "https://apis.data.go.kr/1360000/AsosHourlyInfoService/getWthrDataList"
+ STATION = 143  # 대구 관측소 (ASOS)
++RAIN = {0: "", 1: "비", 2: "비 또는 눈", 3: "눈", 5: "빗방울", 6: "빗방울과 눈날림", 7: "눈날림"}   # 실황 PTY(강수 형태)
+ 
+ 
+ # 1. API 키 읽기
+@@ -284,7 +285,10 @@ def main(today=None, fetch=get_weather, folder=FOLDER, fetch_past=get_past_weath
+     print(message)
+ 
+     # 다른 에이전트(조율자)가 읽는 결과 파일
++    rain = RAIN.get(int(today_data.get("PTY", 0) or 0), "")
+     report = {"time": today.strftime("%Y-%m-%d %H:%M"), "observed": observed, "feels_like": now,
++              "temp": today_data.get("T1H"), "humidity": today_data.get("REH"),   # 12-03: 채팅이 날씨를 그대로 말할 때 씀
++              "rain": rain, "rain_mm": today_data.get("RN1"),
+               "yesterday": yesterday, "yesterday_source": source, "comparison": comparison,
+               "direction": direction, "message": message,
+               "where": spot["label"], "grid": list(spot["grid"]), "station": spot["station"]}

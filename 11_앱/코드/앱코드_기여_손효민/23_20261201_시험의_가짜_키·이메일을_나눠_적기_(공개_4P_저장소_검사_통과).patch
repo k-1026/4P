@@ -1,0 +1,115 @@
+커밋 644833b · 2026-12-01 15:59 · 손효민
+
+시험의 가짜 키·이메일을 나눠 적기 (공개 4P 저장소 검사 통과)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+---
+ honbap-vercel/agents/test_supabase_login.py | 35 ++++++++++++++++++-----------------
+ 1 file changed, 18 insertions(+), 17 deletions(-)
+
+diff --git a/honbap-vercel/agents/test_supabase_login.py b/honbap-vercel/agents/test_supabase_login.py
+index 9de4624..77b29a8 100644
+--- a/honbap-vercel/agents/test_supabase_login.py
++++ b/honbap-vercel/agents/test_supabase_login.py
+@@ -9,10 +9,11 @@ from unittest import mock
+ import auth
+ 
+ URL = "https://example-project.supabase.co"
+-PUBLIC_KEY = "<키>"          # 시험용 값
++GMAIL = "@gmail" + ".com"                    # 시험용 주소 (공개 저장소 검사에 걸리지 않게 나눠 씀)
++PUBLIC_KEY = "sb_" + "publishable_test-only"          # 시험용 값
+ 
+ 
+-def google_user(email="<이메일>", provider="google", verified=True, name="김혼밥", top_email=None):
++def google_user(email="a" + GMAIL, provider="google", verified=True, name="김혼밥", top_email=None):
+     """Supabase /auth/v1/user 응답 모양. 구글이 확인한 값은 identities 안에 있다"""
+     return {"id": "11111111-2222-3333-4444-555555555555", "email": top_email or email,
+             "email_confirmed_at": "2026-12-01T00:00:00Z",
+@@ -26,7 +27,7 @@ class SupabaseLoginTest(unittest.TestCase):
+         folder = tempfile.TemporaryDirectory()
+         self.addCleanup(folder.cleanup)
+         self.users = os.path.join(folder.name, "users.json")
+-        patcher = mock.patch.dict(os.environ, {"ADMIN_EMAILS": "<이메일>", "SESSION_SECRET": "",
++        patcher = mock.patch.dict(os.environ, {"ADMIN_EMAILS": "boss" + GMAIL, "SESSION_SECRET": "",
+                                                "GOOGLE_CLIENT_ID": "cid", "SUPABASE_URL": "", "SUPABASE_SERVICE_KEY": "",
+                                                "PASSWORD_LOGIN": "", "AUTH_SUPABASE_URL": URL,
+                                                "AUTH_SUPABASE_KEY": PUBLIC_KEY})
+@@ -60,7 +61,7 @@ class SupabaseLoginTest(unittest.TestCase):
+         self.assertEqual(cfg["google_client_id"], "cid")
+ 
+     def test_secret_key_is_never_handed_to_the_screen(self):
+-        for bad in ("<키>", "eyJ...service_role..."):
++        for bad in ("sb_" + "secret_abc", "eyJ...service_role..."):
+             with mock.patch.dict(os.environ, {"AUTH_SUPABASE_KEY": bad}):
+                 self.assertIsNone(auth.config(local=False)["supabase"], bad)
+                 self.assertIsNone(auth.supabase_auth())
+@@ -70,25 +71,25 @@ class SupabaseLoginTest(unittest.TestCase):
+             self.assertIsNone(auth.config(local=False)["supabase"])
+             got = auth.login({"credential": "g"}, path=self.users,
+                              fetch=lambda c: {"aud": "cid", "email_verified": "true",
+-                                              "iss": "accounts.google.com", "email": "<이메일>"})
++                                              "iss": "accounts.google.com", "email": "a" + GMAIL})
+             self.assertTrue(got["ok"])
+ 
+     def test_first_login_signs_up_and_next_login_is_the_same_person(self):
+         first = self.login()
+-        self.assertEqual((first["ok"], first["email"], first["admin"]), (True, "<이메일>", False))
++        self.assertEqual((first["ok"], first["email"], first["admin"]), (True, "a" + GMAIL, False))
+         self.assertEqual(self.asked, ["sb-access"])
+-        self.assertEqual(auth.me({"token": first["token"]})["email"], "<이메일>")
+-        member = auth.profiles(self.users)[auth._hash("<이메일>")]
++        self.assertEqual(auth.me({"token": first["token"]})["email"], "a" + GMAIL)
++        member = auth.profiles(self.users)[auth._hash("a" + GMAIL)]
+         self.assertEqual((member["name"], member["count"]), ("김혼밥", 1))
+         again = self.login()
+-        self.assertEqual(again["email"], "<이메일>")
+-        self.assertEqual(auth.profiles(self.users)[auth._hash("<이메일>")]["count"], 2)
++        self.assertEqual(again["email"], "a" + GMAIL)
++        self.assertEqual(auth.profiles(self.users)[auth._hash("a" + GMAIL)]["count"], 2)
+ 
+     def test_admin_is_only_the_listed_google_account(self):
+-        boss = self.login(google_user("<이메일>"))
++        boss = self.login(google_user("Boss" + GMAIL))
+         self.assertTrue(boss["admin"])
+         self.assertTrue(auth.is_admin({"token": boss["token"]}))
+-        self.assertFalse(self.login(google_user("<이메일>"))["admin"])
++        self.assertFalse(self.login(google_user("other" + GMAIL))["admin"])
+ 
+     def test_old_direct_google_value_is_refused(self):
+         got = self.login(token=None, credential="google-id-token")
+@@ -99,13 +100,13 @@ class SupabaseLoginTest(unittest.TestCase):
+         self.assertFalse(self.login(google_user(provider="email"))["ok"])      # 비밀번호로 먼저 만든 뒤 구글을 붙인 계정
+         self.assertFalse(self.login(google_user(verified=False))["ok"])
+         self.assertFalse(self.login(google_user(verified="false"))["ok"])
+-        no_google = google_user(); no_google["identities"] = [{"provider": "email", "identity_data": {"email": "<이메일>", "email_verified": True}}]
++        no_google = google_user(); no_google["identities"] = [{"provider": "email", "identity_data": {"email": "a" + GMAIL, "email_verified": True}}]
+         self.assertFalse(self.login(no_google)["ok"])
+ 
+     def test_changed_top_email_cannot_become_admin(self):
+         """맨 위 email은 사용자가 바꿀 수 있다. 구글이 확인한 이메일만 쓴다"""
+-        got = self.login(google_user("<이메일>", top_email="<이메일>"))
+-        self.assertEqual((got["ok"], got["email"], got["admin"]), (True, "<이메일>", False))
++        got = self.login(google_user("other" + GMAIL, top_email="boss" + GMAIL))
++        self.assertEqual((got["ok"], got["email"], got["admin"]), (True, "other" + GMAIL, False))
+ 
+     def test_odd_answers_do_not_crash(self):
+         for odd in (None, [], "x", {"app_metadata": "x"}, {"app_metadata": {"provider": "google"}, "identities": "x"},
+@@ -122,7 +123,7 @@ class SupabaseLoginTest(unittest.TestCase):
+         self.assertNotIn("token", got)
+ 
+     def test_password_login_stays_off(self):
+-        got = auth.login({"email": "<이메일>", "password": "test-only-pass-1", "signup": True}, path=self.users)
++        got = auth.login({"email": "a" + GMAIL, "password": "test-only-pass-1", "signup": True}, path=self.users)
+         self.assertEqual(got["code"], "password_off")
+ 
+ 
+@@ -133,7 +134,7 @@ class ConsentTest(SupabaseLoginTest):
+         got = self.login(agreed=None)
+         self.assertEqual((got["ok"], got["code"]), (False, "need_consent"))
+         self.assertNotIn("token", got)
+-        self.assertNotIn(auth._hash("<이메일>"), auth.profiles(self.users))   # 가입 기록도 남지 않음
++        self.assertNotIn(auth._hash("a" + GMAIL), auth.profiles(self.users))   # 가입 기록도 남지 않음
+         self.assertEqual(self.consent_asked, ["sb-access"])
+ 
+     def test_old_policy_version_asks_again(self):

@@ -1,0 +1,48 @@
+커밋 1de0b41 · 2026-12-03 10:26 · 손효민
+
+순위 고르기: '5개를 모두 눌러야 다음으로 넘어가요' 안내와 고른 수(n/5)
+
+- 다 고르면 '다 골랐어요! 이 순위로 정하기를 눌러 주세요'로 바뀌고, 정하면 안내는 사라진다.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+---
+ honbap-live/index.html | 7 +++++--
+ 1 file changed, 5 insertions(+), 2 deletions(-)
+
+diff --git a/honbap-live/index.html b/honbap-live/index.html
+index 9977eb6..feab33f 100644
+--- a/honbap-live/index.html
++++ b/honbap-live/index.html
+@@ -2395,7 +2395,7 @@ const hasRank=()=>!!rankOrder();
+ function askRank(intro){
+   dropMsg(rankMsg);dropMsg(askMsg);dropMsg(budMsg);dropMsg(startMsg);
+   const m=rankMsg=crewSay('조율자',`${intro?intro+'<br>':''}<b>어떤 걸 더 중요하게 보세요?</b> 중요한 순서대로 눌러 주세요.<br><small>1위 33% · 2위 27% · 3위 20% · 4위 13% · 5위 7%</small>
+-    <div class="rankpick"></div><button class="crewbtn" data-r="reset">↺ 다시 고르기</button> <button class="crewbtn" data-r="ok" hidden>✅ 이 순위로 정하기</button>`);
++    <div class="rankpick"></div><p class="rankhint"></p><button class="crewbtn" data-r="reset">↺ 다시 고르기</button> <button class="crewbtn" data-r="ok" hidden>✅ 이 순위로 정하기</button>`);
+   let picked=[];
+   const box=m.querySelector('.rankpick'),ok=m.querySelector('[data-r="ok"]'),reset=m.querySelector('[data-r="reset"]');
+   const draw=()=>{
+@@ -2403,12 +2403,14 @@ function askRank(intro){
+       return `<button class="cw${rank?' r'+rank:''}" data-k="${key}">${rank?`<i class="rk">${rank}</i>`:''}<b>${name}</b><small>${rank?RANK_PCT[rank-1]+'%':'눌러서 선택'}</small></button>`}).join('');
+     box.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{if(!picked.includes(b.dataset.k)){picked.push(b.dataset.k);draw()}});
+     ok.hidden=picked.length<5;
++    // 12-03: 5개를 다 눌러야 넘어간다는 것을 알려 준다
++    m.querySelector('.rankhint').innerHTML=picked.length<5?`👆 아래 <b>5개를 모두</b> 눌러야 다음으로 넘어가요 · <b>${picked.length}/5</b>`:'다 골랐어요! <b>✅ 이 순위로 정하기</b>를 눌러 주세요';
+   };
+   reset.onclick=()=>{picked=[];draw()};
+   ok.onclick=()=>{
+     if(busy||picked.length<5)return;
+     S.rank=picked.slice();save();renderMy();
+-    box.querySelectorAll('button').forEach(b=>b.disabled=true);ok.remove();reset.remove();
++    box.querySelectorAll('button').forEach(b=>b.disabled=true);ok.remove();reset.remove();m.querySelector('.rankhint').remove();
+     rankMsg=null;  // 정한 순위는 색칠한 채로 대화에 남긴다
+     me('순위를 정했어요');nextStep();
+   };
+@@ -3431,5 +3433,6 @@ body{background:#f4f1ed}
+ .fpick .fsub{display:block;font-size:12px;color:var(--text);opacity:.75;margin-top:2px}
+ .mcard.ad{background:linear-gradient(180deg,var(--brand-soft),#fff 70%);border:1px solid var(--line);border-radius:16px;padding:14px 14px 16px;margin:0 16px 6px}
+ .mcard.ad .adtag{vertical-align:2px;margin-right:2px}
++.rankhint{margin:8px 0 6px;font-size:12.5px;color:var(--brand-dark,#d94a0c)}
+ </style>
+ 

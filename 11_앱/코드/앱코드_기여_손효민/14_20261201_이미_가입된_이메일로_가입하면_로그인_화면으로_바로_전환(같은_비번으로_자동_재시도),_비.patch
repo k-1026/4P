@@ -1,0 +1,410 @@
+커밋 b7d442b · 2026-12-01 11:18 · 손효민
+
+이미 가입된 이메일로 가입하면 로그인 화면으로 바로 전환(같은 비번으로 자동 재시도), 비밀번호 찾기(지메일 발송) 추가
+
+그리고 배포에서 지메일+비밀번호 로그인 직후 모든 요청이 막히던 버그 수정 (email_of의 @pw.local 차단 코드가 기능을 되살린 뒤에도 남아 있었음)
+
+Co-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>
+
+---
+ honbap-live/index.html                | 75 +++++++++++++++++++++++++++++++++++++++++++---------------
+ honbap-vercel/agents/auth.py          | 93 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++---
+ honbap-vercel/agents/phone_app.py     |  2 +-
+ honbap-vercel/agents/test_password.py | 97 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ 4 files changed, 244 insertions(+), 23 deletions(-)
+
+diff --git a/honbap-live/index.html b/honbap-live/index.html
+index 10dcb54..4a7c4d3 100644
+--- a/honbap-live/index.html
++++ b/honbap-live/index.html
+@@ -1429,43 +1429,80 @@ function signedIn(r){
+ async function tryLogin(body){
+   let r;try{r=await post('/api/login',body)}catch(e){r={ok:false,text:'서버에 연결하지 못했어요.'}}
+   if(r.ok)signedIn(r);else{const m=$('#gateMsg');if(m)m.textContent=r.text}
++  return r;
+ }
+ // 지메일 주소 + 이 앱의 비밀번호로 가입·로그인 (구글 로그인과는 따로인 계정). 비밀번호는 서버에 보내기만 하고 화면·저장소에 남기지 않는다
+ // 처음 들어온 사람이 많을 것을 생각해 가입 화면을 기본으로 보여 준다
+-const pwForm=`<div class="pwbox"><p>또는 지메일 주소로 가입하고 시작해요</p>
++function pwForm(cfg){
++  return `<div class="pwbox"><p>또는 지메일 주소로 가입하고 시작해요</p>
+   <input type="email" id="pwEmail" placeholder="지메일 주소 (@gmail.com)" autocomplete="username" aria-label="지메일 주소">
+   <input type="password" id="pwPass" placeholder="이 앱 비밀번호 (8자 이상, 새로 만들기)" autocomplete="new-password" aria-label="비밀번호" maxlength="128">
+   <input type="password" id="pwPass2" placeholder="비밀번호 한 번 더" autocomplete="new-password" aria-label="비밀번호 확인" maxlength="128">
+   <button type="button" class="cta" id="pwGo">가입하고 시작하기</button>
+   <button type="button" class="help" id="pwMode">이미 가입했어요 · 로그인</button>
+-  <small id="pwNote"><b>구글 비밀번호를 넣지 마세요.</b> 이 앱에서만 쓸 새 비밀번호를 만드는 거예요. 확인 메일을 보내지 않고, 잊으면 되찾을 수 없어요. 같은 주소라도 구글 로그인과는 따로인 계정이에요.</small></div>`;
+-function bindPw(){
++  ${cfg.reset?'<button type="button" class="help" id="pwForgot" hidden>비밀번호를 잊으셨어요?</button>':''}
++  <small id="pwNote"><b>구글 비밀번호를 넣지 마세요.</b> 이 앱에서만 쓸 새 비밀번호를 만드는 거예요. ${cfg.reset?'비밀번호를 잊으면 위의 "비밀번호를 잊으셨어요?"로 재설정 메일을 받을 수 있어요.':'확인 메일을 보내지 않고, 잊으면 되찾을 수 없어요.'} 같은 주소라도 구글 로그인과는 따로인 계정이에요.</small></div>`;
++}
++async function forgotPassword(){
++  const email=$('#pwEmail').value.trim(),say=t=>{const m=$('#gateMsg');if(m)m.textContent=t};
++  if(!/@gmail\.com$/i.test(email)){say('먼저 위에 지메일 주소를 적어 주세요.');return}
++  $('#pwForgot').disabled=true;
++  let r;try{r=await post('/api/reset-request',{email})}catch(e){r={ok:false,text:'서버에 연결하지 못했어요.'}}
++  say(r.text);
++  if($('#pwForgot'))$('#pwForgot').disabled=false;
++}
++function bindPw(cfg){
+   if(!$('#pwGo'))return;
+   let signup=true,busy=false;
++  const say=t=>{const m=$('#gateMsg');if(m)m.textContent=t};
++  const setMode=s=>{
++    signup=s;
++    $('#pwPass2').hidden=!signup;
++    $('#pwPass').autocomplete=signup?'new-password':'current-password';
++    $('#pwPass').placeholder=signup?'이 앱 비밀번호 (8자 이상, 새로 만들기)':'이 앱 비밀번호';
++    $('#pwGo').textContent=signup?'가입하고 시작하기':'로그인';
++    $('#pwMode').textContent=signup?'이미 가입했어요 · 로그인':'처음이에요 · 지메일 주소로 가입하기';
++    if($('#pwForgot'))$('#pwForgot').hidden=signup;
++  };
+   const go=async()=>{
+     if(busy)return;
+     const email=$('#pwEmail').value.trim(),password=$('#pwPass').value;
+-    const say=t=>{const m=$('#gateMsg');if(m)m.textContent=t};
+     if(!/@gmail\.com$/i.test(email)||password.length<8){say('@gmail.com 주소와 8자 이상의 비밀번호를 적어 주세요.');return}
+     if(signup&&password!==$('#pwPass2').value){say('비밀번호 두 개가 서로 달라요.');return}
+     busy=true;$('#pwGo').disabled=true;say('');
+-    await tryLogin({email,password,signup});
++    let r=await tryLogin({email,password,signup});
++    if(r&&!r.ok&&signup&&r.code==='already_signed_up'){   // 이미 있는 이메일이면 바로 로그인 화면으로 바꿔서 같은 비밀번호로 시도
++      setMode(false);say('이미 가입된 이메일이에요. 로그인할게요…');
++      r=await tryLogin({email,password,signup:false});
++    }
++    if(r&&!r.ok)say(r.text);
+     busy=false;if($('#pwGo'))$('#pwGo').disabled=false;
+   };
+-  $('#pwMode').onclick=()=>{
+-    signup=!signup;
+-    $('#pwPass2').hidden=!signup;
+-    $('#pwPass').autocomplete=signup?'new-password':'current-password';
+-    $('#pwPass').placeholder=signup?'이 앱 비밀번호 (8자 이상, 새로 만들기)':'이 앱 비밀번호';
+-    $('#gateGo')&&0;$('#pwGo').textContent=signup?'가입하고 시작하기':'로그인';
+-    $('#pwMode').textContent=signup?'이미 가입했어요 · 로그인':'처음이에요 · 지메일 주소로 가입하기';
+-    $('#gateMsg').textContent='';
+-  };
+-  $('#pwPass2').hidden=!signup;
++  $('#pwMode').onclick=()=>{setMode(!signup);say('')};
+   $('#pwGo').onclick=go;
+   ['#pwEmail','#pwPass','#pwPass2'].forEach(id=>$(id).onkeydown=e=>{if(e.key==='Enter')go()});
++  if($('#pwForgot'))$('#pwForgot').onclick=forgotPassword;
++  setMode(true);
++}
++function showResetForm(token,email){
++  gate(`<p>새 비밀번호 만들기</p><p style="font-size:13px;color:var(--sub);word-break:break-all">${esc(email)}</p>
++    <input type="password" id="rsPass" placeholder="새 비밀번호 (8자 이상)" autocomplete="new-password" maxlength="128">
++    <input type="password" id="rsPass2" placeholder="새 비밀번호 한 번 더" autocomplete="new-password" maxlength="128">
++    <button type="button" class="cta" id="rsGo">비밀번호 바꾸기</button><p id="gateMsg" role="alert"></p>
++    <small>30분 안에만 쓸 수 있는 링크예요. 바꾸고 나면 이 계정의 다른 로그인은 모두 풀려요.</small>`);
++  const say=t=>$('#gateMsg').textContent=t;
++  $('#rsGo').onclick=async()=>{
++    const p1=$('#rsPass').value,p2=$('#rsPass2').value;
++    if(p1.length<8){say('비밀번호는 8자 이상으로 적어 주세요.');return}
++    if(p1!==p2){say('비밀번호 두 개가 서로 달라요.');return}
++    $('#rsGo').disabled=true;
++    let r;try{r=await post('/api/reset-confirm',{email,token,password:p1})}catch(e){r={ok:false,text:'서버에 연결하지 못했어요.'}}
++    if(r.ok){history.replaceState(null,'',location.pathname);signedIn(r)}else{say(r.text);$('#rsGo').disabled=false}
++  };
+ }
+ async function startAuth(){
++  const qs=new URLSearchParams(location.search),resetToken=qs.get('reset');
++  if(resetToken){showResetForm(resetToken,qs.get('a')||'');return}
+   if(!AUTH)gate('<p>불러오는 중…</p>');
+   let cfg;
+   try{
+@@ -1475,16 +1512,16 @@ async function startAuth(){
+       keepAuth(null)}
+   }catch(e){$('#authGate')?.remove();return}   // 로그인 서버가 없는 주소(화면만 연 미리보기)는 그대로 둔다
+   if(cfg.google_client_id){
+-    gate('<p>구글 계정으로 시작해요</p><div id="gbtn"></div>'+(cfg.password?pwForm:'')+'<p id="gateMsg" role="alert"></p><small>로그인하면 이메일·이름·닉네임·일기·사진을 저장하고, 관리자가 이메일·이름·닉네임을 확인할 수 있어요. 나만 보기 일기의 별점·태그는 이름 없이 모아 써요. 추천 설명과 채팅 답을 쓰려고 입력한 말, 고른 조건, 가게 정보를 AI(LLM) 회사에 보내요. 마이에서 탈퇴하면 지워져요.</small>');
++    gate('<p>구글 계정으로 시작해요</p><div id="gbtn"></div>'+(cfg.password?pwForm(cfg):'')+'<p id="gateMsg" role="alert"></p><small>로그인하면 이메일·이름·닉네임·일기·사진을 저장하고, 관리자가 이메일·이름·닉네임을 확인할 수 있어요. 나만 보기 일기의 별점·태그는 이름 없이 모아 써요. 추천 설명과 채팅 답을 쓰려고 입력한 말, 고른 조건, 가게 정보를 AI(LLM) 회사에 보내요. 마이에서 탈퇴하면 지워져요.</small>');
+     const sc=document.createElement('script');sc.src='https://accounts.google.com/gsi/client';sc.async=true;
+     sc.onload=()=>{google.accounts.id.initialize({client_id:cfg.google_client_id,callback:res=>tryLogin({credential:res.credential})});
+       google.accounts.id.renderButton($('#gbtn'),{theme:'outline',size:'large',text:'continue_with',locale:'ko',width:260})};
+     sc.onerror=()=>{$('#gateMsg').textContent='구글 로그인을 불러오지 못했어요.'};
+     document.head.appendChild(sc);
+-    bindPw();
++    bindPw(cfg);
+   }else if(cfg.test_mode){
+-    gate((cfg.password?pwForm:'<p>구글 로그인이 아직 설정되지 않았어요.</p>')+'<p id="gateMsg" role="alert"></p>');
+-    bindPw();
++    gate((cfg.password?pwForm(cfg):'<p>구글 로그인이 아직 설정되지 않았어요.</p>')+'<p id="gateMsg" role="alert"></p>');
++    bindPw(cfg);
+   }else if(cfg.guest){
+     gate(`<p>로그인 없이 둘러볼 수 있어요</p><button type="button" class="cta" id="gateGuest">손님으로 둘러보기</button><p id="gateMsg" role="alert"></p>
+       <small>시연용 공개 화면이에요. 개인정보는 적지 마세요. 관리자 기능은 쓸 수 없어요.</small>`);
+diff --git a/honbap-vercel/agents/auth.py b/honbap-vercel/agents/auth.py
+index b941f34..5564176 100644
+--- a/honbap-vercel/agents/auth.py
++++ b/honbap-vercel/agents/auth.py
+@@ -18,6 +18,8 @@ import time
+ import urllib.error
+ import urllib.parse
+ import urllib.request
++import smtplib
++from email.mime.text import MIMEText
+ 
+ import store
+ 
+@@ -35,6 +37,9 @@ PW_MIN, PW_MAX = 8, 128
+ PW_ROUNDS = 600_000
+ PW_TRIES, PW_LOCK = 5, 15 * 60     # 5번 틀리면 15분 잠금
+ PW_DAILY = 50                      # 하루에 새로 가입할 수 있는 수 (자동 가입 남용 방지)
++RESET_MIN = 30                     # 비밀번호 재설정 링크가 유효한 분
++RESET_COOLDOWN = 120                # 같은 계정이 다시 요청할 수 있을 때까지(초)
++RESET_DAILY = 5                     # 계정당 하루 재설정 요청 수
+ 
+ 
+ def shown(email):
+@@ -118,6 +123,8 @@ def forget(email, path=USERS):
+     key = _hash(email)
+     if email.endswith(PW):
+         _pw_put(key, None, path)
++        _pw_put("reset:" + key, None, path)
++        _pw_put("resetreq:" + key, None, path)
+     if store.cloud():
+         store.delete("user:" + key)
+         return
+@@ -134,7 +141,8 @@ def client_id():
+ 
+ 
+ def config(local):
+-    return {"ok": True, "password": bool(_secret()) or not store.cloud(), "google_client_id": client_id(), "test_mode": not client_id() and bool(local),
++    return {"ok": True, "password": bool(_secret()) or not store.cloud(), "reset": reset_ready(),
++            "google_client_id": client_id(), "test_mode": not client_id() and bool(local),
+             "guest": guest_allowed() and not local}
+ 
+ 
+@@ -273,7 +281,7 @@ def _password_login(body, path):
+     saved = _pw_get(key, path)
+     if body.get("signup") is True:
+         if saved:
+-            return no("이미 가입한 이메일이에요. 로그인해 주세요.")
++            return {"ok": False, "code": "already_signed_up", "text": "이미 가입한 이메일이에요. 로그인해 주세요."}
+         if password.lower() == email or len(set(password)) < 4:
+             return no("너무 쉬운 비밀번호예요. 다른 것을 써 주세요.")
+         if not _signup_room(path):
+@@ -298,6 +306,85 @@ def _password_login(body, path):
+     return {"ok": True, "token": _issue(who), "email": email, "admin": False}
+ 
+ 
++def _smtp_env():
++    host = os.environ.get("SMTP_HOST", "smtp.gmail.com").strip()
++    port = int((os.environ.get("SMTP_PORT", "").strip() or "587"))
++    user = os.environ.get("SMTP_USER", "").strip()
++    password = os.environ.get("SMTP_PASS", "").strip()
++    return host, port, user, password, os.environ.get("SMTP_FROM", "").strip() or user
++
++
++def reset_ready():
++    """메일을 보낼 수 있게 설정됐는지 (SMTP_USER·SMTP_PASS 환경 변수)"""
++    *_, user, password, _ = _smtp_env()
++    return bool(user and password)
++
++
++def _deliver(to_email, subject, body):
++    """구글 계정의 '앱 비밀번호'로 보낸다 (gmail.com이 기본. 표준 라이브러리 smtplib만 쓴다)"""
++    host, port, user, password, sender = _smtp_env()
++    msg = MIMEText(body, "plain", "utf-8")
++    msg["Subject"], msg["From"], msg["To"] = subject, sender, to_email
++    with smtplib.SMTP(host, port, timeout=10) as server:
++        server.starttls()
++        server.login(user, password)
++        server.sendmail(sender, [to_email], msg.as_string())
++
++
++def _reset_room(acct, path):
++    """너무 여러 번, 너무 자주 다시 요청하지 못하게"""
++    key, day = "resetreq:" + acct, time.strftime("%Y-%m-%d")
++    row = _pw_get(key, path) or {}
++    used = row.get("count", 0) if row.get("day") == day else 0
++    if row.get("until", 0) > time.time() or used >= RESET_DAILY:
++        return False
++    _pw_put(key, {"day": day, "count": used + 1, "until": time.time() + RESET_COOLDOWN}, path)
++    return True
++
++
++def request_reset(body, host, path=USERS, deliver=_deliver):
++    """{"email"} -> 가입 여부와 상관없이 늘 같은 글을 돌려준다 (계정 존재를 알리지 않는다)"""
++    email = str(body.get("email") or "").strip().lower()
++    if not EMAIL.match(email) or not email.endswith(PW_DOMAIN):
++        return {"ok": False, "text": "지메일(@gmail.com) 주소를 적어 주세요."}
++    sent = {"ok": True, "text": "그 지메일로 가입된 계정이 있으면 재설정 메일을 보냈어요. 메일함(스팸함도) 확인해 주세요."}
++    if not reset_ready() or not host:
++        return sent
++    who, acct = email + PW, _hash(email + PW)
++    if not _pw_get(acct, path) or not _reset_room(acct, path):
++        return sent
++    token = secrets.token_urlsafe(32)
++    _pw_put("reset:" + acct, {"hash": hashlib.sha256(token.encode()).hexdigest(),
++                              "until": time.time() + RESET_MIN * 60}, path)
++    link = f"https://{host}/?reset={token}&a={urllib.parse.quote(email)}"
++    try:
++        deliver(email, "혼밥친구 비밀번호 재설정",
++                f"비밀번호를 재설정하려면 아래 주소를 눌러 주세요 ({RESET_MIN}분 안에만 쓸 수 있어요).\n\n{link}\n\n"
++                "본인이 요청하지 않았다면 이 메일은 무시해 주세요.")
++    except (smtplib.SMTPException, OSError):
++        pass    # 못 보내도 같은 글을 돌려준다 (계정 존재 여부가 드러나지 않게)
++    return sent
++
++
++def confirm_reset(body, path=USERS):
++    """{"email", "token", "password"} -> 성공하면 로그인과 같은 모양, 아니면 {"ok": False, "text"}"""
++    email, token = str(body.get("email") or "").strip().lower(), str(body.get("token") or "")
++    password = body.get("password")
++    if not isinstance(password, str) or not PW_MIN <= len(password) <= PW_MAX:
++        return {"ok": False, "text": f"비밀번호는 {PW_MIN}자 이상 {PW_MAX}자 이하로 적어 주세요."}
++    who, acct = email + PW, _hash(email + PW)
++    row = _pw_get("reset:" + acct, path)
++    if (not row or row["until"] < time.time()
++            or not hmac.compare_digest(hashlib.sha256(token.encode()).hexdigest(), row["hash"])):
++        return {"ok": False, "text": "링크가 만료됐거나 올바르지 않아요. 다시 요청해 주세요."}
++    salt = secrets.token_hex(16)
++    _pw_put(acct, {"salt": salt, "hash": _digest(password, salt), "fails": 0, "until": 0}, path)
++    _pw_put("reset:" + acct, None, path)
++    revoke_all(who)     # 바뀌기 전 비밀번호로 열린 다른 로그인은 모두 끝낸다
++    _remember(who, path)
++    return {"ok": True, "token": _issue(who), "email": email, "admin": False}
++
++
+ def login(body, local=False, fetch=_google, path=USERS):
+     if "password" in body:
+         return _password_login(body, path)
+@@ -332,7 +419,7 @@ def email_of(body):
+     if not _secret():
+         return _sessions.get(token)
+     data = _payload(token)
+-    if not data or data["e"].endswith("@pw.local"):   # 없앤 이메일·비밀번호 로그인의 표
++    if not data:
+         return None
+     gone = _revoked(data["e"])
+     if data["j"] in gone.get("tokens", {}) or data.get("i", 0) <= gone.get("before", 0):
+diff --git a/honbap-vercel/agents/phone_app.py b/honbap-vercel/agents/phone_app.py
+index a82b997..62f37b9 100644
+--- a/honbap-vercel/agents/phone_app.py
++++ b/honbap-vercel/agents/phone_app.py
+@@ -258,7 +258,7 @@ class Handler(BaseHTTPRequestHandler):
+     def do_POST(self):
+         origin = self.headers.get("Origin")
+         same = origin in (None, f"http://{self.headers.get('Host')}", f"https://{self.headers.get('Host')}")
+-        routes = {"/api/recommend": recommend_signed, "/api/withdraw": diaries.withdraw, "/api/store-photos": store_photos.handle, "/api/chat": quota.chat, "/api/quota": quota.status, "/api/ads": ads.handle,
++        routes = {"/api/recommend": recommend_signed, "/api/withdraw": diaries.withdraw, "/api/reset-request": lambda body: auth.request_reset(body, host=self.headers.get("Host")), "/api/reset-confirm": auth.confirm_reset, "/api/store-photos": store_photos.handle, "/api/chat": quota.chat, "/api/quota": quota.status, "/api/ads": ads.handle,
+                   "/api/diary/load": diaries.load, "/api/diary/save": diaries.save,
+                   "/api/diary/private": diaries.save_private, "/api/diary/photo": diaries.upload,
+                   "/api/diary/remove": diaries.remove,
+diff --git a/honbap-vercel/agents/test_password.py b/honbap-vercel/agents/test_password.py
+index 1887947..dedb2d2 100644
+--- a/honbap-vercel/agents/test_password.py
++++ b/honbap-vercel/agents/test_password.py
+@@ -2,6 +2,7 @@
+ import json
+ import os
+ import tempfile
++import time
+ import unittest
+ from unittest import mock
+ 
+@@ -81,6 +82,102 @@ class PasswordTest(unittest.TestCase):
+         with open(os.path.join(self.dir, "passwords.json"), encoding="utf-8") as file:
+             self.assertEqual(list(json.load(file)), ["_signups"])
+ 
++    def test_trying_to_sign_up_twice_says_so_by_code(self):
++        self.login(signup=True)
++        got = self.login(signup=True)
++        self.assertEqual((got["ok"], got.get("code")), (False, "already_signed_up"))
++
++    def test_signed_tokens_work_too_not_just_local_sessions(self):
++        """배포(서명한 표)에서 로그인 직후 다른 요청들이 또 로그인하라고 막혔던 적이 있다 (고쳤다)"""
++        with mock.patch.dict(os.environ, {"SESSION_SECRET": "s" * 32}):
++            got = self.login(signup=True)
++            self.assertTrue(got["ok"])
++            self.assertEqual(auth.email_of({"token": got["token"]}), "a" + auth.PW_DOMAIN + auth.PW)
++            self.assertTrue(auth.me({"token": got["token"]})["ok"])
++            self.assertFalse(auth.is_admin({"token": got["token"]}))
++
++
++class ResetTest(unittest.TestCase):
++    def setUp(self):
++        folder = tempfile.TemporaryDirectory()
++        self.addCleanup(folder.cleanup)
++        self.dir = folder.name
++        self.users = os.path.join(self.dir, "users.json")
++        for patcher in (mock.patch.dict(os.environ, {"SESSION_SECRET": "", "SMTP_USER": "bot", "SMTP_PASS": "k",
++                                                     "SUPABASE_URL": "", "SUPABASE_SERVICE_KEY": ""}),
++                        mock.patch.object(auth, "PW_ROUNDS", 1000)):
++            patcher.start()
++            self.addCleanup(patcher.stop)
++        auth._sessions.clear()
++        self.sent = []
++        self.login("a", signup=True)
++
++    def login(self, name="a", password=GOOD, **more):
++        email = name if "@" in name else name + auth.PW_DOMAIN
++        return auth.login({"email": email, "password": password, **more}, path=self.users)
++
++    def request(self, email="a" + auth.PW_DOMAIN, host="honbap.example"):
++        def deliver(to, subject, body):
++            self.sent.append((to, subject, body))
++        return auth.request_reset({"email": email}, host, path=self.users, deliver=deliver)
++
++    def test_not_configured_or_no_host_sends_nothing_but_still_ok(self):
++        with mock.patch.dict(os.environ, {"SMTP_USER": "", "SMTP_PASS": ""}):
++            self.assertTrue(self.request()["ok"])
++        self.assertEqual(self.sent, [])
++        self.assertTrue(self.request(host="")["ok"])
++        self.assertEqual(self.sent, [])
++
++    def test_same_reply_whether_or_not_the_account_exists(self):
++        real = self.request()
++        fake = self.request("nobody" + auth.PW_DOMAIN)
++        self.assertEqual((real["ok"], real["text"]), (fake["ok"], fake["text"]))
++        self.assertEqual(len(self.sent), 1)              # 메일은 실제 계정에만 간다
++        self.assertEqual(self.sent[0][0], "a" + auth.PW_DOMAIN)
++        self.assertIn("honbap.example", self.sent[0][2])
++
++    def test_bad_email_shape_is_rejected(self):
++        self.assertFalse(self.request("<이메일>")["ok"])
++        self.assertEqual(self.sent, [])
++
++    def test_cooldown_stops_repeated_requests(self):
++        self.request()
++        self.request()
++        self.assertEqual(len(self.sent), 1)
++        with mock.patch("time.time", return_value=time.time() + auth.RESET_COOLDOWN + 1):
++            self.request()
++        self.assertEqual(len(self.sent), 2)
++
++    def test_confirm_sets_the_new_password_and_logs_in(self):
++        self.request()
++        token = self.sent[0][2].split("reset=")[1].split("&")[0].split()[0]
++        got = auth.confirm_reset({"email": "a" + auth.PW_DOMAIN, "token": token, "password": "brand-new-pass-1"},
++                                 path=self.users)
++        self.assertTrue(got["ok"])
++        self.assertFalse(self.login()["ok"])                         # 예전 비밀번호는 더 안 됨
++        self.assertTrue(self.login(password="brand-new-pass-1")["ok"])
++
++    def test_confirm_fails_on_wrong_or_reused_token(self):
++        self.request()
++        token = self.sent[0][2].split("reset=")[1].split("&")[0].split()[0]
++        self.assertFalse(auth.confirm_reset({"email": "a" + auth.PW_DOMAIN, "token": "wrong", "password": GOOD + "9"},
++                                            path=self.users)["ok"])
++        good = auth.confirm_reset({"email": "a" + auth.PW_DOMAIN, "token": token, "password": "brand-new-pass-1"},
++                                  path=self.users)
++        self.assertTrue(good["ok"])
++        reused = auth.confirm_reset({"email": "a" + auth.PW_DOMAIN, "token": token, "password": "another-pass-2"},
++                                    path=self.users)
++        self.assertFalse(reused["ok"])                                # 한 번 쓴 링크는 다시 못 쓴다
++
++    def test_confirm_revokes_older_logins(self):
++        with mock.patch.dict(os.environ, {"SESSION_SECRET": "s" * 32}):
++            old = self.login()["token"]
++            self.request()
++            token = self.sent[0][2].split("reset=")[1].split("&")[0].split()[0]
++            auth.confirm_reset({"email": "a" + auth.PW_DOMAIN, "token": token, "password": "brand-new-pass-1"},
++                               path=self.users)
++            self.assertIsNone(auth.email_of({"token": old}))
++
+ 
+ if __name__ == "__main__":
+     unittest.main()

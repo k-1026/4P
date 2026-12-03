@@ -1,0 +1,465 @@
+커밋 b0b751c · 2026-12-01 13:57 · 손효민
+
+보안 수정 반영 (팀원 PR #1, #2 병합)
+
+PR #1 (이재훈): 지메일+비밀번호 로그인을 기본으로 끄고(PASSWORD_LOGIN=1일 때만 켜짐), 관리자는 구글 로그인 계정만 인정. 비밀번호 계정은 관리자 이메일과 같아도 절대 관리자가 아니다(고치기 전 코드가 만든 계정 포함) — 관리자 이메일로 비밀번호만 적어 관리자가 될 수 있었던 문제를 막는다.
+
+PR #2 (이재훈): 탈퇴한 사람의 익명 기록(ghost)을 서버 응답(view)에서 완전히 뺀다. 그동안 화면(canSee)만 가리고 API 응답에는 가게·시각·별점·태그가 그대로 나갔다. 별점·태그는 anonymous()의 가게별 합계로만 반영한다.
+
+Co-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>
+Co-Authored-By: 이재훈
+
+---
+ honbap-vercel/agents/auth.py          |  81 ++++++++++++++++++++++----------------------------
+ honbap-vercel/agents/diaries.py       |  18 ++++++++---
+ honbap-vercel/agents/quota.py         |   4 +--
+ honbap-vercel/agents/test_password.py | 120 +++++++++++++++++++++++++++++++++++++++++++++++++-------------------------
+ honbap-vercel/agents/test_privacy.py  |  28 +++++++++++++++---
+ honbap-vercel/배포안내.md             |   1 +
+ 6 files changed, 156 insertions(+), 96 deletions(-)
+
+diff --git a/honbap-vercel/agents/auth.py b/honbap-vercel/agents/auth.py
+index 085e5ce..4d22161 100644
+--- a/honbap-vercel/agents/auth.py
++++ b/honbap-vercel/agents/auth.py
+@@ -40,7 +40,7 @@ PW_DAILY = 50                      # 하루에 새로 가입할 수 있는 수 (
+ RESET_MIN = 30                     # 비밀번호 재설정 링크가 유효한 분
+ RESET_COOLDOWN = 120                # 같은 계정이 다시 요청할 수 있을 때까지(초)
+ RESET_DAILY = 5                     # 계정당 하루 재설정 요청 수
+-ADMIN_CODE_MIN = 10                 # 관리자 이메일 가입 확인 코드가 유효한 분
++OFF_TEXT = "지금은 구글 로그인으로만 들어올 수 있어요."
+ 
+ 
+ def shown(email):
+@@ -48,6 +48,20 @@ def shown(email):
+     return (email or "").removesuffix(PW)
+ 
+ 
++def password_on():
++    """지메일+비밀번호 가입·로그인을 켤지. PASSWORD_LOGIN=1일 때만 켜진다 (기본 꺼짐).
++    12-01 팀 결정: 가입·로그인은 구글 로그인 하나로 하고, 통합(Supabase) 때 비밀번호 가입은 뺀다.
++    꺼져 있으면 새 가입·로그인·비밀번호 재설정을 막고, 이미 받은 비밀번호 계정의 로그인 표도 쓰지 못한다."""
++    return os.environ.get("PASSWORD_LOGIN", "").strip() == "1"
++
++
++def is_admin_email(email):
++    """관리자는 구글 로그인 계정만. 비밀번호 계정(…@pw.local)은 이메일이 같아도 관리자가 아니다
++    (비밀번호 가입은 그 이메일의 주인인지 확인하지 못하므로, 관리자 이메일을 적기만 해도 관리자가 될 수 있었다)"""
++    email = email or ""
++    return not email.endswith(PW) and email in admins()
++
++
+ def _secret():
+     """SESSION_SECRET이 있으면 서명한 로그인 표를 쓴다 (Vercel처럼 요청마다 서버가 다른 곳)"""
+     return os.environ.get("SESSION_SECRET", "").strip().encode("utf-8")
+@@ -142,7 +156,8 @@ def client_id():
+ 
+ 
+ def config(local):
+-    return {"ok": True, "password": bool(_secret()) or not store.cloud(), "reset": reset_ready(),
++    return {"ok": True, "password": password_on() and (bool(_secret()) or not store.cloud()),
++            "reset": password_on() and reset_ready(),
+             "google_client_id": client_id(), "test_mode": not client_id() and bool(local),
+             "guest": guest_allowed() and not local}
+ 
+@@ -285,8 +300,8 @@ def _password_login(body, path):
+             return {"ok": False, "code": "already_signed_up", "text": "이미 가입한 이메일이에요. 로그인해 주세요."}
+         if password.lower() == email or len(set(password)) < 4:
+             return no("너무 쉬운 비밀번호예요. 다른 것을 써 주세요.")
+-        if email in admins():   # 관리자 이메일: 비밀번호만으로는 안 되고, 그 메일함으로 받은 코드가 있어야 한다
+-            return _admin_signup(email, password, who, key, str(body.get("code") or "").strip(), path)
++        if email in admins():   # 관리자 이메일은 비밀번호 계정을 만들지 않는다 (관리자는 구글 로그인만)
++            return no("관리자 이메일은 구글 로그인으로 들어와 주세요.")
+         if not _signup_room(path):
+             return no("오늘 가입할 수 있는 수를 넘었어요. 내일 다시 해 주세요.")
+         salt = secrets.token_hex(16)
+@@ -306,43 +321,7 @@ def _password_login(body, path):
+         if saved.get("fails") or saved.get("until"):
+             _pw_put(key, {**saved, "fails": 0, "until": 0}, path)
+     _remember(who, path)
+-    return {"ok": True, "token": _issue(who), "email": email, "admin": email in admins()}
+-
+-
+-def _admin_code_room(acct, path):
+-    row = _pw_get("adminreq:" + acct, path) or {}
+-    if row.get("until", 0) > time.time():
+-        return False
+-    _pw_put("adminreq:" + acct, {"until": time.time() + RESET_COOLDOWN}, path)
+-    return True
+-
+-
+-def _admin_signup(email, password, who, acct, code, path):
+-    """관리자 이메일로 가입할 때만 거친다: 그 지메일로 받은 6자리 코드를 넣어야 계정이 만들어진다.
+-    (비밀번호만으로 관리자 이메일 주소를 적으면 누구나 관리자가 될 수 있으니, 메일함 주인인지 먼저 확인한다)"""
+-    denied = {"ok": False, "code": "verify_admin", "text": "관리자 이메일이에요. 메일로 보낸 인증 코드 6자리를 넣어 주세요."}
+-    if not reset_ready():
+-        return {"ok": False, "text": "관리자 이메일은 본인 확인 메일이 필요한데, 아직 그 설정이 안 됐어요. 구글 로그인으로 들어와 주세요."}
+-    if code:
+-        pending = _pw_get("pwadmin:" + acct, path)
+-        if not pending or pending["until"] < time.time() or not hmac.compare_digest(code, pending.get("code", "")):
+-            return denied
+-        _pw_put("pwadmin:" + acct, None, path)
+-        salt = secrets.token_hex(16)
+-        _pw_put(acct, {"salt": salt, "hash": _digest(password, salt), "fails": 0, "until": 0}, path)
+-        _remember(who, path)
+-        return {"ok": True, "token": _issue(who), "email": email, "admin": True}
+-    if not _admin_code_room(acct, path):
+-        return denied
+-    new_code = f"{secrets.randbelow(1_000_000):06d}"
+-    _pw_put("pwadmin:" + acct, {"code": new_code, "until": time.time() + ADMIN_CODE_MIN * 60}, path)
+-    try:
+-        _deliver(email, "혼밥친구 관리자 확인 코드",
+-                 f"관리자 계정으로 가입하려면 앱에 이 코드를 넣어 주세요 ({ADMIN_CODE_MIN}분 안에만 써요).\n\n{new_code}\n\n"
+-                 "본인이 요청하지 않았다면 이 메일은 무시해 주세요.")
+-    except (smtplib.SMTPException, OSError):
+-        return {"ok": False, "text": "코드를 보내지 못했어요. 잠시 후 다시 시도해 주세요."}
+-    return denied
++    return {"ok": True, "token": _issue(who), "email": email, "admin": False}   # 비밀번호 계정은 관리자가 아니다
+ 
+ 
+ def _smtp_env():
+@@ -383,6 +362,8 @@ def _reset_room(acct, path):
+ 
+ def request_reset(body, host, path=USERS, deliver=_deliver):
+     """{"email"} -> 가입 여부와 상관없이 늘 같은 글을 돌려준다 (계정 존재를 알리지 않는다)"""
++    if not password_on():
++        return {"ok": False, "code": "password_off", "text": OFF_TEXT}
+     email = str(body.get("email") or "").strip().lower()
+     if not EMAIL.match(email) or not email.endswith(PW_DOMAIN):
+         return {"ok": False, "text": "지메일(@gmail.com) 주소를 적어 주세요."}
+@@ -407,6 +388,8 @@ def request_reset(body, host, path=USERS, deliver=_deliver):
+ 
+ def confirm_reset(body, path=USERS):
+     """{"email", "token", "password"} -> 성공하면 로그인과 같은 모양, 아니면 {"ok": False, "text"}"""
++    if not password_on():
++        return {"ok": False, "code": "password_off", "text": OFF_TEXT}
+     email, token = str(body.get("email") or "").strip().lower(), str(body.get("token") or "")
+     password = body.get("password")
+     if not isinstance(password, str) or not PW_MIN <= len(password) <= PW_MAX:
+@@ -426,6 +409,8 @@ def confirm_reset(body, path=USERS):
+ 
+ def login(body, local=False, fetch=_google, path=USERS):
+     if "password" in body:
++        if not password_on():
++            return {"ok": False, "code": "password_off", "text": OFF_TEXT}
+         return _password_login(body, path)
+     if body.get("guest") is True:
+         if not guest_allowed():
+@@ -453,8 +438,7 @@ def login(body, local=False, fetch=_google, path=USERS):
+     return {"ok": True, "token": _issue(email), "email": email, "admin": email in admins()}
+ 
+ 
+-def email_of(body):
+-    token = str(body.get("token") or "")
++def _token_email(token):
+     if not _secret():
+         return _sessions.get(token)
+     data = _payload(token)
+@@ -466,13 +450,20 @@ def email_of(body):
+     return data["e"]
+ 
+ 
++def email_of(body):
++    email = _token_email(str(body.get("token") or ""))
++    if email and email.endswith(PW) and not password_on():   # 비밀번호 로그인을 끈 뒤에는 이미 받은 표도 쓰지 못한다
++        return None
++    return email
++
++
+ def is_admin(body):
+-    return shown(email_of(body) or "") in admins()
++    return is_admin_email(email_of(body))
+ 
+ 
+ def me(body):
+     email = email_of(body)
+-    return {"ok": True, "email": shown(email), "admin": shown(email) in admins()} if email else {"ok": False, "text": "다시 로그인해 주세요."}
++    return {"ok": True, "email": shown(email), "admin": is_admin_email(email)} if email else {"ok": False, "text": "다시 로그인해 주세요."}
+ 
+ 
+ def logout(body):
+diff --git a/honbap-vercel/agents/diaries.py b/honbap-vercel/agents/diaries.py
+index 7696eb7..409e04f 100644
+--- a/honbap-vercel/agents/diaries.py
++++ b/honbap-vercel/agents/diaries.py
+@@ -354,8 +354,16 @@ def meal_count(doc):
+                 for p in doc.get("posts", []) + doc.get("private", [])})
+ 
+ 
++def _is_ghost(doc):
++    """탈퇴한 사람의 기록(withdraw가 만든 문서). 글마다 ghost 표시가 있다 (사용자가 저장하는 글에는 붙지 않음)"""
++    return any(isinstance(p, dict) and p.get("ghost") for p in doc.get("posts", []))
++
++
+ def view(data, me):
+-    """me가 볼 수 있는 것만 담은 {계정 번호: 문서}"""
++    """me가 볼 수 있는 것만 담은 {계정 번호: 문서}.
++    탈퇴한 사람의 기록은 누구에게도 보내지 않는다 (12-01: 이웃 공개였던 글이 이웃이 아닌 사람에게 가던 문제).
++    그 별점·태그는 anonymous()의 가게별 합계 숫자로만 쓰고, 1인석은 seat_stores()가 서버에서 센다"""
++    data = {uid: doc for uid, doc in data.items() if not _is_ghost(doc)}
+     shown = {}
+     for uid, doc in data.items():
+         mine = uid == me
+@@ -379,11 +387,13 @@ def view(data, me):
+ 
+ 
+ def anonymous(data):
+-    """나만 보기 일기에서 이름·글·사진 없이 별점과 태그 수만 모은다: {가게 번호: {"n", "sum", "tags"}}"""
++    """나만 보기 일기와 탈퇴한 사람의 기록에서 이름·글·사진·시각 없이 별점과 태그 수만 모은다: {가게 번호: {"n", "sum", "tags"}}
++    (탈퇴한 사람의 기록은 글 한 편씩 보내지 않고 여기 합계로만 쓴다 — 가게 평균 별점과 태그 수가 그대로 유지된다)"""
+     out = {}
+     for doc in data.values():
+-        for p in doc.get("private", []):
+-            if not p.get("use"):
++        ghost = [p for p in doc.get("posts", []) if isinstance(p, dict) and p.get("ghost")]
++        for p in doc.get("private", []) + ghost:
++            if not (p.get("use") or p.get("ghost")):
+                 continue
+             row = out.setdefault(str(p["rid"]), {"n": 0, "sum": 0, "tags": {}})
+             row["n"] += 1
+diff --git a/honbap-vercel/agents/quota.py b/honbap-vercel/agents/quota.py
+index 8c0881c..320e576 100644
+--- a/honbap-vercel/agents/quota.py
++++ b/honbap-vercel/agents/quota.py
+@@ -59,7 +59,7 @@ def _limit(email):
+ 
+ 
+ def _info(email, data):
+-    if auth.shown(email) in auth.admins():
++    if auth.is_admin_email(email):
+         return {"limit": None, "left": None}
+     limit = _limit(email)
+     return {"limit": limit, "left": max(0, limit - data["used"].get(_key(email), 0)), "reset_in": reset_in()}
+@@ -80,7 +80,7 @@ def forget(email, path=PATH):
+ 
+ def take_agents(email, path=PATH):
+     """추천 이유를 쓰는 서브에이전트를 이번에 돌려도 되는지. 되면 한 번 센다 (AGENT_USER_LIMIT, 기본 10 · 관리자는 제한 없음)"""
+-    if auth.shown(email) in auth.admins():
++    if auth.is_admin_email(email):
+         return True
+     value = os.environ.get("AGENT_USER_LIMIT", "").strip()
+     limit = int(value) if value.isdigit() else 10
+diff --git a/honbap-vercel/agents/test_password.py b/honbap-vercel/agents/test_password.py
+index 66b63b0..0f5fbe2 100644
+--- a/honbap-vercel/agents/test_password.py
++++ b/honbap-vercel/agents/test_password.py
+@@ -18,7 +18,7 @@ class PasswordTest(unittest.TestCase):
+         self.addCleanup(folder.cleanup)
+         self.dir = folder.name
+         self.users = os.path.join(self.dir, "users.json")
+-        for patcher in (mock.patch.dict(os.environ, {"ADMIN_EMAILS": "boss" + auth.PW_DOMAIN, "SESSION_SECRET": "",
++        for patcher in (mock.patch.dict(os.environ, {"ADMIN_EMAILS": "boss" + auth.PW_DOMAIN, "SESSION_SECRET": "", "PASSWORD_LOGIN": "1",
+                                                      "GOOGLE_CLIENT_ID": "cid", "SUPABASE_URL": "",
+                                                      "SUPABASE_SERVICE_KEY": ""}),
+                         mock.patch.object(auth, "PW_ROUNDS", 1000)):
+@@ -108,7 +108,7 @@ class ResetTest(unittest.TestCase):
+         self.addCleanup(folder.cleanup)
+         self.dir = folder.name
+         self.users = os.path.join(self.dir, "users.json")
+-        for patcher in (mock.patch.dict(os.environ, {"SESSION_SECRET": "", "SMTP_USER": "bot", "SMTP_PASS": "k",
++        for patcher in (mock.patch.dict(os.environ, {"SESSION_SECRET": "", "SMTP_USER": "bot", "SMTP_PASS": "k", "PASSWORD_LOGIN": "1",
+                                                      "SUPABASE_URL": "", "SUPABASE_SERVICE_KEY": ""}),
+                         mock.patch.object(auth, "PW_ROUNDS", 1000)):
+             patcher.start()
+@@ -184,8 +184,9 @@ class ResetTest(unittest.TestCase):
+             self.assertIsNone(auth.email_of({"token": old}))
+ 
+ 
+-class AdminSignupTest(unittest.TestCase):
+-    """관리자 이메일로 가입할 때만 거치는 코드 확인 (일반 이메일은 지금도 코드 없이 바로 가입된다)"""
++class AdminGoogleOnlyTest(unittest.TestCase):
++    """관리자는 구글 로그인 계정만 (12-01). 비밀번호 가입은 이메일 주인인지 확인하지 못하므로 관리자 이메일로는 만들 수 없고,
++    고치기 전에 이미 만들어진 비밀번호 계정이 있어도 관리자로 보지 않는다"""
+     def setUp(self):
+         folder = tempfile.TemporaryDirectory()
+         self.addCleanup(folder.cleanup)
+@@ -193,7 +194,7 @@ class AdminSignupTest(unittest.TestCase):
+         self.users = os.path.join(self.dir, "users.json")
+         self.boss = "boss" + auth.PW_DOMAIN
+         for patcher in (mock.patch.dict(os.environ, {"ADMIN_EMAILS": self.boss, "SESSION_SECRET": "s" * 32,
+-                                                     "SMTP_USER": "bot", "SMTP_PASS": "k",
++                                                     "SMTP_USER": "bot", "SMTP_PASS": "k", "PASSWORD_LOGIN": "1",
+                                                      "SUPABASE_URL": "", "SUPABASE_SERVICE_KEY": ""}),
+                         mock.patch.object(auth, "PW_ROUNDS", 1000)):
+             patcher.start()
+@@ -207,52 +208,89 @@ class AdminSignupTest(unittest.TestCase):
+         with mock.patch.object(auth, "_deliver", deliver):
+             return auth.login({"email": email, "password": password, **more}, path=self.users)
+ 
+-    def code_sent(self):
+-        self.assertEqual(len(self.sent), 1)
+-        return next(line.strip() for line in self.sent[0][2].split("\n") if line.strip().isdigit())
++    def old_password_account(self, email):
++        """고치기 전(코드 확인 없이) 관리자 이메일로 만들어진 비밀번호 계정을 흉내 낸다"""
++        salt = "ab" * 16
++        auth._pw_put(auth._hash(email + auth.PW), {"salt": salt, "hash": auth._digest(GOOD, salt), "fails": 0, "until": 0},
++                     self.users)
+ 
+     def test_ordinary_email_signs_up_without_any_code(self):
+         got = self.login("a" + auth.PW_DOMAIN, signup=True)
+         self.assertEqual((got["ok"], got["admin"]), (True, False))
+         self.assertEqual(self.sent, [])
+ 
+-    def test_admin_email_needs_the_mailed_code(self):
+-        first = self.login(self.boss, signup=True)
+-        self.assertEqual((first["ok"], first.get("code")), (False, "verify_admin"))
+-        self.assertEqual(len(self.sent), 1)
+-        self.assertIn(self.boss, self.sent[0][0])
+-        code = self.code_sent()
+-        self.assertFalse(self.login(self.boss, signup=True, code="000000")["ok"])    # 틀린 코드
+-        got = self.login(self.boss, signup=True, code=code)
+-        self.assertEqual((got["ok"], got["admin"]), (True, True))
+-        self.assertTrue(auth.is_admin({"token": got["token"]}))
+-        self.assertEqual(auth.me({"token": got["token"]}), {"ok": True, "email": self.boss, "admin": True})
+-
+-    def test_code_cannot_be_reused_and_expires(self):
+-        self.login(self.boss, signup=True)
+-        code = self.code_sent()
+-        self.login(self.boss, signup=True, code=code)                 # 성공 (계정 생성됨)
+-        self.sent.clear()
+-        second = self.login(self.boss + "x", signup=True, code=code)  # 이미 지워진 코드, 다른 이메일 모양도 아님
+-        self.assertFalse(second["ok"])
+-
+-    def test_admin_without_smtp_configured_is_refused_not_silently_downgraded(self):
+-        with mock.patch.dict(os.environ, {"SMTP_USER": "", "SMTP_PASS": ""}):
+-            got = self.login(self.boss, signup=True)
++    def test_admin_email_cannot_sign_up_with_a_password_at_all(self):
++        got = self.login(self.boss, signup=True)
+         self.assertFalse(got["ok"])
+         self.assertNotIn("admin", got)
+-        self.assertEqual(self.sent, [])
++        self.assertEqual(self.sent, [])                                   # 확인 메일도 보내지 않는다
++        self.assertFalse(self.login(self.boss, signup=True, code="123456")["ok"])
++        self.assertNotIn(auth._hash(self.boss + auth.PW), auth.profiles(self.users))
+ 
+-    def test_admin_account_quota_is_unlimited_and_excluded_from_member_list(self):
++    def test_password_account_made_before_the_fix_is_not_admin(self):
+         import quota
+-        self.login(self.boss, signup=True)
+-        code = self.code_sent()
+-        got = self.login(self.boss, signup=True, code=code)
+-        self.assertEqual(quota._info(auth.email_of({"token": got["token"]}), {"used": {}}),
+-                         {"limit": None, "left": None})
+-        listing = d.members({"token": got["token"]})
+-        self.assertTrue(listing["ok"])
+-        self.assertNotIn(self.boss, [m["email"] for m in listing["members"]])   # 이제 관리자라 사용자 목록에 안 보임
++        self.old_password_account(self.boss)
++        got = self.login(self.boss)                                     # 비밀번호 로그인 자체는 된다 (기능이 켜져 있을 때)
++        self.assertEqual((got["ok"], got["admin"]), (True, False))
++        token = {"token": got["token"]}
++        self.assertFalse(auth.is_admin(token))
++        self.assertEqual(auth.me(token)["admin"], False)
++        self.assertIsNotNone(quota._info(auth.email_of(token), {"used": {}})["limit"])   # AI 횟수 무제한이 아님
++        self.assertFalse(d.members(token)["ok"])                         # 사용자 목록(이메일)을 볼 수 없다
++        self.assertFalse(auth.stats(token)["ok"])
++
++    def test_google_admin_is_still_admin(self):
++        import quota
++        token = {"token": auth._issue(self.boss)}                        # 구글 로그인으로 받은 표
++        self.assertTrue(auth.is_admin(token))
++        self.assertEqual(auth.me(token), {"ok": True, "email": self.boss, "admin": True})
++        self.assertEqual(quota._info(self.boss, {"used": {}}), {"limit": None, "left": None})
++        self.assertTrue(d.members(token)["ok"])
++
++
++class PasswordOffTest(unittest.TestCase):
++    """기본(PASSWORD_LOGIN 없음)은 비밀번호 가입·로그인·재설정이 꺼져 있다 (12-01 팀 결정: 구글 로그인 하나로)"""
++    def setUp(self):
++        folder = tempfile.TemporaryDirectory()
++        self.addCleanup(folder.cleanup)
++        self.users = os.path.join(folder.name, "users.json")
++        env = {"ADMIN_EMAILS": "boss" + auth.PW_DOMAIN, "SESSION_SECRET": "s" * 32, "SMTP_USER": "bot", "SMTP_PASS": "k",
++               "GOOGLE_CLIENT_ID": "cid", "SUPABASE_URL": "", "SUPABASE_SERVICE_KEY": "", "PASSWORD_LOGIN": ""}
++        for patcher in (mock.patch.dict(os.environ, env), mock.patch.object(auth, "PW_ROUNDS", 1000)):
++            patcher.start()
++            self.addCleanup(patcher.stop)
++        auth._sessions.clear()
++
++    def pw(self, **body):
++        return auth.login({"email": "a" + auth.PW_DOMAIN, "password": GOOD, **body}, path=self.users)
++
++    def test_screen_does_not_offer_the_password_form(self):
++        cfg = auth.config(local=False)
++        self.assertEqual((cfg["password"], cfg["reset"]), (False, False))
++
++    def test_signup_and_login_are_refused(self):
++        for body in ({"signup": True}, {}):
++            got = self.pw(**body)
++            self.assertEqual((got["ok"], got.get("code")), (False, "password_off"), body)
++        self.assertEqual(auth.profiles(self.users), {})
++
++    def test_reset_is_refused(self):
++        self.assertEqual(auth.request_reset({"email": "a" + auth.PW_DOMAIN}, "honbap.example", path=self.users)["code"],
++                         "password_off")
++        self.assertEqual(auth.confirm_reset({"email": "a" + auth.PW_DOMAIN, "token": "t", "password": GOOD},
++                                            path=self.users)["code"], "password_off")
++
++    def test_tokens_from_before_stop_working(self):
++        with mock.patch.dict(os.environ, {"PASSWORD_LOGIN": "1"}):
++            token = {"token": self.pw(signup=True)["token"]}
++            self.assertIsNotNone(auth.email_of(token))
++        self.assertIsNone(auth.email_of(token))                          # 끈 뒤에는 이미 받은 표도 못 씀
++        self.assertFalse(auth.me(token)["ok"])
++
++    def test_google_login_is_untouched(self):
++        token = {"token": auth._issue("b@example.com")}
++        self.assertEqual(auth.email_of(token), "b@example.com")
++        self.assertTrue(auth.me(token)["ok"])
+ 
+ 
+ if __name__ == "__main__":
+diff --git a/honbap-vercel/agents/test_privacy.py b/honbap-vercel/agents/test_privacy.py
+index 2cf2571..de9ad65 100644
+--- a/honbap-vercel/agents/test_privacy.py
++++ b/honbap-vercel/agents/test_privacy.py
+@@ -235,14 +235,34 @@ class WithdrawRetentionTest(Local):
+         self.assertIsNone(d.private_photo(hidden, self.dir))
+ 
+     def test_ghost_post_is_never_shown_to_anyone_but_still_counted(self):
++        """서버 응답에 탈퇴한 사람의 기록이 아예 없어야 한다 (12-01 M1: 화면이 가려도 응답에 있으면 보임)"""
+         self.save([self.post("pub", self.upload(), 1)])
+         d.withdraw({"token": "a", "confirm": True}, self.dir, self.users)
+-        seen = self.load("b")["users"]
+-        ghost_uid = next(uid for uid in seen if uid not in (self.b, d.uid_of("boss@example.com")))
+-        self.assertEqual(seen[ghost_uid]["nick"], "")
+-        self.assertTrue(seen[ghost_uid]["posts"][0].get("ghost"))        # 화면이 canSee에서 걸러낸다
++        ghost_uids = [uid for uid, doc in d._read(self.dir).items() if any(p.get("ghost") for p in doc.get("posts", []))]
++        self.assertEqual(len(ghost_uids), 1)                             # 기록 자체는 저장소에 남아 있다
++        got = self.load("b")
++        self.assertNotIn(ghost_uids[0], got["users"])
++        self.assertNotIn("ghost", json.dumps(got, ensure_ascii=False))   # 시각·글 번호 등 어떤 조각도 가지 않는다
++        self.assertEqual(got["anon"]["7"], {"n": 1, "sum": 4, "tags": {"🪑 1인석 있음": 1}})   # 합계 숫자로만 쓰인다
+         self.assertEqual(d.seat_stores(self.dir), {7})                   # 1인석 집계에는 그대로 쓰인다
+ 
++    def test_withdrawn_friends_only_post_reaches_no_one(self):
++        """이웃 공개였던 글: 이웃이 아닌 사람, 이웃이던 사람, 관리자 모두 응답에서 받지 않는다"""
++        d.save({"token": "a", "doc": {"nick": "a", "friends": [self.b],
++                                      "posts": [self.post("nb", self.upload(), 1, vis="friends")]}}, self.dir)
++        seen = self.load("b")
++        before = [p for uid, doc in seen["users"].items() if uid != seen["me"] for p in doc.get("posts", [])]
++        self.assertEqual(len(before), 1)                                 # 탈퇴 전: 이웃 b는 본다
++        d.withdraw({"token": "a", "confirm": True}, self.dir, self.users)
++        ghost_uid = next(uid for uid, doc in d._read(self.dir).items() if any(p.get("ghost") for p in doc.get("posts", [])))
++        for token in ("b", "boss"):                                      # 이웃이던 사람, 관리자
++            got = self.load(token)
++            self.assertTrue(got["ok"], token)
++            self.assertNotIn(ghost_uid, got["users"], token)
++            self.assertNotIn("ghost", json.dumps(got, ensure_ascii=False), token)
++            others = [doc for uid, doc in got["users"].items() if uid != got["me"]]
++            self.assertEqual([p for doc in others for p in doc.get("posts", [])], [], token)
++
+     def test_no_public_posts_means_no_ghost_record(self):
+         self.private([self.post("me-only", self.upload(private=True), use=True)])
+         d.withdraw({"token": "a", "confirm": True}, self.dir, self.users)
+diff --git a/honbap-vercel/배포안내.md b/honbap-vercel/배포안내.md
+index e661d01..710d6df 100644
+--- a/honbap-vercel/배포안내.md
++++ b/honbap-vercel/배포안내.md
+@@ -52,6 +52,7 @@ Vercel 대시보드 > 프로젝트 > **Settings > Environment Variables**. Produ
+ | `SUPABASE_SERVICE_KEY` | 1번의 비밀 키 |
+ | `SESSION_SECRET` | PC의 `.env` 파일에서 `SESSION_SECRET(Vercel용):` 뒤의 긴 문자열 |
+ | `ALLOW_GUEST` | `0` (로그인 없이 둘러보게 하려면 `1`) |
++| `PASSWORD_LOGIN` | **넣지 않음** (12-01 팀 결정: 가입·로그인은 구글 로그인 하나로). `1`이면 지메일+비밀번호 가입·로그인이 다시 켜지지만, 그때도 비밀번호 계정은 관리자가 될 수 없음 |
+ 
+ ## 4. 구글 로그인과 카카오 지도에 주소 등록
+ 

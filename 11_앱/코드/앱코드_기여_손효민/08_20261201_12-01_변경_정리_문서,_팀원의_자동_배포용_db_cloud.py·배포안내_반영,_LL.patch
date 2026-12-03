@@ -1,0 +1,312 @@
+커밋 8de544f · 2026-12-01 10:18 · 손효민
+
+12-01 변경 정리 문서, 팀원의 자동 배포용 db_cloud.py·배포안내 반영, LLM 설정 안내 [skip ci]
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+
+---
+ honbap-vercel/db_cloud.py |  99 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ honbap-vercel/배포안내.md |  48 ++++++++++++++++++++++++++++++++-
+ 변경정리_20261201.md      | 127 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ 3 files changed, 273 insertions(+), 1 deletion(-)
+
+diff --git a/honbap-vercel/db_cloud.py b/honbap-vercel/db_cloud.py
+new file mode 100644
+index 0000000..d3c9893
+--- /dev/null
++++ b/honbap-vercel/db_cloud.py
+@@ -0,0 +1,99 @@
++"""가게 DB(data/혼밥_동성로.db)를 Supabase 비공개 저장함에 올리고 받는다 (자동 배포용).
++
++DB에는 지도 링크가 있어서 GitHub(공개 저장소)에 올리지 않는다. 대신 Supabase의 비공개 저장함에 두고,
++GitHub의 자동 배포가 배포 직전에 서비스 키로 받아 간다.
++
++  python db_cloud.py upload     PC의 data/혼밥_동성로.db 를 올린다 (처음 한 번, DB를 바꿀 때마다)
++  python db_cloud.py download   저장함의 DB를 data/혼밥_동성로.db 로 받는다 (자동 배포가 쓴다)
++
++필요한 환경 변수: SUPABASE_URL, SUPABASE_SERVICE_KEY (.env 또는 GitHub 비밀값). 값은 화면에 찍지 않는다.
++"""
++import os
++import sqlite3
++import sys
++import urllib.error
++
++HERE = os.path.dirname(os.path.abspath(__file__))
++sys.path.insert(0, os.path.join(HERE, "agents"))
++
++import store  # noqa: E402
++
++BUCKET = "honbap-private"            # 공개하지 않는 저장함 (사진 저장함 photos와 따로)
++OBJECT = "honbap_dongseongro.db"     # 저장함 안의 이름 (주소에 한글을 쓰지 않으려고 영문)
++DB = os.path.join(HERE, "data", "혼밥_동성로.db")
++
++
++def load_env():
++    """PC에서 실행할 때 .env 의 값을 읽는다 (이미 있는 환경 변수는 그대로)"""
++    path = os.path.join(HERE, ".env")
++    if os.path.exists(path):
++        with open(path, encoding="utf-8-sig") as file:
++            for line in file:
++                key, sep, value = line.strip().partition("=")
++                if sep and key and value.strip() and not key.startswith("#"):
++                    os.environ.setdefault(key.strip(), value.strip())
++
++
++def check(path):
++    """가게가 들어 있는 혼밥 DB인지. 가게 수를 돌려주고, 아니면 멈춘다 (빈 DB로 배포하지 않게)"""
++    try:
++        con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
++        try:
++            count = con.execute("SELECT COUNT(*) FROM 혼밥가게").fetchone()[0]
++        finally:
++            con.close()
++    except sqlite3.Error as error:
++        sys.exit(f"혼밥 DB가 아니에요: {error}")
++    if count < 100:
++        sys.exit(f"가게가 {count}곳뿐이라 이상해요. 배포를 멈춰요.")
++    return count
++
++
++def ensure_bucket():
++    body = b'{"id": "%s", "name": "%s", "public": false}' % (BUCKET.encode(), BUCKET.encode())
++    try:
++        store._call("POST", "/storage/v1/bucket", body, {"Content-Type": "application/json"})
++    except urllib.error.HTTPError as error:
++        if error.code not in (400, 409):   # 이미 있으면 400/409
++            raise
++
++
++def upload():
++    count = check(DB)
++    ensure_bucket()
++    with open(DB, "rb") as file:
++        store._call("POST", f"/storage/v1/object/{BUCKET}/{OBJECT}", file.read(),
++                    {"Content-Type": "application/octet-stream", "x-upsert": "true"})
++    print(f"올렸어요: 가게 {count}곳 (Supabase 비공개 저장함 {BUCKET})")
++
++
++def download():
++    raw = store._call("GET", f"/storage/v1/object/{BUCKET}/{OBJECT}")
++    os.makedirs(os.path.dirname(DB), exist_ok=True)
++    tmp = DB + ".tmp"
++    with open(tmp, "wb") as file:
++        file.write(raw)
++    count = check(tmp)
++    os.replace(tmp, DB)
++    print(f"받았어요: 가게 {count}곳")
++
++
++def main(argv):
++    load_env()
++    if not store.cloud():
++        sys.exit("SUPABASE_URL과 SUPABASE_SERVICE_KEY가 필요해요.")
++    if store.problem():
++        sys.exit(store.problem())
++    command = argv[1] if len(argv) > 1 else ""
++    if command == "upload":
++        upload()
++    elif command == "download":
++        download()
++    else:
++        sys.exit(__doc__)
++
++
++if __name__ == "__main__":
++    if hasattr(sys.stdout, "reconfigure"):
++        sys.stdout.reconfigure(encoding="utf-8")
++    main(sys.argv)
+diff --git a/honbap-vercel/배포안내.md b/honbap-vercel/배포안내.md
+index dcd8008..e661d01 100644
+--- a/honbap-vercel/배포안내.md
++++ b/honbap-vercel/배포안내.md
+@@ -78,10 +78,56 @@ npx vercel --prod
+ - [ ] 제미나이 답변과 남은 횟수가 나온다
+ - [ ] 관리자 계정에서 광고 설정과 사용자 수가 보인다
+ 
++## 7. 자동 배포 (GitHub에 올리면 바로 배포)
++
++설정을 마치면 `혼밥_수정본` 브랜치의 `혼밥/손효민/1_앱_20261130/` 이 바뀔 때마다 GitHub Actions가 알아서 배포합니다.
++(`.github/workflows/honbap-app-deploy.yml`: DB 받기 → `prepare_deploy.py` → `vercel deploy --prod`)
++설정 전에는 배포하지 않고 Actions 화면에 "비밀값이 아직 없어요" 경고만 남깁니다.
++
++가게 DB에는 지도 링크가 있어서 GitHub에 올리지 않습니다. Supabase의 **비공개** 저장함(`honbap-private`)에 두고, 배포할 때 받아 씁니다.
++
++**손효민 (Vercel 계정 주인, PC에서 한 번)**
++
++1. 가게 DB를 Supabase 비공개 저장함에 올립니다. DB를 바꿀 때마다 다시 실행합니다.
++
++```powershell
++python db_cloud.py upload
++```
++
++2. https://vercel.com/account/tokens 에서 토큰을 만듭니다 (이름 예: `github-honbap`, 범위는 이 팀/계정).
++3. 이 폴더의 `.vercel\project.json` 을 열어 `orgId`, `projectId` 값을 확인합니다.
++
++**4P 저장소 관리자 (GitHub › Settings › Secrets and variables › Actions › New repository secret)**
++
++| 이름 | 값 |
++|---|---|
++| `VERCEL_TOKEN` | 2번에서 만든 토큰 |
++| `VERCEL_ORG_ID` | `.vercel\project.json`의 `orgId` |
++| `VERCEL_PROJECT_ID` | `.vercel\project.json`의 `projectId` |
++| `SUPABASE_URL` | Vercel 환경 변수와 같은 값 |
++| `SUPABASE_SERVICE_KEY` | Vercel 환경 변수와 같은 값 (secret 키) |
++
++값은 채팅이나 문서에 적지 말고 각 화면에 직접 넣습니다.
++
++**확인**: GitHub › Actions › "혼밥 앱 자동 배포" › Run workflow 를 한 번 눌러 초록색으로 끝나는지 봅니다.
++그 뒤에는 이 폴더를 고쳐 push 하면 1~2분 뒤 사이트에 반영됩니다.
++
+ ## 알아 둘 점
+ 
+ - **광고와 요금제**: Vercel 무료(Hobby) 요금제는 비상업적 용도 조건이 있습니다. 실제 광고비를 받으려면 요금제 조건을 확인하세요.
+ - **데이터**: PC에 저장된 일기·광고·사용자 수는 옮겨지지 않습니다. 배포 사이트는 빈 상태로 시작합니다.
+-- **화면을 고친 뒤**: `python prepare_deploy.py` → `npx vercel --prod`.
++- **화면을 고친 뒤**: 자동 배포(7절)를 설정했으면 push만 하면 됩니다. 설정 전에는 `python prepare_deploy.py` → `npx vercel --prod`.
+ - **확인하지 못한 것**: 실제 Supabase·Vercel·구글 로그인 연결은 아직 해 보지 않았습니다. 가짜 저장소와 PC에서만 시험했습니다.
+ - **남는 사진**: 배포에서는 지운 일기의 사진이 저장함에 남습니다.
++
++## LLM 설정 (2026-12-01)
++
++Vercel 환경 변수. 안 적으면 제미나이(`GEMINI_API_KEY`)를 쓴다.
++
++| 이름 | 값 |
++|---|---|
++| `LLM_PROVIDER` | `gemini`(기본) · `openai` · `claude` |
++| `LLM_MODEL` | 모델 이름 (`openai`는 꼭 적는다) |
++| `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` | 고른 회사의 키 |
++| `AGENT_LLM` | `off`면 추천의 "밥톨이들의 한마디"를 끈다 |
++| `AGENT_USER_LIMIT` | 한 사람의 하루 한마디 횟수 (기본 10) |
+diff --git a/변경정리_20261201.md b/변경정리_20261201.md
+new file mode 100644
+index 0000000..10f24b2
+--- /dev/null
++++ b/변경정리_20261201.md
+@@ -0,0 +1,127 @@
++# 손효민 — 혼밥친구 앱 수정 정리 (2026-12-01 기준)
++
++혼밥 추천 앱 '혼밥친구'를 고치고 새로 만든 내용이다. 코드는 이 저장소에 있다.
++
++## 1. 폴더
++
++| 경로 | 내용 |
++|---|---|
++| `honbap-live/` | 앱 화면(`index.html`)과 PC 실행 파일 |
++| `honbap-vercel/agents/` | 추천 에이전트, 로그인·일기·광고 서버, 시험 |
++| `honbap-vercel/api/` | Vercel 서버 함수 |
++| `honbap-vercel/` | 배포 설정(`vercel.json`), 저장소 설정(`supabase_setup.sql`), `배포안내.md` |
++
++## 2. 고치거나 만든 것
++
++### 로그인·계정
++- 앱에 들어오기 전 구글 로그인. 관리자는 서버의 `ADMIN_EMAILS`로 정한다.
++- 관리자: 사용자 수, 사용자 목록(닉네임·구글 이름·이메일·일기 수·처음 온 날·로그인 횟수). 로그인 화면에 관리자가 볼 수 있다는 안내를 넣었다.
++- 계정마다 닉네임·사진·방문·이웃·찜을 따로 보관한다.
++
++### 혼밥일기
++- 탭: 최신순, 인기순(공감+댓글+공유), 내 동네(100m), 내 일기. 작성 버튼은 작은 연필.
++- 후기 15자 이상, 사진 1장 이상, 가게는 검색해서 고른다.
++- 일기를 서버에 저장해 모든 사용자가 함께 본다. 관리자는 남의 일기를 내릴 수 있다.
++- 올릴 때 **모두에게 공개 / 나만 보기**를 고른다. 나만 보기의 글·사진은 본인만 보고(사진은 서명한 주소로만 열림), 별점과 태그만 이름 없이 모아 쓴다고 안내한다.
++- 두 기기에서 저장해도 서로 지우지 않게 합친다. 일기를 지우면 사진도 지운다. 마이에서 골라 삭제·전체 삭제.
++- 사진을 **가게 사진**으로 써도 된다는 동의 칸(기본 꺼짐). 관리자가 확인한 것만 보이고, 동의 해제·삭제·나만 보기·탈퇴 때 바로 내려간다. 사진이 없는 가게는 대표메뉴 그림(실제 사진 아님)을 보여 준다.
++- '모두와 공유 중' 줄에 앱 전체 사용자 수를 보여 준다.
++- `1인석 있음` 태그를 누르면 "바 테이블, 의자 2개인 작은 테이블도 1인석이에요" 설명이 뜬다.
++
++- 공유하기: 카카오톡 / 다른 곳에 공유(휴대폰 공유창, 사진 포함) / 내용 복사. 남의 이웃 공유 일기는 밖으로 공유할 수 없다.
++- 카카오톡 공유의 링크를 쓰려면 카카오 개발자 콘솔의 제품 링크 관리에 앱 주소(웹 도메인)를 등록해야 한다.
++- 로그아웃하면 그 로그인은 바로 끝난다. 탈퇴하면 일기·사진·사용자 기록을 지운다. 다른 사람에게 보이는 계정 번호는 이메일로 계산할 수 없다.
++
++### 이웃·프로필
++- 마이페이지에 이웃 수. 누르면 이웃 목록, 한 명을 누르면 공개 프로필 카드, `‹ 이웃 목록`으로 돌아간다.
++- 일기의 사진·닉네임을 눌러도 프로필 카드가 열린다. 카드에는 사진·닉네임·레벨·방문 횟수·볼 수 있는 일기만 나온다.
++
++### AI 추천 화면
++- 짧은 앱 명령, 자주 묻는 질문, AI 대화를 나눠 처리한다. 사용자마다 하루 횟수 제한.
++- 추천 중에는 밥톨이가 한 명씩 달리는 화면, 결과가 나오면 모두 모인다.
++- 음식 취향은 추천할 때마다 한 번 묻고 저장하지 않는다.
++- 아래 버튼: 음식 종류·예산·순위·위치만 바꿔 다시 계산한다.
++- 위치를 거부하면 동성로 가운데 기준으로 볼지 묻고, 원할 때만 추천한다. 추천은 로그인한 사람만 받는다.
++
++### 지도
++- 카카오맵, 내 위치에 레벨 캐릭터, 업종·가격 필터, 핀 최대 10개.
++- 가게 이름·대표 메뉴·업종 검색.
++- 광고 가게는 목록 맨 위에 빨간 '광고' 표시(지도 핀에는 표시하지 않음). 가게 10곳마다 배너, 관리자가 배너 문구·그림을 설정.
++- 화면이 가게 좌표를 옛 약도 위치로 덮어쓰던 문제를 고쳤다(가게의 절반이 361m 이상 어긋나 있었음).
++
++### 첫 화면·캐릭터
++- 첫 화면에 `혼밥친구` 제목과 Lv.1~10 밥톨이를 순서대로 보여 준다.
++- `AI 추천` 탭 아이콘은 주먹밥, 맨 위 그림과 이름은 내 레벨의 밥톨이.
++- 캐릭터 순서를 음식 값에 맞췄다: 삼각김밥·국밥·라멘·오므라이스·도시락·초밥·스테이크·대게·랍스터·파인다이닝. 이름은 꼬밥이·뽀글이·호로리·몽실이·도담이·초롱이·통통이·꼬물이·빨강이·반짝이.
++
++### 점수·검증 (11-30 팀 기준 통합, 이찬영 브랜치 반영)
++- 혼밥 MBTI와 '시간이 없어요'를 뺐다. 순위는 날씨·자리·취향·가격·거리에 33·27·20·13·7%.
++- 가격: 가장 싼 곳 10점, 2,000원마다 −1(최저 2). 예산 '상관없음'이면 모두 5점. 예산을 넘거나 값을 모르면(예산이 있을 때) 후보를 고르기 전에 뺀다. 1인 가격은 1인분 근거 메뉴 값.
++- 거리: 1km 안에서 3곳을 못 채울 때만 넓힌다. 혼밥: 후기 순위 8점 + 1인석 2점. 취향: 고른 음식과 내 일기.
++- 반론과 1위 동점은 사용자가 고른다. 점수는 바꾸지 않는다.
++- 검증 에이전트가 R1~R9를 점검한다. 광고는 따로 둔 칸에 1곳만 보이고 추천에 들어가지 않는다.
++- 날씨 점수표는 `agents/weather.py`.
++
++### 에이전트 직접 구현 (SDK·에이전트 프레임워크 없음)
++| 항목 | 어디 |
++|---|---|
++| LLM 호출 → 도구 실행 → 결과 재주입 → 반복 | `agents/agent_loop.py` |
++| 단계·순서·종료, 같은 단계 병렬 실행 | `agents/crew.py` (혼밥·거리·가격·취향·날씨 동시 → 조율자) |
++| 에이전트별 지침 | `agents/prompts/*.md` (코드가 읽어 시스템 프롬프트로 주입) |
++| 에이전트별 도구·대화 | 코드에 정의, 대화는 에이전트마다 따로 |
++| LLM 회사 교체 | `agents/llm.py` — `LLM_PROVIDER`=gemini(기본)·openai·claude |
++
++점수·순위·탈락·검증은 규칙 코드가 정하고, LLM은 추천 카드의 "밥톨이들의 한마디"만 쓴다. 보내는 것은 가게 정보·점수 이유·이번 조건이고 위치 좌표·일기 글·이름은 보내지 않는다. 실제 호출은 제미나이로만 확인했고, GPT·클로드는 가짜 응답 시험만 했다.
++
++### 배포
++- Vercel(서버 함수 1개) + Supabase(`kv` 표, `photos` 저장함) + 구글 로그인 + 카카오맵. 순서는 `honbap-vercel/배포안내.md`.
++- Supabase 키를 붙여 넣을 때 섞인 줄바꿈 때문에 로그인이 실패했던 문제를 고쳤다.
++- 구글 로그인은 '테스트 중' 상태였다. 팀 밖 계정으로 로그인되는지 출시 전에 확인한다.
++- 자동 배포(GitHub Actions)는 비밀값을 넣어야 동작한다. 넣으면 이 폴더에 올릴 때마다 바로 운영에 배포된다.
++
++## 3. 시험
++`honbap-vercel/agents`에서 `test_*.py`를 하나씩 실행한다. 2026-12-01에 24개가 모두 통과했다. 가게 DB를 읽는 시험과 실행은 DB 파일이 있어야 한다.
++휴대폰 화면, 실제 사이트에 로그인한 뒤의 흐름(사진 올리기·가게 사진 게시·밥톨이 한마디), 카카오톡 공유는 아직 확인하지 않았다.
++
++## 4. 남은 문제
++
++| # | 문제 | 상태 |
++|---|---|---|
++| ① | AI 무료 한도: 추천 1번에 LLM 10~12번 호출 | 실패해도 추천은 나옴. `AGENT_LLM=off`, `AGENT_USER_LIMIT`로 조절 |
++| ② | 날씨 갈래 분류(메밀칼국수·쌀국수·해장국 등) | 이번에 고치지 않았고 다시 확인하지 않음 |
++| ③ | 두 기기에서 같은 순간에 저장하면 겹칠 여지 | 일기를 한 건씩 저장하는 구조로 바꾸면 해결 |
++| ④ | 예전에 지운 일기의 사진 파일이 저장함에 남아 있음 | 정리 안 함 |
++| ⑤ | 로그인 없이 추천을 부르는 웹 버전은 거절됨 | 웹에서 로그인 연결 필요 |
++| ⑥ | 동의 문구 법률 검토, 탈퇴·개인정보 안내 문구 | 출시 전 확인 |
++
++이전 목록 가운데 1위 동점 처리, 로그인 없는 추천 호출은 해결했다.
++
++## 5. 공개 저장소라 뺀 것
++- 키와 환경 변수 값(`.env*`), 배포 주소, Supabase 프로젝트 ID, 구글 클라이언트 ID
++- 가게 DB(`data/혼밥_동성로.db`). 공개용은 4P 저장소
++- 앱 화면의 가게 지도 링크 391개는 비웠다(길찾기는 이름과 좌표로 만든다)
++- 사용자 데이터(일기·사진·사용자 기록·광고 설정), 위치가 담긴 날씨 결과 파일
++- 옛 인수인계 README(지금 구조와 다름)
++
++## 6. 변경 기록
++
++| 날짜 | 바꾼 것 |
++|---|---|
++| 2026-11-30 | 첫 정리 |
++| 2026-11-30 | 일기 공유: 카카오톡·인스타그램·내용 복사 |
++| 2026-11-30 | 인스타 공유는 사진만 넘기고, 못 넘기는 환경은 이유 안내 |
++| 2026-11-30 | 앱 이름을 혼밥친구로 변경 |
++| 2026-11-30 | 인스타 공유를 "사진 저장 + 후기 복사 + 앱 바로 열기"로 변경 |
++| 2026-11-30 | 처음 들어온 계정에게 닉네임을 정하게 함 (건너뛰기 가능) |
++| 2026-11-30 | 인스타 버튼을 앱 바로 열기 링크로 변경 (중간 단계 없이 열림) |
++| 2026-11-30 | 아이폰: 인스타 버튼은 저장 없이 앱만 열고, 사진 저장 버튼을 따로 둠 |
++| 2026-11-30 | 혼밥일기의 '모두 공유/이웃 공유' 탭을 없애고 '이웃 글만 보기' 버튼으로 변경 |
++| 2026-11-30 | 글쓰기의 공개 범위 선택을 없애고, 이웃 글은 '👥 이웃' 칸에서 따로 보기 |
++| 2026-11-30 | 공유창에서 인스타그램 버튼을 없애고 '다른 곳에 공유'(휴대폰 공유창)로 변경 |
++| 2026-11-30 | 1위가 동점이면 같은 점수의 가게를 모두 보여 주고 직접 고르게 함 |
++| 2026-11-30 | 팀원(이건협): 8레벨 이름 변경, 자동 배포 설정 추가 |
++| 2026-12-01 | 이찬영 웹·모바일 통합 브랜치 반영 (점수 기준 통일, MBTI 삭제, 검증 R1~R9, 위치 거부 시 묻기) |
++| 2026-12-01 | 캐릭터 순서·이름 변경, 업그레이드 문구를 이름으로 |
++| 2026-12-01 | 나만 보기, 일기 합쳐 저장, 사진 함께 삭제, 로그아웃·탈퇴, 추천 로그인, 예산 버튼, 일기 관리·지도 한 번 누르기 |
++| 2026-12-01 | 에이전트 루프 직접 구현, LLM 회사 선택 |
++| 2026-12-01 | 가게 사진 동의·관리자 확인, 대표메뉴 그림 |

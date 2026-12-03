@@ -1,0 +1,193 @@
+커밋 3208880 · 2026-12-02 09:48 · 손효민
+
+밥톨이 한마디가 없을 때 이유 한 줄 (오늘 다 들음 / AI가 바쁨), AI가 바빠 실패하면 횟수 돌려주기
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+---
+ honbap-live/index.html                 |  9 ++++++++-
+ honbap-vercel/agents/phone_app.py      | 28 ++++++++++++++++++++++------
+ honbap-vercel/agents/quota.py          | 15 +++++++++++++++
+ honbap-vercel/agents/test_crew_note.py | 64 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ 4 files changed, 109 insertions(+), 7 deletions(-)
+
+diff --git a/honbap-live/index.html b/honbap-live/index.html
+index fabe6af..16d6bda 100644
+--- a/honbap-live/index.html
++++ b/honbap-live/index.html
+@@ -2481,6 +2481,13 @@ function crewBox(c){
+     +(c.summary?`<p style="margin:8px 0 0"><b>${esc(CREW['조율자'][1])}</b><br>${esc(c.summary)}</p>`:'')
+     +`<p style="margin:8px 0 0;color:var(--sub)"><small>${esc(c.provider)}가 쓴 설명이라 틀릴 수 있어요. 순위와 점수는 앱 규칙이 정해요.</small></p></div>`;
+ }
++// 밥톨이 한마디가 없을 때 이유 한 줄 (말없이 사라지면 고장처럼 보여서)
++function crewNote(res){
++  if(res.crew||!res.crew_note)return '';
++  const t=res.crew_note==='limit'?'오늘 밥톨이들의 한마디를 다 들었어요. 오후 5시가 지나면 다시 들을 수 있어요.'
++    :'밥톨이들이 지금 바빠서 한마디를 못 했어요. 추천 결과는 그대로예요. 잠시 뒤 다시 상의하면 들을 수 있어요.';
++  return `<div class="crewnote" style="color:var(--sub)"><b>💬 밥톨이들의 한마디</b><p style="margin:6px 0 0">${t}</p></div>`;
++}
+ function final(res){
+   track('reco_shown',{ctx:'reco'});
+   lastRun={taste:tastePick,said};redo=false;
+@@ -2488,7 +2495,7 @@ function final(res){
+   const last=res.log.filter(l=>l.step[0]==='⑥').pop();
+   const m=crewSay('조율자',`<div class="crewfinal">${crewDone()}<b>🍽 앙성재의 최종 답</b>${fromArea(res)?`<p class="areanote">${areaNote} <button type="button" class="crewbtn" data-a="loc">📍 위치 켜기</button></p>`:''}${(res.final||[]).map(f=>`<h4>${routeLink(f)?`<a class="routelink" data-route="${+f.id}" data-ctx="reco" href="${routeLink(f)}" target="_blank" rel="noopener">${esc(areaHead(res,f.head))}${branch(f.id)}<em>🧭 길찾기 ›</em></a>`:esc(areaHead(res,f.head))}<span class="ai-badge">AI 추천</span></h4>${f.notes.map(n=>`<p>${esc(n)}</p>`).join('')}`).join('')}`+
+     `<div class="crewnote">${(res.notes||[]).map(n=>'· '+esc(n)).join('<br>')}<br>· 가게는 <b>혼밥DB 동성로 최종본</b>의 실제 가게예요 (1인분 가능 · 혼밥 좋아요 5명 이상).</div>`+
+-    (last?`<p style="margin-top:8px;color:var(--text)"><b>${esc(last.text)}</b></p>`:'')+crewBox(res.crew)+verifyBox(res.verify)+resAd(res)+
++    (last?`<p style="margin-top:8px;color:var(--text)"><b>${esc(last.text)}</b></p>`:'')+crewBox(res.crew)+crewNote(res)+verifyBox(res.verify)+resAd(res)+
+     `<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="crewbtn" data-a="again">🔁 다시 상의하기</button><button class="crewbtn" data-a="loc">📍 위치 다시 가져오기</button></div></div>`);
+   m.classList.add('wide');
+   m.querySelectorAll('.crewbtn').forEach(b=>b.onclick=()=>act(b.dataset.a));
+diff --git a/honbap-vercel/agents/phone_app.py b/honbap-vercel/agents/phone_app.py
+index 105ed3d..cd1dffe 100644
+--- a/honbap-vercel/agents/phone_app.py
++++ b/honbap-vercel/agents/phone_app.py
+@@ -148,30 +148,46 @@ def recommend_signed(body):
+     """추천은 로그인한 사람만"""
+     if not auth.email_of(body):
+         return {"ok": False, "login": True, "text": "로그인한 뒤에 추천을 받을 수 있어요."}
+-    keep = {}
++    keep, note = {}, {}
+     answer = recommend(body, keep=keep)
+     try:
+-        said = explain(auth.email_of(body), answer, keep)
++        said = explain(auth.email_of(body), answer, keep, note)
+     except Exception as error:      # 설명이 실패해도 추천은 그대로
+         print("crew failed:", type(error).__name__)
+         said = None
+-    return {**answer, "crew": said} if said else answer
++        if note.get("taken"):
++            quota.give_back_agents(auth.email_of(body))
++            note["why"] = "busy"
++    if said:
++        return {**answer, "crew": said}
++    if note.get("why"):             # 한마디가 없는 이유를 화면에 알려 준다 (12-02)
++        return {**answer, "crew_note": note["why"]}
++    return answer
+ 
+ 
+-def explain(email, answer, keep):
++def explain(email, answer, keep, note=None):
+     """확정된 추천에 밥톨이 서브에이전트(LLM)의 의견을 붙인다. 사용자가 고르는 중이면 아직 부르지 않는다.
+     보내는 것: 가게 정보·점수 이유·이번에 고른 조건. 위치 좌표, 일기 글, 이름·이메일은 보내지 않는다"""
+     if not answer.get("ok") or not keep or (answer.get("choice") and not answer.get("chosen")):
+         return None
+-    if not crew.enabled() or not quota.take_agents(email):
++    note = {} if note is None else note
++    if not crew.enabled():
+         return None
++    if not quota.take_agents(email):
++        note["why"] = "limit"          # 오늘 횟수를 다 씀
++        return None
++    note["taken"] = True
+     result, ctx = keep["result"], keep["ctx"]
+     pref = ctx.get("pref") or {}
+     condition = (f"이번 조건 — 업종: {keep.get('category') or '상관없음'}, "
+                  f"예산: {str(ctx['budget']) + '원 이하' if ctx.get('budget') else '상관없음'}, "
+                  f"좋아하는 음식: {', '.join(pref.get('likes') or []) or '없음'}, "
+                  f"별로인 음식: {', '.join(pref.get('dislikes') or []) or '없음'}")
+-    return crew.run(result["ranking"], result["final"], result.get("failed", []), condition)
++    said = crew.run(result["ranking"], result["final"], result.get("failed", []), condition)
++    if not said:                       # AI가 바쁘거나 한도를 넘음 → 이번 것은 세지 않는다
++        quota.give_back_agents(email)
++        note["why"] = "busy"
++    return said
+ 
+ 
+ def features():
+diff --git a/honbap-vercel/agents/quota.py b/honbap-vercel/agents/quota.py
+index fed2109..510407b 100644
+--- a/honbap-vercel/agents/quota.py
++++ b/honbap-vercel/agents/quota.py
+@@ -99,6 +99,21 @@ def take_agents(email, path=PATH):
+     return True
+ 
+ 
++def give_back_agents(email, path=PATH):
++    """밥톨이 한마디를 못 받았으면 센 것을 하나 돌려준다 (AI가 바빠서 실패한 때)"""
++    if not email or auth.is_admin_email(email):
++        return
++    data = _load(path)
++    key = "agents-" + _key(email)
++    used = max(0, data["used"].get(key, 0) - 1)
++    data["used"][key] = used
++    if store.cloud() and path == PATH:
++        store.put(f"usage:{data['day']}:{key}", used)
++    else:
++        with open(path, "w", encoding="utf-8") as file:
++            json.dump(data, file)
++
++
+ def status(body, path=PATH):
+     email = auth.email_of(body)
+     if not email:
+diff --git a/honbap-vercel/agents/test_crew_note.py b/honbap-vercel/agents/test_crew_note.py
+new file mode 100644
+index 0000000..2dab95f
+--- /dev/null
++++ b/honbap-vercel/agents/test_crew_note.py
+@@ -0,0 +1,64 @@
++"""밥톨이 한마디가 없을 때 이유 알려 주기 (12-02): python test_crew_note.py"""
++import json
++import os
++import tempfile
++import unittest
++from unittest import mock
++
++import auth
++import crew
++import phone_app
++import quota
++
++
++class CrewNoteTest(unittest.TestCase):
++    def setUp(self):
++        folder = tempfile.TemporaryDirectory()
++        self.addCleanup(folder.cleanup)
++        self.usage = os.path.join(folder.name, "usage.json")
++        patches = [mock.patch.dict(os.environ, {"ADMIN_EMAILS": "boss@example.com", "AGENT_USER_LIMIT": "2",
++                                                "SUPABASE_URL": "", "SUPABASE_SERVICE_KEY": ""}),
++                   mock.patch.object(crew, "enabled", lambda: True)]
++        take, give = quota.take_agents, quota.give_back_agents      # 기본 경로가 아니라 임시 파일에 센다
++        patches += [mock.patch.object(quota, "take_agents", lambda e, path=None: take(e, self.usage)),
++                    mock.patch.object(quota, "give_back_agents", lambda e, path=None: give(e, self.usage))]
++        for p in patches:
++            p.start()
++            self.addCleanup(p.stop)
++        self.keep = {"result": {"ranking": [], "final": [], "failed": []}, "ctx": {"budget": None, "pref": {}}}
++        self.answer = {"ok": True}
++
++    def used(self):
++        if not os.path.exists(self.usage):
++            return 0
++        data = json.load(open(self.usage, encoding="utf-8"))
++        return data["used"].get("agents-" + quota._key("a@example.com"), 0)
++
++    def explain(self, run_result):
++        note = {}
++        with mock.patch.object(crew, "run", return_value=run_result):
++            said = phone_app.explain("a@example.com", self.answer, self.keep, note)
++        return said, note.get("why")
++
++    def test_busy_ai_says_why_and_does_not_use_up_a_turn(self):
++        self.assertEqual(self.explain(None), (None, "busy"))
++        self.assertEqual(self.used(), 0)                    # 못 받았으니 세지 않음
++
++    def test_daily_limit_says_why(self):
++        ok = {"opinions": [{"agent": "혼밥"}]}
++        self.assertEqual(self.explain(ok), (ok, None))
++        self.assertEqual(self.explain(ok), (ok, None))
++        self.assertEqual(self.explain(ok), (None, "limit"))
++        self.assertEqual(self.used(), 2)
++
++    def test_while_choosing_no_note(self):
++        self.answer = {"ok": True, "choice": {"question": "?"}, "chosen": None}
++        self.assertEqual(self.explain({"opinions": [1]}), (None, None))
++
++    def test_admin_is_never_limited_or_counted(self):
++        self.assertFalse(quota.take_agents("boss@example.com") is False)
++        quota.give_back_agents("boss@example.com")          # 관리자는 세지 않으니 돌려줄 것도 없음 (오류 없이 끝남)
++
++
++if __name__ == "__main__":
++    unittest.main()

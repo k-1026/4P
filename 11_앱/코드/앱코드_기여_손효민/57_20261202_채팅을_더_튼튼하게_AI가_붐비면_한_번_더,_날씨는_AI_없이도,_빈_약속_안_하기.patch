@@ -1,0 +1,175 @@
+커밋 4ee1333 · 2026-12-02 19:37 · 손효민
+
+채팅을 더 튼튼하게: AI가 붐비면 한 번 더, 날씨는 AI 없이도, 빈 약속 안 하기
+
+- AI 회사가 잠깐 붐벼(500·502·503·504) 답이 안 오던 문제: 0.8초 뒤 한 번 더 보낸다. 그래도 안 되면 '잠깐 붐벼요'로 쉽게 알린다.
+- 날씨 질문은 AI가 답하지 못해도 기상청 실황으로 답한다.
+- 앱이 추천에 반영하지 못하는 바람(맵기·양 등)은 '골라 드릴게요'라고 약속하지 않게, 앱 안이니 '추천받기' 버튼을 알려 주게 지침을 고쳤다.
+- 시험 4개 추가.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+---
+ honbap-vercel/agents/gemini_chat.py | 57 +++++++++++++++++++++++++++++++++++++++++++++++----------
+ honbap-vercel/agents/test_gemini.py | 40 ++++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 87 insertions(+), 10 deletions(-)
+
+diff --git a/honbap-vercel/agents/gemini_chat.py b/honbap-vercel/agents/gemini_chat.py
+index 589efb9..6d5c0c4 100644
+--- a/honbap-vercel/agents/gemini_chat.py
++++ b/honbap-vercel/agents/gemini_chat.py
+@@ -10,6 +10,7 @@
+ import json
+ import os
+ import re
++import time
+ import urllib.error
+ import urllib.request
+ from datetime import datetime, timedelta, timezone
+@@ -24,6 +25,9 @@ CATEGORIES = list(real_stores.CATEGORIES)
+ SYSTEM = ("너는 혼밥 식당 추천 앱 '혼밥친구' 채팅의 도우미야. 사용자의 말에 한국어로 다섯 문장 안에서 쉽게 답해. "
+           "앱과 상관없는 질문에도 아는 대로 바로 답하고, 답 끝에 점심 권유를 덧붙이지 마. 모르면 모른다고 말해. 식당 이름·가격·영업시간처럼 확인할 수 없는 정보는 지어내지 마. "
+           "가게 추천은 앱의 밥톨이들이 하니까 네가 식당을 고르지 마. "
++          "너는 이미 혼밥친구 앱 안에 있어. '앱에서 찾아보세요'·'검색해 보세요'라고 하지 말고, 추천을 원하면 아래 '추천받기' 버튼을 누르라고 해. "
++          "앱이 추천에 반영하는 것은 아래 음식 종류·업종·예산뿐이야. 맵기·양·분위기처럼 그 밖의 바람은 '골라 드릴게요'라고 약속하지 말고, "
++          "아직 추천에 반영하지 못한다고 솔직히 말해. "
+           "반드시 JSON 객체 하나로만 답해: "
+           '{"answer": "답", "want_recommend": 가게나 점심 추천을 원하면 true, '
+           '"likes": [지금 먹고 싶거나 좋아한다고 말한 음식 종류], '
+@@ -63,26 +67,49 @@ def _weather_now():
+     return weather_agent.prepare({"now": datetime.now()})
+ 
+ 
+-def weather_note(question, fetch=None):
+-    """날씨 질문이면 AI에게 줄 '지금 날씨' 한 단락. 날씨 질문이 아니면 빈 글"""
++def weather_facts(question, fetch=None):
++    """날씨 질문이면 (지금 날씨 한 줄, 기상청 결과). 날씨 질문이 아니면 None. 못 가져오면 ("", None)"""
+     if not WEATHER_WORDS.search(question):
+-        return ""
++        return None
+     try:
+         r = (fetch or _weather_now)()
+     except Exception:
+         r = None
+     if not r:
+-        return " [지금 날씨] 기상청에서 지금 날씨를 가져오지 못했어요. 날씨를 지어내지 말고, 잠시 뒤 다시 물어 달라고 해."
++        return "", None
+     bits = [f"{r.get('observed', '')} 관측" if r.get("observed") else "", f"기온 {r['temp']}도" if r.get("temp") is not None else "",
+             f"체감 {r['feels_like']}도" if r.get("feels_like") is not None else "",
+             f"습도 {round(r['humidity'])}%" if r.get("humidity") is not None else "",
+             f"지금 {r['rain']}" + (f"(1시간 {r['rain_mm']}mm)" if r.get("rain_mm") else "") if r.get("rain") else "비·눈 없음",
+             r.get("comparison") or ""]
+-    facts = ", ".join(b.rstrip(".") for b in bits if b)
++    return ", ".join(b.rstrip(".") for b in bits if b), r
++
++
++def weather_note(question, fetch=None, found=False):
++    """날씨 질문이면 AI에게 줄 '지금 날씨' 한 단락. 날씨 질문이 아니면 빈 글. found: 이미 가져온 weather_facts 결과"""
++    w = found if found is not False else weather_facts(question, fetch)
++    if w is None:
++        return ""
++    facts, r = w
++    if not r:
++        return " [지금 날씨] 기상청에서 지금 날씨를 가져오지 못했어요. 날씨를 지어내지 말고, 잠시 뒤 다시 물어 달라고 해."
+     return (" [지금 날씨 · 기상청 실황 · 대구(동성로) 기준] " + facts + f". 음식 방향: {r.get('message', '')} "
+             "날씨를 물으면 이 값을 그대로 써서 짧게 답하고, 대구 기준이라고 밝혀. 내일·주간 예보는 모른다고 해.")
+ 
+ 
++BUSY = (500, 502, 503, 504)   # AI 회사가 잠깐 붐빌 때 나는 오류: 한 번 더 보내 본다 (12-03)
++
++
++def _chat_once_more(system, question, send, wait=time.sleep):
++    for attempt in (1, 2):
++        try:
++            return llm.chat(system, [{"role": "user", "text": question}], as_json=True, send=send)["text"]
++        except urllib.error.HTTPError as error:
++            if error.code not in BUSY or attempt == 2:
++                raise
++            wait(0.8)
++
++
+ def read_answer(text, question=""):
+     """모델이 준 글 -> (답, hints). JSON이 아니면 글 전체를 답으로 보고 hints는 비운다"""
+     try:
+@@ -112,15 +139,25 @@ def ask(body, send=_send):
+     if info["limit"] is not None and info["used"] >= info["limit"]:
+         return _fail("오늘 AI 사용 한도를 다 썼어요.")
+     _used["count"] += 1
++    weather = weather_facts(question)
++
++    def weather_only(why):
++        """AI가 답하지 못해도 날씨 질문에는 기상청 실황으로 답한다"""
++        if weather and weather[1]:
++            return {"ok": True, "text": f"지금 대구(동성로) 기준 {weather[0]}이에요. ({why} 기상청 실황만 알려 드려요)",
++                    "hints": {}, **usage()}
++        return None
++
+     try:
+-        text = llm.chat(SYSTEM + weather_note(question), [{"role": "user", "text": question}],
+-                        as_json=True, send=send)["text"]
++        text = _chat_once_more(SYSTEM + weather_note(question, found=weather), question, send)
+     except urllib.error.HTTPError as error:
+         if error.code == 429:
+-            return _fail("AI 사용 한도를 넘었어요. 잠시 뒤나 내일 다시 물어봐 주세요.")
+-        return _fail(f"AI가 요청을 받지 않았어요 (오류 {error.code}).")
++            return weather_only("AI 사용 한도를 넘어서") or _fail("AI 사용 한도를 넘었어요. 잠시 뒤나 내일 다시 물어봐 주세요.")
++        if error.code in BUSY:
++            return weather_only("AI가 잠깐 붐벼서") or _fail("AI가 잠깐 붐벼요. 조금 뒤에 다시 물어봐 주세요.")
++        return weather_only("AI가 답하지 못해서") or _fail(f"AI가 요청을 받지 않았어요 (오류 {error.code}).")
+     except (OSError, ValueError, KeyError, IndexError, TypeError):
+-        return _fail("AI에게서 답을 받지 못했어요.")
++        return weather_only("AI가 답하지 못해서") or _fail("AI에게서 답을 받지 못했어요.")
+     if not text:
+         return _fail("AI가 답을 만들지 못했어요.")
+     answer, hints = read_answer(text, question)
+diff --git a/honbap-vercel/agents/test_gemini.py b/honbap-vercel/agents/test_gemini.py
+index 41b6148..f67dc7a 100644
+--- a/honbap-vercel/agents/test_gemini.py
++++ b/honbap-vercel/agents/test_gemini.py
+@@ -93,6 +93,46 @@ class GeminiTest(unittest.TestCase):
+         with mock.patch.dict(os.environ, {"GEMINI_API_KEY": "k"}):
+             self.assertIn("한도", g.ask({"question": "q"}, send=send)["text"])
+ 
++    def busy(self, times):
++        """앞에서 times번은 503(붐빔)을 내고 그다음은 답하는 가짜 AI"""
++        calls = []
++
++        def send(request):
++            calls.append(1)
++            if len(calls) <= times:
++                raise urllib.error.HTTPError(request.full_url, 503, "busy", {}, io.BytesIO())
++            return reply("답")(request)
++        return send, calls
++
++    def test_busy_once_is_retried(self):
++        """12-03: AI가 잠깐 붐벼(503) 답이 안 오던 문제. 한 번 더 보낸다"""
++        send, calls = self.busy(1)
++        with mock.patch.dict(os.environ, {"GEMINI_API_KEY": "k"}), mock.patch.object(g.time, "sleep"):
++            result = g.ask({"question": "안녕"}, send=send)
++        self.assertEqual((result["ok"], result["text"], len(calls)), (True, "답", 2))
++
++    def test_busy_twice_says_so_plainly(self):
++        send, calls = self.busy(9)
++        with mock.patch.dict(os.environ, {"GEMINI_API_KEY": "k"}), mock.patch.object(g.time, "sleep"):
++            result = g.ask({"question": "안녕"}, send=send)
++        self.assertFalse(result["ok"])
++        self.assertIn("붐벼요", result["text"])
++        self.assertEqual(len(calls), 2)                               # 두 번까지만
++
++    def test_weather_still_answered_when_ai_is_busy(self):
++        send, _ = self.busy(9)
++        now = {"observed": "18시", "temp": 6.2, "feels_like": 3.9, "humidity": 55.0, "rain": "", "rain_mm": 0.0}
++        with mock.patch.dict(os.environ, {"GEMINI_API_KEY": "k"}), mock.patch.object(g.time, "sleep"),              mock.patch.object(g, "_weather_now", return_value=now):
++            result = g.ask({"question": "비 와?"}, send=send)
++        self.assertTrue(result["ok"])
++        self.assertIn("기온 6.2도", result["text"])
++        self.assertIn("비·눈 없음", result["text"])
++
++    def test_no_empty_promises(self):
++        """앱이 반영하지 못하는 바람(맵기 등)은 약속하지 않고, 앱 안이니 '추천받기' 버튼을 알려 주라고 한다"""
++        self.assertIn("약속하지 말고", g.SYSTEM)
++        self.assertIn("추천받기", g.SYSTEM)
++
+ 
+ if __name__ == "__main__":
+     unittest.main()

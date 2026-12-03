@@ -1,0 +1,361 @@
+커밋 4622863 · 2026-12-01 11:05 · 손효민
+
+지메일 주소 + 이 앱 비밀번호로 가입·로그인 추가 (구글 로그인과 별개 계정, 처음엔 가입 화면)
+
+Co-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>
+
+---
+ honbap-live/index.html                |  42 ++++++++++++++++++++++++--
+ honbap-vercel/agents/auth.py          | 118 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++---
+ honbap-vercel/agents/diaries.py       |   2 +-
+ honbap-vercel/agents/test_password.py |  86 ++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ 4 files changed, 241 insertions(+), 7 deletions(-)
+
+diff --git a/honbap-live/index.html b/honbap-live/index.html
+index 15a7b46..4b8844d 100644
+--- a/honbap-live/index.html
++++ b/honbap-live/index.html
+@@ -251,6 +251,7 @@ nav button .i{font-size:19px}nav button .i img{display:block;width:28px;height:2
+   @keyframes gatebob{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+   @media (prefers-reduced-motion:reduce){.gate-crew figure{animation:none}}.gate-in p{font-size:14px;color:var(--sub)}.gate-in small{font-size:11px;color:var(--sub);line-height:1.6}
+   .gate-in input{width:100%;border:1px solid var(--line);border-radius:12px;padding:12px 14px;font:inherit;font-size:14px;background:#fff}
++  .pwbox{width:100%;display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line);margin-top:6px;padding-top:6px}.pwbox [hidden]{display:none}.pwbox p{margin:4px 0}
+   .gate-in .cta{width:100%;flex:none}#gateMsg{color:#d6202a;font-size:12.5px;min-height:1em}
+   .tagn{display:inline-block;margin:0 6px 6px 0;padding:3px 9px;border:1px solid var(--line);border-radius:999px;background:#faf5f0;font-size:12px;white-space:nowrap}
+   .tagn b{margin-left:3px;color:var(--brand)}
+@@ -1429,6 +1430,41 @@ async function tryLogin(body){
+   let r;try{r=await post('/api/login',body)}catch(e){r={ok:false,text:'서버에 연결하지 못했어요.'}}
+   if(r.ok)signedIn(r);else{const m=$('#gateMsg');if(m)m.textContent=r.text}
+ }
++// 지메일 주소 + 이 앱의 비밀번호로 가입·로그인 (구글 로그인과는 따로인 계정). 비밀번호는 서버에 보내기만 하고 화면·저장소에 남기지 않는다
++// 처음 들어온 사람이 많을 것을 생각해 가입 화면을 기본으로 보여 준다
++const pwForm=`<div class="pwbox"><p>또는 지메일 주소로 가입하고 시작해요</p>
++  <input type="email" id="pwEmail" placeholder="지메일 주소 (@gmail.com)" autocomplete="username" aria-label="지메일 주소">
++  <input type="password" id="pwPass" placeholder="이 앱 비밀번호 (8자 이상, 새로 만들기)" autocomplete="new-password" aria-label="비밀번호" maxlength="128">
++  <input type="password" id="pwPass2" placeholder="비밀번호 한 번 더" autocomplete="new-password" aria-label="비밀번호 확인" maxlength="128">
++  <button type="button" class="cta" id="pwGo">가입하고 시작하기</button>
++  <button type="button" class="help" id="pwMode">이미 가입했어요 · 로그인</button>
++  <small id="pwNote"><b>구글 비밀번호를 넣지 마세요.</b> 이 앱에서만 쓸 새 비밀번호를 만드는 거예요. 확인 메일을 보내지 않고, 잊으면 되찾을 수 없어요. 같은 주소라도 구글 로그인과는 따로인 계정이에요.</small></div>`;
++function bindPw(){
++  if(!$('#pwGo'))return;
++  let signup=true,busy=false;
++  const go=async()=>{
++    if(busy)return;
++    const email=$('#pwEmail').value.trim(),password=$('#pwPass').value;
++    const say=t=>{const m=$('#gateMsg');if(m)m.textContent=t};
++    if(!/@gmail\.com$/i.test(email)||password.length<8){say('@gmail.com 주소와 8자 이상의 비밀번호를 적어 주세요.');return}
++    if(signup&&password!==$('#pwPass2').value){say('비밀번호 두 개가 서로 달라요.');return}
++    busy=true;$('#pwGo').disabled=true;say('');
++    await tryLogin({email,password,signup});
++    busy=false;if($('#pwGo'))$('#pwGo').disabled=false;
++  };
++  $('#pwMode').onclick=()=>{
++    signup=!signup;
++    $('#pwPass2').hidden=!signup;
++    $('#pwPass').autocomplete=signup?'new-password':'current-password';
++    $('#pwPass').placeholder=signup?'이 앱 비밀번호 (8자 이상, 새로 만들기)':'이 앱 비밀번호';
++    $('#gateGo')&&0;$('#pwGo').textContent=signup?'가입하고 시작하기':'로그인';
++    $('#pwMode').textContent=signup?'이미 가입했어요 · 로그인':'처음이에요 · 지메일 주소로 가입하기';
++    $('#gateMsg').textContent='';
++  };
++  $('#pwPass2').hidden=!signup;
++  $('#pwGo').onclick=go;
++  ['#pwEmail','#pwPass','#pwPass2'].forEach(id=>$(id).onkeydown=e=>{if(e.key==='Enter')go()});
++}
+ async function startAuth(){
+   if(!AUTH)gate('<p>불러오는 중…</p>');
+   let cfg;
+@@ -1439,18 +1475,20 @@ async function startAuth(){
+       keepAuth(null)}
+   }catch(e){$('#authGate')?.remove();return}   // 로그인 서버가 없는 주소(화면만 연 미리보기)는 그대로 둔다
+   if(cfg.google_client_id){
+-    gate('<p>구글 계정으로 시작해요</p><div id="gbtn"></div><p id="gateMsg" role="alert"></p><small>로그인하면 이메일·이름·닉네임·일기·사진을 저장하고, 관리자가 이메일·이름·닉네임을 확인할 수 있어요. 나만 보기 일기의 별점·태그는 이름 없이 모아 써요. 추천 설명과 채팅 답을 쓰려고 입력한 말, 고른 조건, 가게 정보를 AI(LLM) 회사에 보내요. 마이에서 탈퇴하면 지워져요.</small>');
++    gate('<p>구글 계정으로 시작해요</p><div id="gbtn"></div>'+(cfg.password?pwForm:'')+'<p id="gateMsg" role="alert"></p><small>로그인하면 이메일·이름·닉네임·일기·사진을 저장하고, 관리자가 이메일·이름·닉네임을 확인할 수 있어요. 나만 보기 일기의 별점·태그는 이름 없이 모아 써요. 추천 설명과 채팅 답을 쓰려고 입력한 말, 고른 조건, 가게 정보를 AI(LLM) 회사에 보내요. 마이에서 탈퇴하면 지워져요.</small>');
+     const sc=document.createElement('script');sc.src='https://accounts.google.com/gsi/client';sc.async=true;
+     sc.onload=()=>{google.accounts.id.initialize({client_id:cfg.google_client_id,callback:res=>tryLogin({credential:res.credential})});
+       google.accounts.id.renderButton($('#gbtn'),{theme:'outline',size:'large',text:'continue_with',locale:'ko',width:260})};
+     sc.onerror=()=>{$('#gateMsg').textContent='구글 로그인을 불러오지 못했어요.'};
+     document.head.appendChild(sc);
++    bindPw();
+   }else if(cfg.test_mode){
+     gate(`<p>PC 시험용 입장</p><input type="email" id="gateEmail" placeholder="시험할 이메일" autocomplete="email" aria-label="이메일 주소">
+-      <button type="button" class="cta" id="gateGo">들어가기</button><p id="gateMsg" role="alert"></p>
++      <button type="button" class="cta" id="gateGo">들어가기</button>${cfg.password?pwForm:''}<p id="gateMsg" role="alert"></p>
+       <small>시험 모드: 아직 구글에 연결하지 않아 본인 확인을 하지 않아요. 이 PC에서만 열려요.</small>`);
+     const go2=()=>tryLogin({email:$('#gateEmail').value});
+     $('#gateGo').onclick=go2;$('#gateEmail').onkeydown=e=>{if(e.key==='Enter')go2()};
++    bindPw();
+   }else if(cfg.guest){
+     gate(`<p>로그인 없이 둘러볼 수 있어요</p><button type="button" class="cta" id="gateGuest">손님으로 둘러보기</button><p id="gateMsg" role="alert"></p>
+       <small>시연용 공개 화면이에요. 개인정보는 적지 마세요. 관리자 기능은 쓸 수 없어요.</small>`);
+diff --git a/honbap-vercel/agents/auth.py b/honbap-vercel/agents/auth.py
+index fb5601c..b941f34 100644
+--- a/honbap-vercel/agents/auth.py
++++ b/honbap-vercel/agents/auth.py
+@@ -26,6 +26,20 @@ GUEST = "@guest.local"   # 손님 표시. 관리자도 사용자 수도 되지 
+ EMAIL = re.compile(r"^[^@\s<>\"']{1,64}@[^@\s<>\"']{1,190}\.[A-Za-z]{2,}$")
+ _sessions = {}   # 로그인 표 -> 이메일 (PC 서버. 다시 켜면 모두 다시 로그인)
+ SESSION_DAYS = 7
++# 지메일 주소 + 이 앱만의 비밀번호로 가입·로그인. 구글 비밀번호 자체는 받지도 저장하지도 않는다.
++# 이 앱은 그 이메일의 진짜 주인인지 확인하는 메일을 보내지 못하므로, 구글 로그인 계정과는 다른 사람으로 본다
++# (계정 번호 뒤에 PW를 붙여 구분 — 같은 이메일로 가입해도 그 사람의 구글 일기·권한에는 닿지 못한다).
++PW = "@pw.local"
++PW_DOMAIN = "@gmail.com"
++PW_MIN, PW_MAX = 8, 128
++PW_ROUNDS = 600_000
++PW_TRIES, PW_LOCK = 5, 15 * 60     # 5번 틀리면 15분 잠금
++PW_DAILY = 50                      # 하루에 새로 가입할 수 있는 수 (자동 가입 남용 방지)
++
++
++def shown(email):
++    """화면에 보여 줄 이메일"""
++    return (email or "").removesuffix(PW)
+ 
+ 
+ def _secret():
+@@ -100,8 +114,10 @@ def revoke_all(email):
+ 
+ 
+ def forget(email, path=USERS):
+-    """탈퇴: 사용자 기록(이메일·이름·방문)을 지운다"""
++    """탈퇴: 사용자 기록(이메일·이름·방문)과 비밀번호를 지운다"""
+     key = _hash(email)
++    if email.endswith(PW):
++        _pw_put(key, None, path)
+     if store.cloud():
+         store.delete("user:" + key)
+         return
+@@ -118,7 +134,7 @@ def client_id():
+ 
+ 
+ def config(local):
+-    return {"ok": True, "google_client_id": client_id(), "test_mode": not client_id() and bool(local),
++    return {"ok": True, "password": bool(_secret()) or not store.cloud(), "google_client_id": client_id(), "test_mode": not client_id() and bool(local),
+             "guest": guest_allowed() and not local}
+ 
+ 
+@@ -190,7 +206,101 @@ def _remember(email, path, name=""):
+             json.dump(seen + [_hash(email)], file)
+ 
+ 
++def _pw_file(path):
++    return os.path.join(os.path.dirname(path), "passwords.json")
++
++
++def _pw_get(key, path):
++    if store.cloud():
++        return store.get("pw:" + key)
++    try:
++        with open(_pw_file(path), encoding="utf-8") as file:
++            return json.load(file).get(key)
++    except (OSError, ValueError, AttributeError):
++        return None
++
++
++def _pw_put(key, value, path):
++    """value가 None이면 지운다"""
++    if store.cloud():
++        if value is None:
++            store.delete("pw:" + key)
++        else:
++            store.put("pw:" + key, value)
++        return
++    try:
++        with open(_pw_file(path), encoding="utf-8") as file:
++            every = json.load(file)
++    except (OSError, ValueError):
++        every = {}
++    if value is None:
++        every.pop(key, None)
++    else:
++        every[key] = value
++    with open(_pw_file(path), "w", encoding="utf-8") as file:
++        json.dump(every, file)
++
++
++def _digest(password, salt):
++    """비밀번호 자체는 저장하지 않고, 계정마다 다른 소금을 넣어 여러 번 섞은 값만 저장한다"""
++    return hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), bytes.fromhex(salt), PW_ROUNDS).hex()
++
++
++def _signup_room(path):
++    key, day = "_signups", time.strftime("%Y-%m-%d")
++    row = _pw_get(key, path) or {}
++    used = row.get("count", 0) if row.get("day") == day else 0
++    if used >= PW_DAILY:
++        return False
++    _pw_put(key, {"day": day, "count": used + 1}, path)
++    return True
++
++
++def _password_login(body, path):
++    """{"email", "password", "signup"?}. 이메일은 지메일 주소만 받는다 (실제 주인 확인은 하지 못한다)"""
++    def no(text):
++        return {"ok": False, "text": text}
++
++    email, password = str(body.get("email") or "").strip().lower(), body.get("password")
++    if not EMAIL.match(email) or email.endswith((GUEST, PW)):
++        return no("이메일 주소를 확인해 주세요.")
++    if not email.endswith(PW_DOMAIN):
++        return no("지메일(@gmail.com) 주소만 쓸 수 있어요.")
++    if not isinstance(password, str) or not PW_MIN <= len(password) <= PW_MAX:
++        return no(f"비밀번호는 {PW_MIN}자 이상 {PW_MAX}자 이하로 적어 주세요.")
++    who = email + PW
++    key = _hash(who)
++    saved = _pw_get(key, path)
++    if body.get("signup") is True:
++        if saved:
++            return no("이미 가입한 이메일이에요. 로그인해 주세요.")
++        if password.lower() == email or len(set(password)) < 4:
++            return no("너무 쉬운 비밀번호예요. 다른 것을 써 주세요.")
++        if not _signup_room(path):
++            return no("오늘 가입할 수 있는 수를 넘었어요. 내일 다시 해 주세요.")
++        salt = secrets.token_hex(16)
++        _pw_put(key, {"salt": salt, "hash": _digest(password, salt), "fails": 0, "until": 0}, path)
++    else:
++        wrong = "이메일이나 비밀번호가 맞지 않아요."
++        if not saved:
++            _digest(password, "00" * 16)       # 가입 여부를 시간으로 알 수 없게
++            return no(wrong)
++        if saved.get("until", 0) > time.time():
++            return no("여러 번 틀려서 잠시 잠겼어요. 15분 뒤에 다시 해 주세요.")
++        if not hmac.compare_digest(_digest(password, saved["salt"]), saved["hash"]):
++            fails = saved.get("fails", 0) + 1
++            locked = fails >= PW_TRIES
++            _pw_put(key, {**saved, "fails": 0 if locked else fails, "until": time.time() + PW_LOCK if locked else 0}, path)
++            return no(wrong)
++        if saved.get("fails") or saved.get("until"):
++            _pw_put(key, {**saved, "fails": 0, "until": 0}, path)
++    _remember(who, path)
++    return {"ok": True, "token": _issue(who), "email": email, "admin": False}
++
++
+ def login(body, local=False, fetch=_google, path=USERS):
++    if "password" in body:
++        return _password_login(body, path)
+     if body.get("guest") is True:
+         if not guest_allowed():
+             return {"ok": False, "text": "손님 입장은 지금 꺼져 있어요."}
+@@ -211,7 +321,7 @@ def login(body, local=False, fetch=_google, path=USERS):
+         email = str(body.get("email") or "").strip().lower()
+     else:
+         return {"ok": False, "text": "구글 로그인이 아직 설정되지 않았어요."}
+-    if not EMAIL.match(email) or email.endswith(GUEST):
++    if not EMAIL.match(email) or email.endswith((GUEST, PW)):
+         return {"ok": False, "text": "이메일 주소를 확인해 주세요."}
+     _remember(email, path, name)
+     return {"ok": True, "token": _issue(email), "email": email, "admin": email in admins()}
+@@ -236,7 +346,7 @@ def is_admin(body):
+ 
+ def me(body):
+     email = email_of(body)
+-    return {"ok": True, "email": email, "admin": email in admins()} if email else {"ok": False, "text": "다시 로그인해 주세요."}
++    return {"ok": True, "email": shown(email), "admin": email in admins()} if email else {"ok": False, "text": "다시 로그인해 주세요."}
+ 
+ 
+ def logout(body):
+diff --git a/honbap-vercel/agents/diaries.py b/honbap-vercel/agents/diaries.py
+index 2205a29..911996c 100644
+--- a/honbap-vercel/agents/diaries.py
++++ b/honbap-vercel/agents/diaries.py
+@@ -499,7 +499,7 @@ def members(body, folder=DATA, path=auth.USERS):
+             continue
+         p = p if isinstance(p, dict) else {}   # 예전 기록은 이메일 없이 남아 있다 (닉네임·일기로만 보임)
+         doc = data.get("u" + key[:20], {})
+-        out.append({"email": p.get("email") or "", "name": p.get("name") or "", "seen": p.get("seen") or 0,
++        out.append({"email": auth.shown(p.get("email")), "name": p.get("name") or ("이메일 가입" if str(p.get("email")).endswith(auth.PW) else ""), "seen": p.get("seen") or 0,
+                     "first": p.get("first") or 0, "count": p.get("count") or 0,
+                     "nick": doc.get("nick") or "", "posts": len(doc.get("posts", []))})
+     out.sort(key=lambda m: -m["seen"])
+diff --git a/honbap-vercel/agents/test_password.py b/honbap-vercel/agents/test_password.py
+new file mode 100644
+index 0000000..cfd282b
+--- /dev/null
++++ b/honbap-vercel/agents/test_password.py
+@@ -0,0 +1,86 @@
++"""지메일 주소 + 이 앱 비밀번호 가입·로그인 시험 (인터넷 없이): python test_password.py"""
++import json
++import os
++import tempfile
++import unittest
++from unittest import mock
++
++import auth
++import diaries as d
++
++GOOD = "test-only-pass-1"          # 시험용 값
++
++
++class PasswordTest(unittest.TestCase):
++    def setUp(self):
++        folder = tempfile.TemporaryDirectory()
++        self.addCleanup(folder.cleanup)
++        self.dir = folder.name
++        self.users = os.path.join(self.dir, "users.json")
++        for patcher in (mock.patch.dict(os.environ, {"ADMIN_EMAILS": "boss" + auth.PW_DOMAIN, "SESSION_SECRET": "",
++                                                     "GOOGLE_CLIENT_ID": "cid", "SUPABASE_URL": "",
++                                                     "SUPABASE_SERVICE_KEY": ""}),
++                        mock.patch.object(auth, "PW_ROUNDS", 1000)):
++            patcher.start()
++            self.addCleanup(patcher.stop)
++        auth._sessions.clear()
++
++    def login(self, name="a", password=GOOD, **more):
++        email = name if "@" in name else name + auth.PW_DOMAIN
++        return auth.login({"email": email, "password": password, **more}, path=self.users)
++
++    def test_signup_then_login_and_password_is_not_stored(self):
++        self.assertFalse(self.login()["ok"])                       # 가입 전
++        first = self.login(signup=True)
++        self.assertEqual((first["ok"], first["email"], first["admin"]), (True, "a" + auth.PW_DOMAIN, False))
++        self.assertTrue(self.login()["ok"])
++        self.assertFalse(self.login(password="wrong-pass-123")["ok"])
++        self.assertFalse(self.login(signup=True)["ok"])            # 두 번 가입 안 됨
++        for name in os.listdir(self.dir):
++            with open(os.path.join(self.dir, name), encoding="utf-8") as file:
++                self.assertNotIn(GOOD, file.read(), name)
++
++    def test_only_gmail_addresses(self):
++        for other in ("a@example.com", "a@naver.example", "<이메일>", "a@gmail.com.evil.example"):
++            self.assertFalse(self.login(other, signup=True)["ok"], other)
++
++    def test_short_or_easy_passwords_are_refused(self):
++        for bad in ("short", "aaaaaaaaaa", "a" + auth.PW_DOMAIN, None, "x" * 200):
++            self.assertFalse(self.login(password=bad, signup=True)["ok"], bad)
++
++    def test_same_email_as_admin_or_google_user_gets_no_access(self):
++        got = self.login("boss", signup=True)
++        self.assertEqual((got["ok"], got["admin"]), (True, False))
++        self.assertFalse(auth.is_admin({"token": got["token"]}))
++        who = auth.email_of({"token": got["token"]})
++        self.assertNotEqual(d.uid_of(who), d.uid_of("boss" + auth.PW_DOMAIN))
++        self.assertEqual(auth.me({"token": got["token"]})["email"], "boss" + auth.PW_DOMAIN)
++
++    def test_five_wrong_tries_lock_the_account_for_a_while(self):
++        self.login(signup=True)
++        for _ in range(5):
++            self.login(password="wrong-pass-123")
++        self.assertFalse(self.login()["ok"])                       # 맞아도 잠김
++        with mock.patch("time.time", return_value=9e10):
++            self.assertTrue(self.login()["ok"])
++
++    def test_daily_signup_limit(self):
++        with mock.patch.object(auth, "PW_DAILY", 2):
++            got = [self.login(f"u{i}", signup=True)["ok"] for i in range(3)]
++        self.assertEqual(got, [True, True, False])
++
++    def test_google_path_cannot_claim_a_password_account(self):
++        fetch = lambda c: {"aud": "cid", "email_verified": "true", "iss": "accounts.google.com",
++                           "email": "a" + auth.PW_DOMAIN + auth.PW}
++        self.assertFalse(auth.login({"credential": "x"}, fetch=fetch, path=self.users)["ok"])
++
++    def test_withdraw_removes_the_password(self):
++        token = self.login(signup=True)["token"]
++        self.assertTrue(d.withdraw({"token": token, "confirm": True}, self.dir, self.users)["ok"])
++        self.assertFalse(self.login()["ok"])
++        with open(os.path.join(self.dir, "passwords.json"), encoding="utf-8") as file:
++            self.assertEqual(list(json.load(file)), ["_signups"])
++
++
++if __name__ == "__main__":
++    unittest.main()

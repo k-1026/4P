@@ -1,0 +1,152 @@
+커밋 39b01d4 · 2026-12-01 14:20 · 손효민
+
+PWA(홈 화면에 추가) 지원: manifest.json, 서비스 워커, 앱 아이콘 3종
+
+휴대폰 브라우저에서 '홈 화면에 추가/설치'를 누르면 아이콘이 생기고 전체화면 앱처럼 열린다. 오프라인 캐시는 아이콘만(화면은 매번 새로 받음).
+
+Co-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>
+
+---
+ honbap-live/index.html            |  9 +++++++++
+ honbap-live/manifest.json         | 17 +++++++++++++++++
+ honbap-live/sw.js                 | 24 ++++++++++++++++++++++++
+ honbap-vercel/agents/phone_app.py | 10 ++++++++++
+ honbap-vercel/prepare_deploy.py   | 17 ++++++++++++++---
+ 5 files changed, 74 insertions(+), 3 deletions(-)
+
+diff --git a/honbap-live/index.html b/honbap-live/index.html
+index eff9c5d..fb996dc 100644
+--- a/honbap-live/index.html
++++ b/honbap-live/index.html
+@@ -1,6 +1,14 @@
+ <meta charset="UTF-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+ <title>혼밥친구</title>
++<link rel="manifest" href="/manifest.json">
++<meta name="theme-color" content="#b8430f">
++<link rel="icon" href="/icons/icon-192.png">
++<link rel="apple-touch-icon" href="/icons/icon-512.png">
++<meta name="mobile-web-app-capable" content="yes">
++<meta name="apple-mobile-web-app-capable" content="yes">
++<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
++<meta name="apple-mobile-web-app-title" content="혼밥친구">
+ <style>
+   :root{
+     --brand:#b8430f; --brand-dark:#8f3208; --brand-soft:#fdeee4;
+@@ -2354,6 +2362,7 @@ window.handleCrew=handleCrew;
+ chat.innerHTML='';
+ crewSay('조율자','안녕하세요! 저는 점심 상의를 이끄는 <b>반짝이</b>예요. 날씨·거리·취향·혼밥·가격·메뉴 밥톨이들과 오늘 점심을 상의해서 골라 드릴게요.');
+ startAuth();
++if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
+ if(!tastePick)askPref();else if(hasRank())askCategory();else askRank();
+ })();
+ </script>
+diff --git a/honbap-live/manifest.json b/honbap-live/manifest.json
+new file mode 100644
+index 0000000..e52cffa
+--- /dev/null
++++ b/honbap-live/manifest.json
+@@ -0,0 +1,17 @@
++{
++  "name": "혼밥친구",
++  "short_name": "혼밥친구",
++  "description": "혼밥 점심, 밥톨이들이 같이 골라 줄게요",
++  "start_url": "/",
++  "scope": "/",
++  "display": "standalone",
++  "orientation": "portrait",
++  "background_color": "#faf6f2",
++  "theme_color": "#b8430f",
++  "lang": "ko",
++  "icons": [
++    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
++    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
++    { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
++  ]
++}
+diff --git a/honbap-live/sw.js b/honbap-live/sw.js
+new file mode 100644
+index 0000000..4b9bf96
+--- /dev/null
++++ b/honbap-live/sw.js
+@@ -0,0 +1,24 @@
++// 혼밥친구 서비스 워커: "홈 화면에 추가"가 뜨려면 최소한 이 파일이 있어야 한다.
++// 화면(index.html)은 가게 수가 많아 자주 바뀌므로, 통째로 캐시해 두지 않고 그때그때 네트워크로 받는다.
++// 대신 아이콘처럼 거의 안 바뀌는 파일만 짧게 캐시해 완전히 네트워크가 끊겼을 때도 설치한 모양은 뜨게 한다.
++const CACHE = "honbap-shell-v1";
++const SHELL = ["/icons/icon-192.png", "/icons/icon-512.png"];
++
++self.addEventListener("install", (event) => {
++  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)));
++  self.skipWaiting();
++});
++
++self.addEventListener("activate", (event) => {
++  event.waitUntil(
++    caches.keys().then((names) => Promise.all(names.filter((n) => n !== CACHE).map((n) => caches.delete(n))))
++  );
++  self.clients.claim();
++});
++
++self.addEventListener("fetch", (event) => {
++  if (event.request.method !== "GET") return;   // 로그인·일기 저장 같은 POST는 손대지 않는다
++  event.respondWith(
++    fetch(event.request).catch(() => caches.match(event.request))
++  );
++});
+diff --git a/honbap-vercel/agents/phone_app.py b/honbap-vercel/agents/phone_app.py
+index 62f37b9..de10423 100644
+--- a/honbap-vercel/agents/phone_app.py
++++ b/honbap-vercel/agents/phone_app.py
+@@ -45,6 +45,7 @@ import weather_agent
+ PORT = 8770
+ HERE = os.path.dirname(os.path.abspath(__file__))
+ APP_HTML = os.path.join(os.path.dirname(HERE), "public", "index.html")
++PWA_ICONS = {"icon-192.png", "icon-512.png", "icon-maskable-512.png"}
+ MAX_BODY = 300000  # 혼밥일기(사진 없이) 포함
+ # 내 PC(localhost)와 cloudflared 빠른 터널 주소만 받는다
+ HOST_OK = re.compile(r"^(localhost|127\.0\.0\.1)(:\d+)?$|^[a-z0-9-]+\.trycloudflare\.com$")
+@@ -229,6 +230,15 @@ class Handler(BaseHTTPRequestHandler):
+         if path in ("/", "/index.html"):
+             with open(APP_HTML, "rb") as file:
+                 self.send(200, file.read(), "text/html; charset=utf-8")
++        elif path == "/manifest.json":   # 앱으로 설치할 때 쓰는 이름·아이콘·색 (PWA)
++            with open(os.path.join(os.path.dirname(APP_HTML), "manifest.json"), "rb") as file:
++                self.send(200, file.read(), "application/manifest+json; charset=utf-8")
++        elif path == "/sw.js":
++            with open(os.path.join(os.path.dirname(APP_HTML), "sw.js"), "rb") as file:
++                self.send(200, file.read(), "application/javascript; charset=utf-8")
++        elif path.startswith("/icons/") and path[len("/icons/"):] in PWA_ICONS:
++            with open(os.path.join(os.path.dirname(APP_HTML), "icons", path[len("/icons/"):]), "rb") as file:
++                self.send(200, file.read(), "image/png")
+         elif path.startswith("/api/pphoto/") and diaries.private_photo(path):
+             self.send(200, *diaries.private_photo(path))
+         elif path.startswith("/photos/") and diaries.photo(path):
+diff --git a/honbap-vercel/prepare_deploy.py b/honbap-vercel/prepare_deploy.py
+index 1e58a41..f0cf744 100644
+--- a/honbap-vercel/prepare_deploy.py
++++ b/honbap-vercel/prepare_deploy.py
+@@ -1,9 +1,20 @@
+-"""배포 전에 실행: 지금 화면(honbap-live/index.html)을 public 폴더로 복사한다.  python prepare_deploy.py"""
++"""배포 전에 실행: 지금 화면(honbap-live/index.html)과 PWA 파일(manifest.json·sw.js·아이콘)을 public 폴더로 복사한다.
++python prepare_deploy.py"""
+ import os
+ import shutil
+ 
+ HERE = os.path.dirname(os.path.abspath(__file__))
+-source = os.path.join(os.path.dirname(HERE), "honbap-live", "index.html")
+-target = os.path.join(HERE, "public", "index.html")
++LIVE = os.path.join(os.path.dirname(HERE), "honbap-live")
++PUBLIC = os.path.join(HERE, "public")
++
++source = os.path.join(LIVE, "index.html")
++target = os.path.join(PUBLIC, "index.html")
+ shutil.copyfile(source, target)
+ print("복사했어요:", target, f"{os.path.getsize(target):,} bytes")
++
++for name in ("manifest.json", "sw.js"):
++    shutil.copyfile(os.path.join(LIVE, name), os.path.join(PUBLIC, name))
++os.makedirs(os.path.join(PUBLIC, "icons"), exist_ok=True)
++for name in os.listdir(os.path.join(LIVE, "icons")):
++    shutil.copyfile(os.path.join(LIVE, "icons", name), os.path.join(PUBLIC, "icons", name))
++print("PWA 파일도 복사했어요: manifest.json, sw.js, icons/")

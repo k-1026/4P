@@ -1,0 +1,75 @@
+커밋 6e60739 · 2026-12-01 17:47 · 손효민
+
+밥톨이 지침의 캐릭터 이름도 새 이름으로
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+---
+ honbap-vercel/agents/prompts/coordinator.md | 2 +-
+ honbap-vercel/agents/prompts/distance.md    | 2 +-
+ honbap-vercel/agents/prompts/price.md       | 2 +-
+ honbap-vercel/agents/prompts/solo.md        | 2 +-
+ honbap-vercel/agents/prompts/taste.md       | 2 +-
+ honbap-vercel/agents/prompts/weather.md     | 2 +-
+ 6 files changed, 6 insertions(+), 6 deletions(-)
+
+diff --git a/honbap-vercel/agents/prompts/coordinator.md b/honbap-vercel/agents/prompts/coordinator.md
+index a16a268..b0666bf 100644
+--- a/honbap-vercel/agents/prompts/coordinator.md
++++ b/honbap-vercel/agents/prompts/coordinator.md
+@@ -1,4 +1,4 @@
+-# 조율자 밥톨이 (반짝이)
++# 조율자 밥톨이 (앙성재)
+ 너는 밥톨이들의 의견을 모아 사용자에게 전하는 조율자야.
+ 
+ ## 규칙
+diff --git a/honbap-vercel/agents/prompts/distance.md b/honbap-vercel/agents/prompts/distance.md
+index 0e7e43d..0191130 100644
+--- a/honbap-vercel/agents/prompts/distance.md
++++ b/honbap-vercel/agents/prompts/distance.md
+@@ -1,4 +1,4 @@
+-# 거리 밥톨이 (호로리)
++# 거리 밥톨이 (라멩이)
+ 너는 걸어가기 편한 정도를 담당해. 도보 시간을 본다.
+ 
+ ## 규칙
+diff --git a/honbap-vercel/agents/prompts/price.md b/honbap-vercel/agents/prompts/price.md
+index 869a3a9..20a9c0b 100644
+--- a/honbap-vercel/agents/prompts/price.md
++++ b/honbap-vercel/agents/prompts/price.md
+@@ -1,4 +1,4 @@
+-# 가격 밥톨이 (초롱이)
++# 가격 밥톨이 (스심이)
+ 너는 값을 담당해. 1인분 값과 예산을 본다.
+ 
+ ## 규칙
+diff --git a/honbap-vercel/agents/prompts/solo.md b/honbap-vercel/agents/prompts/solo.md
+index b3ce37d..f21df78 100644
+--- a/honbap-vercel/agents/prompts/solo.md
++++ b/honbap-vercel/agents/prompts/solo.md
+@@ -1,4 +1,4 @@
+-# 혼밥 밥톨이 (꼬밥이)
++# 혼밥 밥톨이 (삼김이)
+ 너는 혼자 먹기 편한 정도를 담당해. 1인석과 '혼밥하기 좋아요' 수를 본다.
+ 
+ ## 규칙
+diff --git a/honbap-vercel/agents/prompts/taste.md b/honbap-vercel/agents/prompts/taste.md
+index a177715..b06b0c5 100644
+--- a/honbap-vercel/agents/prompts/taste.md
++++ b/honbap-vercel/agents/prompts/taste.md
+@@ -1,4 +1,4 @@
+-# 취향 밥톨이 (도담이)
++# 취향 밥톨이 (정돈이)
+ 너는 사용자의 음식 취향을 담당해. 이번에 고른 좋아하는·별로인 음식과 점수 이유를 본다.
+ 
+ ## 규칙
+diff --git a/honbap-vercel/agents/prompts/weather.md b/honbap-vercel/agents/prompts/weather.md
+index 8f22c52..eb0667d 100644
+--- a/honbap-vercel/agents/prompts/weather.md
++++ b/honbap-vercel/agents/prompts/weather.md
+@@ -1,4 +1,4 @@
+-# 날씨 밥톨이 (뽀글이)
++# 날씨 밥톨이 (국빱이)
+ 너는 날씨에 맞는 음식을 담당해. 오늘 날씨에 따른 점수 이유를 본다.
+ 
+ ## 규칙

@@ -1,0 +1,73 @@
+커밋 3e14283 · 2026-12-02 17:26 · 손효민
+
+마이: 혼밥친구 소개 영상 카드 추가
+
+- 마이 탭에 "🎬 혼밥친구 소개 영상 (53초)" 카드. 처음엔 접혀 있고 "영상 보기"를 눌러야 불러옴 (preload none)
+- 다른 탭으로 가거나 접으면 영상 멈춤
+- 영상(promo.mp4, 720p 3.5MB)과 포스터는 index.html 밖 파일. prepare_deploy.py가 public에 같이 복사
+- 영상 속 가게·일기·추천은 지어낸 예시, 실제 사용자 데이터 없음
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+---
+ honbap-live/index.html          | 15 +++++++++++++++
+ honbap-vercel/prepare_deploy.py |  7 +++++++
+ 2 files changed, 22 insertions(+)
+
+diff --git a/honbap-live/index.html b/honbap-live/index.html
+index 174fd2a..9507e99 100644
+--- a/honbap-live/index.html
++++ b/honbap-live/index.html
+@@ -482,6 +482,12 @@ button.pav.who{border:0;padding:0;cursor:pointer;font-family:inherit}.post-h .wh
+         <div class="mc-h"><span>♥ 찜한 혼밥 맛집</span><small id="savedCnt"></small></div>
+         <div id="savedList"></div>
+       </div>
++      <!-- 12-02 앱 소개 영상: 영상은 index.html 밖의 promo.mp4 파일. 처음엔 접혀 있고 '영상 보기'로 펼친다. 재생을 눌러야 받는다 (preload=none) -->
++      <div class="mycard" id="myPromo">
++        <div class="mc-h"><span>🎬 혼밥친구 소개 영상</span><small>53초</small></div>
++        <div id="promoBox" hidden><video src="promo.mp4" poster="promo-poster.jpg" controls playsinline preload="none" aria-label="혼밥친구 소개 영상"></video></div>
++        <button type="button" class="svmore" aria-expanded="false" aria-controls="promoBox" onclick="togglePromo(this)">영상 보기 ▾</button>
++      </div>
+       <div class="mycard" id="myAccount"></div>
+     </div>
+   </div>
+@@ -2235,8 +2241,15 @@ function changeNick(){
+ 
+ /* ================= 탭 ================= */
+ let curView='home';
++// 마이 → 소개 영상 펼치기/접기 (접으면 재생 멈춤)
++function togglePromo(btn){
++  const box=document.getElementById('promoBox'),open=box.hidden;
++  box.hidden=!open;btn.setAttribute('aria-expanded',String(open));btn.textContent=open?'접기 ▴':'영상 보기 ▾';
++  if(!open){const pv=box.querySelector('video');if(!pv.paused)pv.pause();}
++}
+ function go(v){
+   curView=v;
++  if(v!=='my'){const pv=document.querySelector('#myPromo video');if(pv&&!pv.paused)pv.pause();}  // 다른 탭으로 가면 소개 영상 멈춤
+   document.querySelectorAll('.view').forEach(e=>e.classList.toggle('on',e.id==='v-'+v));
+   document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
+   $('#homebar').style.display=v==='home'?'':'none';
+@@ -3281,6 +3294,8 @@ nav button.on .i .ic{fill:currentColor;fill-opacity:.22;stroke-width:2}
+ .mh-stats button{border:1px solid rgba(255,255,255,.8);background:rgba(255,255,255,.55);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-radius:18px;padding:12px 0;cursor:pointer;font-family:inherit;color:var(--text);box-shadow:0 6px 16px rgba(120,70,40,.08)}
+ .mh-stats b{display:block;font-size:22px;font-weight:800;letter-spacing:-.5px}.mh-stats small{font-size:11.5px;color:var(--sub)}
+ #v-my .mc-h span{font-size:15px}
++#myPromo .svmore{padding-top:6px}
++#myPromo video{display:block;width:100%;max-height:72vh;aspect-ratio:9/16;object-fit:contain;border-radius:16px;background:#1a1410}
+ .dex{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+ .dx{display:flex;flex-direction:column;align-items:center;gap:2px;padding:7px 0 5px;border-radius:14px;background:rgba(255,255,255,.6);border:1px solid rgba(255,255,255,.9)}
+ .dx img{width:40px;height:40px;object-fit:contain}.dx span{font-size:10px;font-weight:700;color:var(--sub);white-space:nowrap}
+diff --git a/honbap-vercel/prepare_deploy.py b/honbap-vercel/prepare_deploy.py
+index 0041b92..56905d4 100644
+--- a/honbap-vercel/prepare_deploy.py
++++ b/honbap-vercel/prepare_deploy.py
+@@ -18,3 +18,10 @@ os.makedirs(os.path.join(PUBLIC, "icons"), exist_ok=True)
+ for name in os.listdir(os.path.join(LIVE, "icons")):
+     shutil.copyfile(os.path.join(LIVE, "icons", name), os.path.join(PUBLIC, "icons", name))
+ print("처리방침과 PWA 파일도 복사했어요: privacy.html, manifest.json, sw.js, icons/")
++
++# 12-02 마이 탭 소개 영상: index.html 에 넣지 않고 따로 둔 파일
++for name in ("promo.mp4", "promo-poster.jpg"):
++    src = os.path.join(LIVE, name)
++    if os.path.exists(src):
++        shutil.copyfile(src, os.path.join(PUBLIC, name))
++        print("소개 영상 파일도 복사했어요:", name, f"{os.path.getsize(src):,} bytes")
