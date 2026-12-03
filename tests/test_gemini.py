@@ -57,6 +57,34 @@ class GeminiTest(unittest.TestCase):
             told = g.ask({"question": "한식 먹고 싶어"}, send=reply(text))
         self.assertEqual((guessed["hints"], told["hints"]), ({}, {"category": "한식"}))
 
+    def test_menu_name_in_recommend_request_becomes_like(self):
+        """12-03: '동성로 텐동집 추천해줘' -> AI가 음식 종류를 못 뽑아도 메뉴 표로 덮밥을 넣는다 (바로 추천에 씀)"""
+        text = '{"answer": "밥톨이들이 바로 골라 드릴게요", "want_recommend": true, "likes": []}'
+        with mock.patch.dict(os.environ, {"GEMINI_API_KEY": "k"}):
+            result = g.ask({"question": "동성로 텐동집 추천해줘"}, send=reply(text))
+        self.assertEqual(result["hints"], {"likes": ["덮밥"], "want_recommend": True})
+
+    def test_menu_name_only_when_asking_for_recommendation(self):
+        """추천을 원하지 않는 말(텐동이 뭐야?)이나 싫다는 말에는 메뉴 표로 좋아함을 넣지 않는다"""
+        asked = '{"answer": "튀김 덮밥이에요", "want_recommend": false}'
+        not_this = '{"answer": "네", "want_recommend": true, "dislikes": ["덮밥"]}'
+        with mock.patch.dict(os.environ, {"GEMINI_API_KEY": "k"}):
+            what = g.ask({"question": "텐동이 뭐야?"}, send=reply(asked))
+            avoid = g.ask({"question": "텐동 말고 추천해줘"}, send=reply(not_this))
+        self.assertEqual(what["hints"], {})
+        self.assertEqual(avoid["hints"], {"dislikes": ["덮밥"], "want_recommend": True})
+
+    def test_menu_kinds_reads_longest_word_first(self):
+        self.assertEqual(g.menu_kinds("탕수육 맛집 추천"), ["중식"])
+        self.assertEqual(g.menu_kinds("회덮밥이랑 라멘 추천해줘"), ["초밥·회", "라멘·우동"])
+        self.assertEqual(g.menu_kinds("짬뽕 짜장 돈까스 규동"), ["중식", "돈까스", "덮밥"])
+        for plain in ("점심 추천해줘", "오늘 횟수 남았어? 추천해줘", "따뜻한 국물 추천해줘", "국밥 먹었는데 추천"):
+            self.assertEqual(g.menu_kinds(plain), [], plain)
+
+    def test_ai_is_told_recommendation_starts_by_itself(self):
+        self.assertIn("바로 골라 드릴게요", g.SYSTEM)
+        self.assertNotIn("추천받기 버튼", g.SYSTEM)
+
     def test_plain_text_answer_still_works(self):
         with mock.patch.dict(os.environ, {"GEMINI_API_KEY": "k"}):
             result = g.ask({"question": "q"}, send=reply("그냥 글"))
@@ -129,10 +157,10 @@ class GeminiTest(unittest.TestCase):
         self.assertIn("비·눈 없음", result["text"])
 
     def test_no_empty_promises(self):
-        """앱이 반영하지 못하는 바람(맵기 등)은 약속하지 않고, 앱 안이니 '추천받기' 버튼을 알려 주라고 한다"""
+        """앱이 반영하지 못하는 바람(맵기 등)은 약속하지 않고, 추천을 원할 때만 밥톨이들이 바로 고른다고 알려 주라고 한다 (12-03 바로 추천)"""
         self.assertIn("약속하지 말고", g.SYSTEM)
-        self.assertIn("want_recommend가 true일 때만", g.SYSTEM)                 # 버튼이 안 뜰 때는 버튼 이야기를 하지 않게
-        self.assertIn("추천받기", g.SYSTEM)
+        self.assertIn("want_recommend가 true일 때만", g.SYSTEM)                 # 추천을 시작하지 않을 때는 추천 이야기를 하지 않게
+        self.assertIn("바로 골라 드릴게요", g.SYSTEM)
 
 
 if __name__ == "__main__":
