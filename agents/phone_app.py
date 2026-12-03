@@ -49,6 +49,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 APP_HTML = os.path.join(os.path.dirname(HERE), "public", "index.html")
 PRIVACY_HTML = os.path.join(os.path.dirname(HERE), "public", "privacy.html")
 PWA_ICONS = {"icon-192.png", "icon-512.png", "icon-maskable-512.png"}
+PROMO_FILES = {"/promo.mp4": "video/mp4", "/promo-poster.jpg": "image/jpeg"}
 MAX_BODY = 300000  # 혼밥일기(사진 없이) 포함
 # 내 PC(localhost)와 cloudflared 빠른 터널 주소만 받는다
 HOST_OK = re.compile(r"^(localhost|127\.0\.0\.1)(:\d+)?$|^[a-z0-9-]+\.trycloudflare\.com$")
@@ -261,6 +262,9 @@ class Handler(BaseHTTPRequestHandler):
         elif path.startswith("/icons/") and path[len("/icons/"):] in PWA_ICONS:
             with open(os.path.join(os.path.dirname(APP_HTML), "icons", path[len("/icons/"):]), "rb") as file:
                 self.send(200, file.read(), "image/png")
+        elif path in PROMO_FILES:   # 마이 탭 소개 영상 (배포에서는 Vercel이 public/ 파일을 바로 준다. 로컬 실행도 같게)
+            with open(os.path.join(os.path.dirname(APP_HTML), path[1:]), "rb") as file:
+                self.send(200, file.read(), PROMO_FILES[path])
         elif path.startswith("/api/pphoto/") and diaries.private_photo(path):
             self.send(200, *diaries.private_photo(path))
         elif path.startswith("/photos/") and diaries.photo(path):
