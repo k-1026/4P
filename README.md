@@ -2,9 +2,12 @@
 
 > 중요한 것 순서만 정하면 → 1인분 되는 집 3곳을 이유와 함께 → 검증까지 통과한 답으로
 
-<img src="app/honbap-live/promo-poster.jpg" alt="혼밥친구 소개 포스터 — 레벨 캐릭터 밥톨이 10명과 앱 주소" width="320">
+[![시험](https://github.com/k-1026/4P/actions/workflows/tests.yml/badge.svg)](https://github.com/k-1026/4P/actions/workflows/tests.yml)
+
+<img src="public/promo-poster.jpg" alt="혼밥친구 소개 포스터 — 레벨 캐릭터 밥톨이 10명과 앱 주소" width="320">
 
 - **배포 화면**: https://honbap-bapchingu-v2.vercel.app (휴대폰에서 열고 "홈 화면에 추가", 구글 로그인)
+- **바로 실행**: `git clone` → `python run.py` (아래 [실행](#실행))
 - **결과물**(조사 · 페르소나 · DB 만들기 · 에이전트 설계 · 발표): [`혼밥_산출물`](https://github.com/k-1026/4P/tree/혼밥_산출물) 브랜치
 
 ---
@@ -28,23 +31,21 @@
 
 | 기능 | 무엇을 하나 | 어떻게 |
 |---|---|---|
-| 🧭 **조율자** | 에이전트를 순서대로 부르고, 같은 단계는 동시에 돌리고, 점수를 합친다 | 직접 구현한 에이전트 루프(`agent_loop.py`) · 단계 실행(`crew.py`). SDK · 프레임워크 없음 |
+| 🧭 **조율자** | 에이전트를 순서대로 부르고, 같은 단계는 동시에 돌리고, 점수를 합친다 | 직접 구현한 에이전트 루프(`agents/agent_loop.py`) · 단계 실행(`agents/crew.py`). SDK · 프레임워크 없음 |
 | 🍚 **밥톨이 에이전트 5명** | 혼밥(혼밥하기 좋아요 순위 + 1인석) · 거리(1km 안 20곳, 모자라면 넓힘) · 가격(1인분 근거 메뉴 값, 예산 넘으면 탈락) · 취향(고른 음식 + 내 일기) · 날씨(기상청 체감온도) | 내가 정한 순위대로 33 · 27 · 20 · 13 · 7% 비중 |
 | 📋 **메뉴 에이전트** | 후보 가게의 1인분 메뉴 · 음식 종류 · 가격을 모두에게 알려 준다 | 혼밥 DB의 대표 메뉴 · 가격, 2인분 메뉴는 뺌 |
 | 🔎 **검증 에이전트** | 최종 답을 규칙 8가지(R1~R8)로 점검해 승인 · 반려한다 | 화면에 나가는 가게 · 가격 · 도보 시간 · 점수를 원본과 다시 대조. 광고는 추천 밖 칸에 따로(R9) |
-| 💬 **밥톨이 한마디 · 채팅** | 추천 카드의 설명, 앱 사용 질문 답하기 | 제미나이(기본) · GPT · 클로드로 바꿀 수 있음(`llm.py`). 날씨를 물으면 기상청 실황을 같이 줌. 위치 · 일기 글 · 이름은 보내지 않음 |
+| 💬 **밥톨이 한마디 · 채팅** | 추천 카드의 설명, 앱 사용 질문 답하기 | 제미나이(기본) · GPT · 클로드로 바꿀 수 있음(`agents/llm.py`). 날씨를 물으면 기상청 실황을 같이 줌. 위치 · 일기 글 · 이름은 보내지 않음 |
 | 📒 **혼밥일기** | 다녀온 곳의 별점 · 태그 · 사진을 남기고 함께 본다 | 일기가 취향 점수와 '혼밥일기 순위'에 쓰임. 모두 · 이웃 · 나만 보기 |
 
-**함께 있는 기능**: 카카오맵 지도(업종 · 가격 필터), 레벨 캐릭터 밥톨이 Lv.1~10, 찜 · 이웃, 광고 카드(관리자 설정), 구글 로그인 · 필수 동의 · 개인정보처리방침 · 탈퇴, 홈 화면에 추가(PWA)
+**함께 있는 기능**: 카카오맵 지도(업종 · 가격 필터), 레벨 캐릭터 밥톨이 Lv.1~10, 찜 · 이웃, 광고 카드와 배너 디자인 에이전트(관리자), 구글 로그인 · 필수 동의 · 개인정보처리방침 · 탈퇴, 홈 화면에 추가(PWA)
 
 ---
 
 ## 쓰는 자료
 
-- **동성로 혼밥 DB 391곳** (`app/honbap-vercel/data/혼밥_동성로.db`): 행정안전부 일반음식점 인허가에서 동성로(성내1~3동) 1,134곳을 뽑아 지도 화면으로 하나씩 확인 → 1인분 · 혼밥 되는 391곳, 대표 메뉴 · 1인 가격 · '혼밥하기 좋아요' 수 · 좌표. 공개 저장소라 지도 링크 칸은 비움
-- 기상청 단기예보 · 초단기실황 · ASOS, 카카오맵 JavaScript SDK, 구글 제미나이
-
-DB를 만들고 매주 갱신하는 코드는 `혼밥_산출물` 브랜치의 `혼밥/09_동성로_혼밥DB/코드/`에 있다.
+- **동성로 혼밥 DB 391곳** ([`data/`](data/)): 행정안전부 일반음식점 인허가에서 동성로(성내1~3동) 1,134곳을 뽑아 지도 화면으로 하나씩 확인 → 1인분 · 혼밥 되는 391곳, 대표 메뉴 · 1인 가격 · '혼밥하기 좋아요' 수 · 좌표. 공개 저장소라 지도 링크 칸은 비움. 만들고 매주 갱신하는 코드는 [`tools/`](tools/)
+- 기상청 단기예보 · 초단기실황 · ASOS, 카카오맵 JavaScript SDK, 구글 제미나이, Supabase([`supabase/`](supabase/))
 
 ---
 
@@ -55,16 +56,16 @@ DB를 만들고 매주 갱신하는 코드는 `혼밥_산출물` 브랜치의 `�
 ```bash
 git clone https://github.com/k-1026/4P.git
 cd 4P
-python 실행.py        # Mac · Linux: python3 실행.py
+python run.py        # Mac · Linux: python3 run.py
 ```
 
-- Windows는 **`실행.bat` 더블클릭** → 브라우저에서 http://localhost:8770 이 열린다. 포트를 바꾸려면 `python 실행.py 8780`
-- 처음 화면에서 **가입**을 누르고 아무 지메일 주소와 8자 이상 비밀번호를 넣으면 들어간다. 계정은 이 컴퓨터(`app/honbap-vercel/data/`)에만 저장된다.
+- Windows는 **`run.bat` 더블클릭** → 브라우저에서 http://localhost:8770 이 열린다. 포트를 바꾸려면 `python run.py 8780`
+- 처음 화면에서 **가입**을 누르고 아무 지메일 주소와 8자 이상 비밀번호를 넣으면 들어간다. 계정은 이 컴퓨터(`data/`)에만 저장된다.
 - 중요 순위 · 음식 종류 · 예산을 고르고 위치를 허용하면 추천이 나온다. 위치를 거부하면 동성로 가운데를 기준으로 추천한다.
 
 ### 키 없이 되는 것 / 키가 있어야 되는 것
 
-| 기능 | 키 없이 | 켜는 방법 (`app/honbap-vercel/.env`) |
+| 기능 | 키 없이 | 켜는 방법 (맨 위 `.env`) |
 |---|---|---|
 | 추천: 후보 선정 · 탈락 · 점수 · 상의 · 최종 3곳 · 검증 | 됨 | — |
 | 혼밥일기 · 찜 · 마이 | 됨 (이 컴퓨터에 저장) | 여러 기기가 함께 보려면 `SUPABASE_URL` · `SUPABASE_SERVICE_KEY` |
@@ -74,21 +75,22 @@ python 실행.py        # Mac · Linux: python3 실행.py
 | 구글 로그인 · 관리자 | 지메일+비밀번호 가입으로 대신함 | `GOOGLE_CLIENT_ID` · `SESSION_SECRET` · `ADMIN_EMAILS` |
 
 ```bash
-cp app/honbap-vercel/.env.example app/honbap-vercel/.env   # Windows: copy
+cp .env.example .env      # Windows: copy .env.example .env
 ```
 
 키 값은 저장소에 없다. 각자 발급해서 `.env`에만 넣는다(`.env`는 올라가지 않는다).
 
 ### 시험
 
-인터넷과 키 없이 돌아간다. 2026-12-03 이 코드로 451개 모두 통과했다.
+인터넷과 키 없이 돌아간다. 2026-12-03 이 코드로 451개 모두 통과했고, GitHub에 올릴 때마다 [Actions](https://github.com/k-1026/4P/actions/workflows/tests.yml)가 같은 시험을 다시 돌린다.
 
 ```bash
-cd app/honbap-vercel/agents
-python -m unittest discover -p "test_*.py"      # 마지막에 OK
+python -m unittest discover -s tests -t .      # 마지막 줄에 OK
 ```
 
-Mac · Linux는 `sh 시험/run_tests.sh`로 돌리면 결과가 `시험/결과_날짜_시각.txt`에 남는다.
+### 배포 (Vercel)
+
+저장소 맨 위가 Vercel 프로젝트 폴더다. `vercel.json`이 `public/`을 화면으로, `api/index.py`를 서버 함수로 쓴다. Vercel 환경 변수에 `.env.example`의 키를 넣고 배포한다.
 
 ---
 
@@ -96,25 +98,21 @@ Mac · Linux는 `sh 시험/run_tests.sh`로 돌리면 결과가 `시험/결과_�
 
 | 폴더 · 파일 | 내용 |
 |---|---|
-| `실행.py` · `실행.bat` · `실행.sh` | 앱 켜기 (로컬 서버 + 브라우저 열기) |
-| [`app/honbap-live/`](app/honbap-live/) | 화면: `index.html` 한 파일, 개인정보처리방침, PWA(manifest · sw.js · 아이콘), 소개 영상, 로컬 서버 실행 파일 |
-| [`app/honbap-vercel/agents/`](app/honbap-vercel/agents/) | 추천 서버: 조율자 · 에이전트 · 검증, 로그인 · 일기 · 광고 · 관리자, 시험 `test_*.py` |
-| `app/honbap-vercel/api/` · `vercel.json` | Vercel 배포용 서버 함수와 설정 |
-| `app/honbap-vercel/data/` | 동성로 혼밥 DB 391곳(SQLite), 가게 번호 |
-| `app/캐릭터/` | 레벨 캐릭터 밥톨이 10장 |
-| [`시험/`](시험/) | 시험을 한 번에 돌리는 스크립트와 결과 |
-
-| 에이전트 | 파일 (`app/honbap-vercel/agents/`) |
-|---|---|
-| 조율자 | `coordinator.py` · `crew.py` · `agent_loop.py` |
-| 혼밥 | `solo_agent.py` |
-| 거리 | `distance_agent.py` · `distance_rules.py` |
-| 가격 | `price_agent.py` |
-| 취향 | `taste_agent.py` · `taste.py` |
-| 날씨 | `weather_agent.py` · `weather.py` |
-| 메뉴 | `menu_agent.py` |
-| 검증 | `verify_agent.py` · `ad_slot.py` |
-| 지침(프롬프트) | `prompts/*.md` |
+| [`agents/`](agents/) | 추천 서버: 조율자 · 에이전트 5명 · 메뉴 · 검증, 로그인 · 일기 · 광고 · 관리자, 에이전트 지침(`prompts/`) |
+| [`api/`](api/) | Vercel 서버 함수: 모든 `/api/*`를 `agents/phone_app.py`로 넘김 |
+| [`public/`](public/) | 화면: `index.html` 한 파일, 개인정보처리방침, PWA(manifest · sw.js · 아이콘), 소개 영상 |
+| [`data/`](data/) | 동성로 혼밥 DB 391곳(SQLite), 가게 번호, 가격 보정 |
+| [`supabase/`](supabase/) | DB 표 SQL 001~018, 앱 저장 표, 매주 갱신 클라우드 함수 |
+| [`tools/`](tools/) | 혼밥 DB 만들기: 수집 · DB · 매주 갱신 · 대표 메뉴 꾸러미 |
+| [`tests/`](tests/) | 시험 451개 (인터넷 · 키 없이) |
+| [`docs/`](docs/) | 기획 요약, 기능 명세 · 유저플로우 · 화면 구성 · 에이전트 함수 · 계정과 개인정보 · 관리자, DB 사전 · 출처, 설계도 |
+| [`brand/`](brand/) | 레벨 캐릭터 밥톨이 10장 |
+| [`.github/`](.github/) | 시험 자동 실행(`workflows/tests.yml`), PR 양식 |
+| [`.claude/`](.claude/) | Claude Code 설정 (시험 · 실행 명령 허용, `.env` 읽기 막음) |
+| `run.py` · `run.bat` | 앱 켜기 (로컬 서버 + 브라우저 열기) |
+| `.env.example` | 키 이름 견본 |
+| `vercel.json` · `.vercelignore` · `requirements.txt` | 배포 설정 (서울 리전, 표준 라이브러리만) |
+| [`CLAUDE.md`](CLAUDE.md) · [`git-convention.md`](git-convention.md) | 팀 작업 규칙, 브랜치 · 커밋 규칙 |
 
 ---
 
