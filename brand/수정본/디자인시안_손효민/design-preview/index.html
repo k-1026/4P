@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>혼밥친구 새 디자인 시안</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@700&family=Gowun+Dodum&family=Jua&display=swap">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Pretendard Variable",system-ui,sans-serif;background:oklch(93% .004 260);color:oklch(22% .01 260);word-break:keep-all;padding:16px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-bottom:12px}
+.bar button{font:600 13px/1 inherit;font-family:inherit;min-height:36px;padding:0 14px;border-radius:8px;border:1px solid oklch(80% .006 260);background:oklch(99% .002 260);cursor:pointer;color:inherit}
+.bar button.on{background:oklch(25% .01 260);color:oklch(98% .002 260);border-color:transparent}
+.bar i{width:16px}
+#stage{display:flex;gap:20px;justify-content:center;align-items:flex-start}
+figure{width:360px;flex:none}
+figcaption{margin-bottom:8px;text-align:center}
+figcaption b{display:block;font-size:16px}
+figcaption span{font-size:13px;color:oklch(45% .01 260)}
+
+/* 공통 뼈대: 색·글꼴·모양만 방향마다 다르다 */
+.phone{width:360px;height:720px;display:flex;flex-direction:column;overflow:hidden;border-radius:28px;background:var(--bg);color:var(--ink);font-family:var(--body);box-shadow:0 8px 24px oklch(20% .02 260/.14)}
+header{display:flex;align-items:center;gap:12px;padding:16px 20px 12px;border-bottom:var(--rule)}
+header img{width:40px;height:40px}
+header b{display:block;font:var(--wname) 19px/1.2 var(--head)}
+header small{font-size:12px;color:var(--sub)}
+header em{margin-left:auto;font-style:normal;font-size:12px;color:var(--sub);font-variant-numeric:tabular-nums}
+main{flex:1;overflow:auto;padding:20px}
+.say{display:flex;gap:12px;align-items:flex-start;margin-bottom:24px}
+.say img{width:36px;height:36px;flex:none}
+.say p{font-size:15px;line-height:1.65}
+.say small{display:block;font-size:12px;font-weight:700;color:var(--accent);margin-bottom:4px}
+h2{font:var(--whead) 22px/1.35 var(--head);margin-bottom:4px;text-wrap:balance}
+.hint{font-size:13px;color:var(--sub);margin-bottom:16px}
+.opts button{font:inherit;color:inherit;cursor:pointer;min-height:44px}
+.skip{display:block;margin-top:16px;min-height:44px;background:none;border:0;font:600 14px var(--body);color:var(--sub);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.ask{display:flex;gap:8px;padding:12px 16px;border-top:var(--rule)}
+.ask input{flex:1;min-width:0;height:44px;padding:0 14px;font:14px var(--body);color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:var(--r)}
+.ask button,.go{height:44px;padding:0 16px;font:700 14px var(--body);color:var(--on);background:var(--accent);border:0;border-radius:var(--r);cursor:pointer}
+nav{display:grid;grid-template-columns:repeat(4,1fr);border-top:var(--rule);background:var(--nav)}
+nav span{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 0 12px;font-size:11px;font-weight:600;color:var(--sub)}
+nav span.on{color:var(--accent)}
+svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent,#333);outline-offset:2px}
+.opts button[aria-pressed=true]{background:var(--accent);color:var(--on);border-color:var(--accent)}
+.result{display:none}
+body.res .question{display:none}
+body.res .result{display:block}
+.win{padding-bottom:16px;margin-bottom:8px}
+.win h3{font:var(--whead) 30px/1.25 var(--head);margin:4px 0}
+.win .meta{font-size:14px;color:var(--sub)}
+.score{font:800 15px var(--body);color:var(--accent);font-variant-numeric:tabular-nums}
+dl{display:grid;grid-template-columns:1fr auto;font-size:14px;margin:12px 0 16px}
+dl dt,dl dd{padding:8px 0;border-bottom:1px solid var(--line)}
+dl dd{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+.go{width:100%}
+.next{margin-top:20px;font-size:13px;color:var(--sub)}
+.next div{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line);color:var(--ink);font-size:14px}
+
+/* A. 차림표: 흰 종이 + 짙은 초록, 줄로 나눈 메뉴판 */
+.a{--bg:oklch(98.5% .006 150);--ink:oklch(24% .03 155);--sub:oklch(47% .025 155);--line:oklch(87% .015 150);--accent:oklch(40% .09 155);--on:oklch(98% .01 150);--field:oklch(100% 0 0);--nav:var(--bg);--r:6px;--rule:1px solid var(--line);--head:"Gowun Batang",serif;--body:"Gowun Dodum",sans-serif;--whead:700;--wname:700}
+.a .opts{display:grid;grid-template-columns:1fr 1fr;column-gap:20px}
+.a .opts button{background:none;border:0;border-bottom:1px solid var(--line);text-align:left;font-size:15px;padding:0 4px}
+.a .opts button[aria-pressed=true]{background:var(--accent);color:var(--on)}
+
+/* B. 또렷하게: 차가운 흰색 + 파랑 하나, 장식 없음 */
+.b{--bg:oklch(99% .003 255);--ink:oklch(21% .02 260);--sub:oklch(49% .02 258);--line:oklch(91% .008 255);--accent:oklch(52% .19 262);--on:oklch(99% .003 255);--field:oklch(96% .006 255);--nav:var(--bg);--r:12px;--rule:1px solid var(--line);--head:"Pretendard Variable",sans-serif;--body:"Pretendard Variable",sans-serif;--whead:800;--wname:800}
+.b h2{letter-spacing:-.02em}
+.b .opts{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.b .opts button{background:var(--field);border:1px solid transparent;border-radius:12px;font-size:13.5px;font-weight:600;padding:0 4px}
+.b .ask input{border-color:transparent}
+
+/* C. 분식집: 토마토 빨강 + 겨자 노랑, 굵은 간판 글씨 */
+.c{--bg:oklch(97.5% .02 95);--ink:oklch(25% .04 40);--sub:oklch(46% .045 45);--line:oklch(84% .07 90);--accent:oklch(54% .2 31);--on:oklch(98% .02 95);--field:oklch(100% 0 0);--nav:var(--bg);--r:999px;--rule:2px solid var(--ink);--head:"Jua",sans-serif;--body:"Pretendard Variable",sans-serif;--whead:400;--wname:400}
+.c header{background:oklch(85% .16 88)}
+.c header small,.c header em{color:var(--ink)}
+.c h2{font-size:25px}
+.c .opts{display:flex;flex-wrap:wrap;gap:8px}
+.c .opts button{background:var(--field);border:2px solid var(--ink);border-radius:999px;padding:0 16px;font:17px var(--head)}
+.c .ask input{border:2px solid var(--ink)}
+.c .ask button,.c .go{font:17px var(--head)}
+</style>
+</head>
+<body>
+<div class="bar">
+  <button data-show="all" class="on">셋 다 보기</button><button data-show="a">A 크게</button><button data-show="b">B 크게</button><button data-show="c">C 크게</button>
+  <i></i><button data-screen="q" class="on">질문 화면</button><button data-screen="res">결과 화면</button>
+</div>
+<div id="stage"></div>
+
+<script>
+const dirs=[['a','A. 차림표','흰 종이에 짙은 초록, 메뉴판처럼 줄로 나눠요'],['b','B. 또렷하게','흰색에 파랑 하나, 장식 없이 크고 분명하게'],['c','C. 분식집','빨강·노랑에 둥근 간판 글씨, 발랄하게']];
+const foods=['국밥·탕','찌개·전골','라멘·우동','냉면·국수','중식','덮밥','돈까스','분식','초밥·회','백반·비빔밥','고기·구이','파스타·피자'];
+const icon={
+ ai:'<path d="M12 4c3 0 8 9 8 12s-3 4-8 4-8-1-8-4S9 4 12 4z"/><path d="M9 20v-5h6v5"/>',
+ map:'<path d="M12 21s7-6 7-11a7 7 0 10-14 0c0 5 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/>',
+ book:'<path d="M5 4h12a2 2 0 012 2v14H7a2 2 0 01-2-2zM5 18a2 2 0 012-2h12M9 8h6"/>',
+ me:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>'};
+const tab=(k,t,on)=>`<span class="${on?'on':''}"><svg viewBox="0 0 24 24" aria-hidden="true">${icon[k]}</svg>${t}</span>`;
+const phone=id=>`<div class="phone ${id}">
+ <header><img src="c1.webp" alt=""><div><b>말랑이</b><small>동성로</small></div><em>오늘 5번 남음</em></header>
+ <main>
+  <div class="question">
+   <div class="say"><img src="c10.webp" alt=""><p><small>반짝이</small>오늘 점심, 두 가지만 알려 주면 같이 골라 드릴게요.</p></div>
+   <h2>어떤 음식을 좋아하세요?</h2><div class="hint">1번째 질문 / 전체 2개 · 최대 3개</div>
+   <div class="opts">${foods.map(f=>`<button type="button" aria-pressed="false">${f}</button>`).join('')}</div>
+   <button type="button" class="skip">딱히 없어요, 다음 질문으로</button>
+  </div>
+  <div class="result">
+   <div class="say"><img src="c10.webp" alt=""><p><small>반짝이</small>다 같이 상의해서 정했어요.</p></div>
+   <div class="win"><div class="score">1순위 · 38점</div><h3>예시 국밥집</h3><div class="meta">걸어서 4분 · 돼지국밥 9,000원</div></div>
+   <dl><dt>날씨</dt><dd>10</dd><dt>혼밥하기</dt><dd>9</dd><dt>취향</dt><dd>8</dd><dt>가격</dt><dd>6</dd><dt>거리</dt><dd>5</dd></dl>
+   <button type="button" class="go">여기로 길찾기</button>
+   <div class="next">다음 후보<div><span>예시 우동집</span><b>35점</b></div><div><span>예시 덮밥집</span><b>33점</b></div></div>
+  </div>
+ </main>
+ <div class="ask"><input placeholder="예: 8천 원 이하, 중식으로" aria-label="바라는 조건"><button type="button">보내기</button></div>
+ <nav>${tab('ai','AI 추천',1)}${tab('map','지도')}${tab('book','혼밥일기')}${tab('me','마이')}</nav>
+</div>`;
+const stage=document.getElementById('stage');
+stage.innerHTML=dirs.map(([id,t,d])=>`<figure id="f-${id}"><figcaption><b>${t}</b><span>${d}</span></figcaption>${phone(id)}</figure>`).join('');
+
+let show='all';
+function fit(){
+  const n=show==='all'?3:1;
+  dirs.forEach(([id])=>document.getElementById('f-'+id).hidden=show!=='all'&&show!==id);
+  stage.style.zoom=Math.min(1,(innerWidth-32)/(n*360+(n-1)*20),n===1?(innerHeight-90)/780:1);
+}
+document.querySelector('.bar').onclick=e=>{
+  const b=e.target.closest('button');if(!b)return;
+  const key=b.dataset.show?'show':'screen';
+  document.querySelectorAll(`.bar [data-${key}]`).forEach(x=>x.classList.toggle('on',x===b));
+  if(key==='show')show=b.dataset.show;else document.body.classList.toggle('res',b.dataset.screen==='res');
+  fit();
+};
+stage.onclick=e=>{const b=e.target.closest('.opts button');if(b)b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')!=='true')};
+addEventListener('resize',fit);fit();
+</script>
+</body>
+</html>

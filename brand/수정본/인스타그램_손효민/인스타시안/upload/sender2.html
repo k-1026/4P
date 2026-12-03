@@ -1,0 +1,16 @@
+<!doctype html><meta charset="utf-8"><title>sender2</title>
+<body style="font-family:sans-serif">담는 중...
+<script>
+(async()=>{
+  const only=new URLSearchParams(location.search).get('only');
+  const names=only?only.split(','):['p00','p01','p02','p03','p04','p05','p06','p07','p08','p09','p10'];
+  const out={};
+  for(const n of names){
+    const blob=await (await fetch(n+'.png')).blob();
+    out[n+'.png']=await new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(blob)});
+  }
+  window.name='HBFILES:'+JSON.stringify(out);
+  document.body.textContent='담음 '+names.length+'개, '+window.name.length+' bytes';
+  if(!new URLSearchParams(location.search).get('stay')) location.href='https://www.instagram.com/hon_bab.daegu/';
+})();
+</script>

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>가중치 색 제안</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+:root{--bg:#faf6f2;--text:#2a211c;--sub:#8a7b70;--line:#efe6de;--brand:#b8430f}
+*{box-sizing:border-box}body{margin:0;background:#eee8e2;color:var(--text);font-family:"Pretendard Variable",Pretendard,sans-serif;padding:18px}
+h1{font-size:20px;margin:0 0 4px}.lead{font-size:13px;color:var(--sub);margin:0 0 14px;line-height:1.6}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;max-width:1100px}
+.card{background:#fff;border-radius:18px;padding:14px;box-shadow:0 2px 10px rgba(60,30,10,.06)}
+.card h2{font-size:15px;margin:0 0 2px}.card p{font-size:12px;color:var(--sub);margin:0 0 10px;line-height:1.5}
+.pick{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.cw{border-radius:14px;padding:12px 8px;text-align:center;line-height:1.55;font-size:13px;border:1px solid var(--line);background:#fff;color:#5b4d43}
+.cw b{display:block;font-size:15px}.cw small{display:block;font-size:11px;opacity:.85}
+.tag{display:inline-block;font-size:10.5px;font-weight:800;border-radius:999px;padding:1px 8px;margin-bottom:8px}
+.rec{background:#fdeee4;color:var(--brand)}
+/* 지금 */
+.now .r1{background:#c92a2a;color:#fff;border-color:#c92a2a}.now .r2{background:#e8590c;color:#fff;border-color:#e8590c}.now .r3{background:#2b8a3e;color:#fff;border-color:#2b8a3e}.now .r4{background:#1864ab;color:#fff;border-color:#1864ab}.now .r5{background:#6741d9;color:#fff;border-color:#6741d9}
+/* A 한 색 농도 */
+.a .r1{background:#8f3208;color:#fff;border-color:#8f3208}.a .r2{background:#b8430f;color:#fff;border-color:#b8430f}.a .r3{background:#d9692f;color:#fff;border-color:#d9692f}.a .r4{background:#eea57a;color:#4a2412;border-color:#eea57a}.a .r5{background:#f8d9c4;color:#6b3a1e;border-color:#f3c8ab}
+/* B 음식 톤 */
+.b .r1{background:#c8402a;color:#fff;border-color:#c8402a}.b .r2{background:#e07a2f;color:#fff;border-color:#e07a2f}.b .r3{background:#d9a634;color:#3d2a06;border-color:#d9a634}.b .r4{background:#7f9a4a;color:#fff;border-color:#7f9a4a}.b .r5{background:#6b4a3a;color:#fff;border-color:#6b4a3a}
+/* C 흰 칩 + 숫자 배지 */
+.c .cw{position:relative;background:#fff;color:var(--text);border-width:1.5px;padding-top:16px}
+.c .cw i{position:absolute;top:-9px;left:50%;transform:translateX(-50%);width:22px;height:22px;border-radius:50%;color:#fff;font-style:normal;font-size:12px;font-weight:800;display:grid;place-items:center}
+.c .r1{border-color:#b8430f}.c .r1 i{background:#b8430f}.c .r1 b{color:#b8430f}
+.c .r2{border-color:#cf6a33}.c .r2 i{background:#cf6a33}
+.c .r3{border-color:#df9a6c}.c .r3 i{background:#df9a6c}
+.c .r4{border-color:#ebc2a4}.c .r4 i{background:#e2ad89}
+.c .r5{border-color:#efe0d4}.c .r5 i{background:#c9b8aa}
+.c .pick{row-gap:16px;padding-top:8px}
+</style></head><body>
+<h1>가중치(중요 순위) 색 제안</h1>
+<p class="lead">AI 추천에서 "무엇이 더 중요해요?"를 고를 때 나오는 칸이에요. 지금은 빨강·주황·초록·파랑·보라 무지개라 앱의 주황·베이지와 따로 놀아요. 순위가 "색이 진할수록·앞일수록 중요"로 한눈에 읽히는 쪽을 추천해요.</p>
+<div class="grid">
+ <div class="card now"><h2>지금</h2><p>색마다 뜻이 달라 보여서(초록=좋음, 빨강=위험) 순위보다 색이 먼저 읽혀요.</p>
+  <div class="pick"><div class="cw r1"><b>취향</b>1위<small>33%</small></div><div class="cw r2"><b>가격</b>2위<small>27%</small></div><div class="cw r3"><b>혼밥</b>3위<small>20%</small></div><div class="cw r4"><b>날씨</b>4위<small>13%</small></div><div class="cw r5"><b>거리</b>5위<small>7%</small></div></div></div>
+ <div class="card a"><span class="tag rec">추천</span><h2>A. 앱 주황 한 색의 진하기</h2><p>1위가 가장 진하고 5위로 갈수록 옅어져요. 비중(33%→7%)과 색 무게가 같이 줄어서 가장 직관적이고 앱 색과 잘 맞아요.</p>
+  <div class="pick"><div class="cw r1"><b>취향</b>1위<small>33%</small></div><div class="cw r2"><b>가격</b>2위<small>27%</small></div><div class="cw r3"><b>혼밥</b>3위<small>20%</small></div><div class="cw r4"><b>날씨</b>4위<small>13%</small></div><div class="cw r5"><b>거리</b>5위<small>7%</small></div></div></div>
+ <div class="card b"><h2>B. 음식 색 (토마토·호박·머스터드·올리브·초콜릿)</h2><p>다섯 칸이 서로 잘 구분되면서도 따뜻한 톤끼리라 어울려요. 색이 다양한 게 좋다면 이쪽.</p>
+  <div class="pick"><div class="cw r1"><b>취향</b>1위<small>33%</small></div><div class="cw r2"><b>가격</b>2위<small>27%</small></div><div class="cw r3"><b>혼밥</b>3위<small>20%</small></div><div class="cw r4"><b>날씨</b>4위<small>13%</small></div><div class="cw r5"><b>거리</b>5위<small>7%</small></div></div></div>
+ <div class="card c"><h2>C. 흰 칸 + 순위 숫자 동그라미</h2><p>칸은 흰색 그대로, 테두리와 숫자 동그라미만 진하기로 순위를 보여 줘요. 가장 차분하고 세련된 느낌.</p>
+  <div class="pick"><div class="cw r1"><i>1</i><b>취향</b><small>33%</small></div><div class="cw r2"><i>2</i><b>가격</b><small>27%</small></div><div class="cw r3"><i>3</i><b>혼밥</b><small>20%</small></div><div class="cw r4"><i>4</i><b>날씨</b><small>13%</small></div><div class="cw r5"><i>5</i><b>거리</b><small>7%</small></div></div></div>
+</div>
+</body></html>
