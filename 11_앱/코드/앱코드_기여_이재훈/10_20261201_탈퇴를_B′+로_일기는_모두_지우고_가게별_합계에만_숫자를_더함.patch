@@ -1,0 +1,306 @@
+커밋 8cfdf81 · 2026-12-01 16:38 · 이재훈
+
+탈퇴를 B′+로: 일기는 모두 지우고 가게별 합계에만 숫자를 더함
+
+- 탈퇴하면 일기(나만 보기까지)를 모두 지우고, 모두·이웃 공개와 '모아 쓰기'(use)를 켠 나만 보기의 별점·태그만
+  날짜·번호·글 없이 가게별 합계 문서(gtotals)에 더함. 사람 수(writers)·1인석(seat)은 한 사람 한 번
+- 예전 방식(B)으로 남은 날짜 붙은 이름 없는 일기는 다음 탈퇴 때 합계로 옮기고 지움 (숫자는 그대로)
+- anonymous()·seat_stores()가 합계 문서도 셈. 합계 문서는 누구에게도 보내지 않음
+- 탈퇴 확인 문구와 처리방침을 B′+에 맞춤 (Supabase app.delete_my_account와 같은 기준)
+- 시험: test_privacy 50개(새 3개), 전체 26개 파일 통과
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+---
+ honbap-live/index.html               |  4 ++--
+ honbap-live/privacy.html             |  2 +-
+ honbap-vercel/agents/diaries.py      | 85 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++----------------
+ honbap-vercel/agents/test_privacy.py | 60 ++++++++++++++++++++++++++++++++++++-----------------
+ 4 files changed, 111 insertions(+), 40 deletions(-)
+
+diff --git a/honbap-live/index.html b/honbap-live/index.html
+index 5a341a6..5c0b905 100644
+--- a/honbap-live/index.html
++++ b/honbap-live/index.html
+@@ -1677,7 +1677,7 @@ async function startAuth(){
+   if(SB_WANTED&&!SB){gate('<p>로그인을 불러오지 못했어요. 인터넷 연결을 확인하고 새로 고쳐 주세요.</p>');return}
+   if(cfg.google_client_id&&SB){GCFG=cfg;gateStart();return}
+   if(cfg.google_client_id){
+-    gate('<p>구글 계정으로 시작해요</p><div id="gbtn"></div>'+(cfg.password?pwForm(cfg):'')+'<p id="gateMsg" role="alert"></p><small>로그인하면 이메일·이름·닉네임·일기·사진을 저장하고, 관리자가 이메일·이름·닉네임을 확인할 수 있어요. 나만 보기 일기의 별점·태그는 이름 없이 모아 써요. 추천 설명과 채팅 답을 쓰려고 입력한 말, 고른 조건, 가게 정보를 AI(LLM) 회사에 보내요. 마이에서 탈퇴하면 지워져요(공개·이웃 공개 일기의 가게·날짜·별점·태그는 이름 없이 남아 순위에만 쓰여요).</small>');
++    gate('<p>구글 계정으로 시작해요</p><div id="gbtn"></div>'+(cfg.password?pwForm(cfg):'')+'<p id="gateMsg" role="alert"></p><small>로그인하면 이메일·이름·닉네임·일기·사진을 저장하고, 관리자가 이메일·이름·닉네임을 확인할 수 있어요. 나만 보기 일기의 별점·태그는 이름 없이 모아 써요. 추천 설명과 채팅 답을 쓰려고 입력한 말, 고른 조건, 가게 정보를 AI(LLM) 회사에 보내요. 마이에서 탈퇴하면 일기는 모두 지워지고, 별점·태그는 날짜 없이 가게별 숫자에만 더해져요.</small>');
+     const sc=document.createElement('script');sc.src='https://accounts.google.com/gsi/client';sc.async=true;
+     sc.onload=async()=>{let nonce;if(SB){const n=await makeNonce();SB_NONCE=n.raw;nonce=n.hashed}
+       google.accounts.id.initialize({client_id:cfg.google_client_id,...(nonce?{nonce}:{}),callback:res=>googleSignedIn(res.credential)});
+@@ -1695,7 +1695,7 @@ async function startAuth(){
+   }else gate('<p>구글 로그인이 아직 설정되지 않았어요.</p>');
+ }
+ function withdraw(){
+-  askConfirm('정말 탈퇴할까요?','계정, 프로필, 찜, 이웃, 댓글, 나만 보기 일기, 사진은 <b>모두 지워지고 되돌릴 수 없어요.</b><br>모두·이웃에게 공개한 일기의 가게·날짜·별점·태그는 누구 것인지 알 수 없게 남아 혼밥일기 순위와 1인석 정보에만 쓰여요.'+(SB_WANTED?'<br>같은 계정을 쓰는 혼밥의 발견(웹)의 찜·취향·프로필도 함께 지워져요.':''),'탈퇴',async()=>{
++  askConfirm('정말 탈퇴할까요?','계정, 프로필, 찜, 이웃, 댓글, 나만 보기 일기, 사진은 <b>모두 지워지고 되돌릴 수 없어요.</b><br>일기는 모두 지워져요. 별점·태그(모두·이웃 공개, 모아 쓰기를 켠 나만 보기)는 날짜 없이 가게별 숫자에만 더해져 평균 별점과 1인석 정보에 쓰이고, 혼밥일기 순위에는 쓰이지 않아요.'+(SB_WANTED?'<br>같은 계정을 쓰는 혼밥의 발견(웹)의 찜·취향·프로필도 함께 지워져요.':''),'탈퇴',async()=>{
+     // 순서: ① 준비 확인 → ② 앱 서버 기록(일기·사진 등) 지우기 → ③ Supabase 계정 지우기.
+     // ②가 실패하면 아무것도 지우지 않은 채 멈춘다. ③이 실패하면 다시 로그인해 한 번 더 누르면 끝난다(계정·동의가 남아 있어 로그인 가능)
+     if(SB_WANTED){
+diff --git a/honbap-live/privacy.html b/honbap-live/privacy.html
+index 256f39b..6e66adf 100644
+--- a/honbap-live/privacy.html
++++ b/honbap-live/privacy.html
+@@ -89,7 +89,7 @@ a{color:var(--clay)}
+ <li>일기 하나, 찜 하나는 언제든 직접 지울 수 있고, 바로 지워집니다.</li>
+ <li>탈퇴 버튼을 누르면 "정말 탈퇴할까요?"를 한 번 묻고, 확인하면 바로 지웁니다. 되돌릴 수 없습니다.</li>
+ <li>탈퇴하면 계정, 프로필, 취향, 찜, 방문 기록, 이웃(다른 사람의 이웃 목록에 있는 나 포함), 내가 쓴 공감·댓글, 내 일기에 달린 공감·댓글, <b>모든 혼밥일기</b>(모두·이웃·나만 보기)를 바로 지웁니다.</li>
+-<li>일기에 남긴 <b>별점과 태그</b>(1인석 있음 등 8가지)는 일기를 지우기 전에 가게마다 <b>합계 숫자</b>에만 더해 둡니다. 예: "이 가게 별점 합계 +4, 1인석 있음 +1". 합계에는 날짜, 시각, 번호, 이름이 없어 누구 것인지 알 수 없습니다. 이 숫자는 가게의 평균 별점, 태그 수, 1인석 정보에만 쓰고, 혼밥일기 순위에는 넣지 않습니다.</li>
++<li>모두·이웃 공개 일기, 그리고 <b>'이름 없이 모아 쓰기'를 켠 나만 보기 일기</b>에 남긴 <b>별점과 태그</b>(1인석 있음 등 8가지)는 일기를 지우기 전에 가게마다 <b>합계 숫자</b>에만 더해 둡니다. 예: "이 가게 별점 합계 +4, 1인석 있음 +1, 쓴 사람 +1". 합계에는 날짜, 시각, 번호, 이름, 글이 없어 화면에서는 누구 것인지 알 수 없습니다. 이 숫자는 가게의 평균 별점, 태그 수, 1인석 정보에만 쓰고, 혼밥일기 순위에는 넣지 않습니다. 평균과 태그 수는 3명 이상이 쓴 가게에만 보여 줍니다. '이름 없이 모아 쓰기'를 켜지 않은 나만 보기 일기는 숫자에도 넣지 않고 지웁니다.</li>
+ <li>AI 채팅 하루 사용 횟수는 그날까지만 두고 다음 날 지웁니다.</li>
+ <li>이용 통계는 400일이 지나면 매일 자동으로 지웁니다. 계정과 연결하지 않으므로 탈퇴와 따로 지워집니다.</li>
+ <li>일기 사진 파일은 탈퇴할 때 먼저 지웁니다. 지우지 못하면 탈퇴를 끝내지 않고 다시 시도하게 합니다.</li>
+diff --git a/honbap-vercel/agents/diaries.py b/honbap-vercel/agents/diaries.py
+index fffe238..426afea 100644
+--- a/honbap-vercel/agents/diaries.py
++++ b/honbap-vercel/agents/diaries.py
+@@ -427,9 +427,41 @@ def meal_count(doc):
+                 for p in doc.get("posts", []) + doc.get("private", [])})
+ 
+ 
++TOTALS_UID = "gtotals"   # 탈퇴한 사람들의 가게별 합계를 모은 문서 하나 (B′+, 12-01). 날짜·번호·글 없음
++
++
+ def _is_ghost(doc):
+-    """탈퇴한 사람의 기록(withdraw가 만든 문서). 글마다 ghost 표시가 있다 (사용자가 저장하는 글에는 붙지 않음)"""
+-    return any(isinstance(p, dict) and p.get("ghost") for p in doc.get("posts", []))
++    """탈퇴한 사람의 기록: 가게별 합계 문서(totals), 또는 예전 방식(B)의 이름 없는 일기(글마다 ghost 표시)"""
++    return isinstance(doc.get("totals"), dict) or any(isinstance(p, dict) and p.get("ghost") for p in doc.get("posts", []))
++
++
++def _counted(doc):
++    """합계에 넣을 일기: 모두·이웃 공개, 그리고 '이름 없이 모아 쓰기'(use)를 켠 나만 보기. 예전 방식 ghost 일기도"""
++    return [p for p in doc.get("posts", []) if isinstance(p, dict)] + \
++           [p for p in doc.get("private", []) if isinstance(p, dict) and p.get("use")]
++
++
++def _add_totals(totals, posts):
++    """posts의 별점·태그를 가게별 합계에 더한다. 한 가게에서 한 사람은 사람 수(writers)·1인석(seat)을 한 번만"""
++    seen = set()
++    for p in posts:
++        try:
++            rid = str(int(p["rid"]))
++        except (KeyError, TypeError, ValueError):
++            continue
++        row = totals.setdefault(rid, {"n": 0, "sum": 0, "tags": {}, "writers": 0, "seat": 0})
++        rate = p.get("rate")
++        if isinstance(rate, (int, float)) and not isinstance(rate, bool) and 1 <= rate <= 5:
++            row["n"] += 1
++            row["sum"] += rate
++        for tag in set(t for t in p.get("points", []) if isinstance(t, str)):
++            row["tags"][tag] = row["tags"].get(tag, 0) + 1
++        if rid not in seen:
++            seen.add(rid)
++            row["writers"] += 1
++        if any("1인석 있음" in t for t in p.get("points", []) if isinstance(t, str)) and (rid, "seat") not in seen:
++            seen.add((rid, "seat"))
++            row["seat"] += 1
+ 
+ 
+ def view(data, me):
+@@ -464,6 +496,14 @@ def anonymous(data):
+     (탈퇴한 사람의 기록은 글 한 편씩 보내지 않고 여기 합계로만 쓴다 — 가게 평균 별점과 태그 수가 그대로 유지된다)"""
+     out = {}
+     for doc in data.values():
++        if isinstance(doc.get("totals"), dict):          # 탈퇴한 사람들의 가게별 합계 (B′+)
++            for rid, t in doc["totals"].items():
++                row = out.setdefault(str(rid), {"n": 0, "sum": 0, "tags": {}})
++                row["n"] += int(t.get("n", 0))
++                row["sum"] += int(t.get("sum", 0))
++                for tag, k in (t.get("tags") or {}).items():
++                    row["tags"][tag] = row["tags"].get(tag, 0) + int(k)
++            continue
+         ghost = [p for p in doc.get("posts", []) if isinstance(p, dict) and p.get("ghost")]
+         for p in doc.get("private", []) + ghost:
+             if not (p.get("use") or p.get("ghost")):
+@@ -581,9 +621,9 @@ def remove(body, folder=DATA):
+ 
+ 
+ def withdraw(body, folder=DATA, path=auth.USERS):
+-    """탈퇴 (2026-12-01 팀 결정 B, 이재훈 답장 참고). 공개·이웃 공개로 쓴 일기는 가게 번호·날짜·별점·태그만
+-    아무와도 안 이어지는 새 무작위 번호로 남겨, 아무에게도 보이지 않고(화면의 canSee가 가린다) 혼밥 순위와
+-    1인석 개수에만 쓰인다. 나만 보기 일기·글·사진·댓글·공감·남의 이웃 목록에 있는 내 번호·오늘의 AI 사용 기록은
++    """탈퇴 (2026-12-01 팀 결정 B′+). 일기는 나만 보기까지 모두 지운다. 모두·이웃 공개 일기와 '이름 없이 모아 쓰기'를
++    켠 나만 보기 일기의 별점·태그는 지우기 전에 가게별 합계(TOTALS_UID, 날짜·번호·글 없음)에만 더해 평균 별점·태그 수·
++    1인석에 쓰고, 혼밥일기 순위에는 쓰지 않는다. 글·사진·댓글·공감·남의 이웃 목록에 있는 내 번호·오늘의 AI 사용 기록은
+     모두 지운다. 사진을 먼저 지우고, 못 지우면 탈퇴를 끝내지 않아 다시 시도할 수 있게 한다. 되돌릴 수 없다"""
+     me, write = _who(body)
+     email = auth.email_of(body)
+@@ -629,8 +669,7 @@ def _erase(email, folder, path):
+             quota.forget(email)
+             return {"ok": True}
+         before = _photo_names(mine)
+-        kept = [{"rid": p["rid"], "rate": p["rate"], "ts": p.get("ts", 0), "points": p.get("points", [])}
+-                for p in mine.get("posts", [])]   # 공개·이웃 공개 일기만 (나만 보기는 private에 있어 여기 안 옴 → 지워짐)
++        counted = _counted(mine)   # 모두·이웃 공개 + 모아 쓰기를 켠 나만 보기
+         try:
+             for name in before:
+                 if PHOTO_NAME.match(name):
+@@ -656,14 +695,19 @@ def _erase(email, folder, path):
+                 changed = True
+             if changed:
+                 touched.add(uid)
+-        if kept:
+-            ghost = "g" + secrets.token_hex(20)   # 어떤 계정과도 이어지지 않는 새 번호
+-            data[ghost] = {"nick": "", "av": "", "photo": None, "visits": [], "friends": [],
+-                           "posts": [{"id": secrets.token_hex(8), "rid": p["rid"], "rate": p["rate"], "ts": p["ts"],
+-                                     "text": "", "img": None, "imgs": [], "points": p["points"],
+-                                     "vis": "all", "mod": 0, "use": False, "ghost": True} for p in kept],
+-                           "likes": [], "shares": [], "comments": []}
+-            touched.add(ghost)
++        # 가게별 합계 한 문서에 더한다. 예전 방식(B)으로 남은 이름 없는 일기도 이때 합계로 옮기고 지운다 (날짜가 남지 않게)
++        totals = data.get(TOTALS_UID, {}).get("totals")
++        totals = dict(totals) if isinstance(totals, dict) else {}
++        _add_totals(totals, counted)
++        for uid in [u for u, doc in data.items()
++                    if u != TOTALS_UID and any(isinstance(p, dict) and p.get("ghost") for p in doc.get("posts", []))]:
++            for p in data[uid]["posts"]:
++                _add_totals(totals, [p])          # 예전 ghost 일기는 한 편이 한 사람으로 들어가 있어 한 편씩 더한다
++            del data[uid]
++            touched.add(uid)
++        if totals:
++            data[TOTALS_UID] = {"totals": totals}
++            touched.add(TOTALS_UID)
+         _save_all(folder, data, touched)
+     auth.revoke_all(email)
+     auth.forget(email, path)
+@@ -705,9 +749,14 @@ def seat_stores(folder=DATA):
+             data = _read(folder)
+     except (OSError, ValueError):
+         return set()
+-    return {p["rid"] for doc in data.values()
+-            for p in doc.get("posts", []) + [q for q in doc.get("private", []) if q.get("use")]
+-            if any("1인석 있음" in str(t) for t in p.get("points", []))}
++    out = {p["rid"] for doc in data.values()
++           for p in doc.get("posts", []) + [q for q in doc.get("private", []) if q.get("use")]
++           if any("1인석 있음" in str(t) for t in p.get("points", []))}
++    for doc in data.values():                     # 탈퇴한 사람들의 합계 (B′+)
++        for rid, t in (doc.get("totals") or {}).items() if isinstance(doc.get("totals"), dict) else ():
++            if int(t.get("seat", 0)) > 0:
++                out.add(int(rid))
++    return out
+ 
+ 
+ def upload(body, folder=DATA):
+diff --git a/honbap-vercel/agents/test_privacy.py b/honbap-vercel/agents/test_privacy.py
+index 167b538..428cc3b 100644
+--- a/honbap-vercel/agents/test_privacy.py
++++ b/honbap-vercel/agents/test_privacy.py
+@@ -312,16 +312,17 @@ class PerPostStorageTest(Cloud):
+             d.save({"token": token, "doc": {"posts": [self.post("p1", 1)]}})
+         self.assertEqual(self.keys(uid), ["p1", "p9"])
+ 
+-    def test_withdraw_removes_every_row_and_keeps_only_a_ghost(self):
++    def test_withdraw_removes_every_row_and_keeps_only_store_totals(self):
++        """B′+: 한 편씩 남기지 않고, 가게별 합계 한 줄만 (나만 보기는 모아 쓰기를 켠 것만 셈)"""
+         token, uid = auth._issue("a@example.com"), d.uid_of("a@example.com")
+         d.save({"token": token, "doc": {"posts": [self.post("p1", 1, vis="all")]}})
+         d.save_private({"token": token, "posts": [self.post("s1", 2)]})
+         self.assertTrue(d.withdraw({"token": token, "confirm": True})["ok"])
+         self.assertEqual(self.keys(uid), [])
+         self.assertNotIn("diary:" + uid, self.rows)
+-        ghosts = [v for k, v in self.rows.items() if k.startswith("dpost:g")]
+-        self.assertEqual(len(ghosts), 1)
+-        self.assertTrue(ghosts[0]["p"]["ghost"])
++        self.assertEqual([k for k in self.rows if k.startswith("dpost:g")], [])          # 날짜가 붙은 일기는 하나도 안 남음
++        self.assertEqual(self.rows["diary:" + d.TOTALS_UID]["totals"],
++                         {"1": {"n": 1, "sum": 5, "tags": {}, "writers": 1, "seat": 0}})
+ 
+ 
+ class OrphanPhotoTest(Cloud):
+@@ -351,23 +352,21 @@ class OrphanPhotoTest(Cloud):
+ 
+ 
+ class WithdrawRetentionTest(Local):
+-    """탈퇴 (2026-12-01 팀 결정 B): 공개·이웃 공개 일기는 가게·날짜·별점·태그만 새 번호로 남기고, 그 밖은 모두 지운다"""
++    """탈퇴 (2026-12-01 팀 결정 B′+): 일기는 모두 지우고, 별점·태그는 날짜 없이 가게별 합계에만 더한다"""
+     def ghost_doc(self):
+         data = d._read(self.dir)
+         found = [doc for uid, doc in data.items() if uid not in (self.a, self.b, d.uid_of("boss@example.com"))]
+         self.assertLessEqual(len(found), 1)
+         return found[0] if found else None
+ 
+-    def test_public_post_survives_anonymized_private_post_does_not(self):
++    def test_withdraw_keeps_only_store_totals_with_opted_in_private(self):
++        """B′+: 모든 일기를 지우고 가게별 숫자만. 공개 1편 + 모아 쓰기를 켠 나만 보기 1편 → 한 사람"""
+         url, hidden = self.upload(), self.upload(private=True)
+         self.save([self.post("pub", url, 1)])
+         self.private([self.post("me-only", hidden, 2, use=True)])
+         d.withdraw({"token": "a", "confirm": True}, self.dir, self.users)
+         ghost = self.ghost_doc()
+-        self.assertIsNotNone(ghost)
+-        kept = ghost["posts"][0]
+-        self.assertEqual((kept["rid"], kept["rate"], kept["points"]), (7, 4, ["🪑 1인석 있음"]))
+-        self.assertEqual((kept["text"], kept["img"], kept["imgs"]), ("", None, []))
++        self.assertEqual(ghost, {"totals": {"7": {"n": 2, "sum": 8, "tags": {"🪑 1인석 있음": 2}, "writers": 1, "seat": 1}}})
+         self.assertNotIn(self.a, d._read(self.dir))
+         self.assertFalse(self.public_file(url.rsplit("/", 1)[-1]))
+         self.assertIsNone(d.private_photo(hidden, self.dir))
+@@ -376,11 +375,10 @@ class WithdrawRetentionTest(Local):
+         """서버 응답에 탈퇴한 사람의 기록이 아예 없어야 한다 (12-01 M1: 화면이 가려도 응답에 있으면 보임)"""
+         self.save([self.post("pub", self.upload(), 1)])
+         d.withdraw({"token": "a", "confirm": True}, self.dir, self.users)
+-        ghost_uids = [uid for uid, doc in d._read(self.dir).items() if any(p.get("ghost") for p in doc.get("posts", []))]
+-        self.assertEqual(len(ghost_uids), 1)                             # 기록 자체는 저장소에 남아 있다
++        self.assertIn(d.TOTALS_UID, d._read(self.dir))                    # 합계 문서만 저장소에 남는다
+         got = self.load("b")
+-        self.assertNotIn(ghost_uids[0], got["users"])
+-        self.assertNotIn("ghost", json.dumps(got, ensure_ascii=False))   # 시각·글 번호 등 어떤 조각도 가지 않는다
++        self.assertNotIn(d.TOTALS_UID, got["users"])
++        self.assertNotIn("totals", json.dumps(got, ensure_ascii=False))  # 합계 문서 자체는 보내지 않는다
+         self.assertEqual(got["anon"]["7"], {"n": 1, "sum": 4, "tags": {"🪑 1인석 있음": 1}})   # 합계 숫자로만 쓰인다
+         self.assertEqual(d.seat_stores(self.dir), {7})                   # 1인석 집계에는 그대로 쓰인다
+ 
+@@ -392,20 +390,44 @@ class WithdrawRetentionTest(Local):
+         before = [p for uid, doc in seen["users"].items() if uid != seen["me"] for p in doc.get("posts", [])]
+         self.assertEqual(len(before), 1)                                 # 탈퇴 전: 이웃 b는 본다
+         d.withdraw({"token": "a", "confirm": True}, self.dir, self.users)
+-        ghost_uid = next(uid for uid, doc in d._read(self.dir).items() if any(p.get("ghost") for p in doc.get("posts", [])))
+         for token in ("b", "boss"):                                      # 이웃이던 사람, 관리자
+             got = self.load(token)
+             self.assertTrue(got["ok"], token)
+-            self.assertNotIn(ghost_uid, got["users"], token)
+-            self.assertNotIn("ghost", json.dumps(got, ensure_ascii=False), token)
++            self.assertNotIn(d.TOTALS_UID, got["users"], token)
++            self.assertNotIn(self.a, got["users"], token)
+             others = [doc for uid, doc in got["users"].items() if uid != got["me"]]
+             self.assertEqual([p for doc in others for p in doc.get("posts", [])], [], token)
+ 
+-    def test_no_public_posts_means_no_ghost_record(self):
+-        self.private([self.post("me-only", self.upload(private=True), use=True)])
++    def test_private_without_opt_in_leaves_nothing(self):
++        """모아 쓰기를 켜지 않은 나만 보기만 있으면 숫자에도 넣지 않고 지운다"""
++        self.private([self.post("me-only", self.upload(private=True))])
+         d.withdraw({"token": "a", "confirm": True}, self.dir, self.users)
+         self.assertIsNone(self.ghost_doc())
+ 
++    def test_old_ghost_posts_are_folded_into_totals_and_removed(self):
++        """예전 방식(B)으로 남은 날짜 붙은 일기는 다음 탈퇴 때 합계로 옮기고 지운다"""
++        data = d._read(self.dir)
++        data["g" + "1" * 40] = {"posts": [{"id": "x", "rid": 9, "rate": 2, "ts": 123, "points": ["🤫 조용함"],
++                                          "text": "", "img": None, "imgs": [], "vis": "all", "ghost": True}]}
++        d._write(self.dir, data)
++        self.assertEqual(self.load("b")["anon"]["9"], {"n": 1, "sum": 2, "tags": {"🤫 조용함": 1}})   # 옮기기 전에도 숫자는 같음
++        self.save([self.post("pub", self.upload(), 1)])
++        d.withdraw({"token": "a", "confirm": True}, self.dir, self.users)
++        left = d._read(self.dir)
++        self.assertNotIn("g" + "1" * 40, left)
++        self.assertNotIn('"ts": 123', json.dumps(left))
++        self.assertEqual(left[d.TOTALS_UID]["totals"]["9"], {"n": 1, "sum": 2, "tags": {"🤫 조용함": 1}, "writers": 1, "seat": 0})
++        self.assertEqual(self.load("b")["anon"]["9"], {"n": 1, "sum": 2, "tags": {"🤫 조용함": 1}})   # 옮긴 뒤에도 같음
++
++    def test_second_withdrawal_adds_to_totals(self):
++        self.save([self.post("pub", self.upload(), 1)])
++        d.withdraw({"token": "a", "confirm": True}, self.dir, self.users)
++        self.save([self.post("b-pub", self.upload("b"), 1)], token="b")
++        d.withdraw({"token": "b", "confirm": True}, self.dir, self.users)
++        self.assertEqual(d._read(self.dir)[d.TOTALS_UID]["totals"]["7"],
++                         {"n": 2, "sum": 8, "tags": {"🪑 1인석 있음": 2}, "writers": 2, "seat": 2})
++        self.assertEqual(d.seat_stores(self.dir), {7})
++
+     def test_others_comments_likes_and_friendship_are_removed(self):
+         self.save([self.post("pub", self.upload())])
+         key = self.a + ":pub"

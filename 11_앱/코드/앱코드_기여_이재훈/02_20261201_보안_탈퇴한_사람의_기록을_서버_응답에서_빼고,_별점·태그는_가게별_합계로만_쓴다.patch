@@ -1,0 +1,100 @@
+커밋 795efad · 2026-12-01 12:29 · 이재훈
+
+보안: 탈퇴한 사람의 기록을 서버 응답에서 빼고, 별점·태그는 가게별 합계로만 쓴다
+
+- view(): 탈퇴한 사람의 기록(ghost 문서)을 누구에게도 보내지 않는다. 전에는 이웃 공개였던 글까지
+  '모두 공개'로 바뀌어 가게·시각(1000분의 1초)·별점·태그가 로그인한 모든 사람에게 갔다 (화면만 가림)
+- anonymous(): 그 별점·태그를 나만 보기와 같이 가게별 합계 숫자(n·sum·tags)로 더한다.
+  가게 평균 별점과 태그 수는 그대로 유지되고, 글 한 편·시각·번호는 나가지 않는다
+- 1인석 집계(seat_stores)는 서버에서 그대로 센다. 혼밥일기 순위처럼 화면이 글을 세는 숫자에서는 빠진다
+- 시험: 서버 응답에 ghost가 '없어야' 통과하도록 바꾸고, 이웃 공개 글이 이웃·관리자에게도 안 가는 시험을 더함
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+---
+ honbap-vercel/agents/diaries.py      | 18 ++++++++++++++----
+ honbap-vercel/agents/test_privacy.py | 28 ++++++++++++++++++++++++----
+ 2 files changed, 38 insertions(+), 8 deletions(-)
+
+diff --git a/honbap-vercel/agents/diaries.py b/honbap-vercel/agents/diaries.py
+index 7696eb7..409e04f 100644
+--- a/honbap-vercel/agents/diaries.py
++++ b/honbap-vercel/agents/diaries.py
+@@ -354,8 +354,16 @@ def meal_count(doc):
+                 for p in doc.get("posts", []) + doc.get("private", [])})
+ 
+ 
++def _is_ghost(doc):
++    """탈퇴한 사람의 기록(withdraw가 만든 문서). 글마다 ghost 표시가 있다 (사용자가 저장하는 글에는 붙지 않음)"""
++    return any(isinstance(p, dict) and p.get("ghost") for p in doc.get("posts", []))
++
++
+ def view(data, me):
+-    """me가 볼 수 있는 것만 담은 {계정 번호: 문서}"""
++    """me가 볼 수 있는 것만 담은 {계정 번호: 문서}.
++    탈퇴한 사람의 기록은 누구에게도 보내지 않는다 (12-01: 이웃 공개였던 글이 이웃이 아닌 사람에게 가던 문제).
++    그 별점·태그는 anonymous()의 가게별 합계 숫자로만 쓰고, 1인석은 seat_stores()가 서버에서 센다"""
++    data = {uid: doc for uid, doc in data.items() if not _is_ghost(doc)}
+     shown = {}
+     for uid, doc in data.items():
+         mine = uid == me
+@@ -379,11 +387,13 @@ def view(data, me):
+ 
+ 
+ def anonymous(data):
+-    """나만 보기 일기에서 이름·글·사진 없이 별점과 태그 수만 모은다: {가게 번호: {"n", "sum", "tags"}}"""
++    """나만 보기 일기와 탈퇴한 사람의 기록에서 이름·글·사진·시각 없이 별점과 태그 수만 모은다: {가게 번호: {"n", "sum", "tags"}}
++    (탈퇴한 사람의 기록은 글 한 편씩 보내지 않고 여기 합계로만 쓴다 — 가게 평균 별점과 태그 수가 그대로 유지된다)"""
+     out = {}
+     for doc in data.values():
+-        for p in doc.get("private", []):
+-            if not p.get("use"):
++        ghost = [p for p in doc.get("posts", []) if isinstance(p, dict) and p.get("ghost")]
++        for p in doc.get("private", []) + ghost:
++            if not (p.get("use") or p.get("ghost")):
+                 continue
+             row = out.setdefault(str(p["rid"]), {"n": 0, "sum": 0, "tags": {}})
+             row["n"] += 1
+diff --git a/honbap-vercel/agents/test_privacy.py b/honbap-vercel/agents/test_privacy.py
+index 2cf2571..de9ad65 100644
+--- a/honbap-vercel/agents/test_privacy.py
++++ b/honbap-vercel/agents/test_privacy.py
+@@ -235,14 +235,34 @@ class WithdrawRetentionTest(Local):
+         self.assertIsNone(d.private_photo(hidden, self.dir))
+ 
+     def test_ghost_post_is_never_shown_to_anyone_but_still_counted(self):
++        """서버 응답에 탈퇴한 사람의 기록이 아예 없어야 한다 (12-01 M1: 화면이 가려도 응답에 있으면 보임)"""
+         self.save([self.post("pub", self.upload(), 1)])
+         d.withdraw({"token": "a", "confirm": True}, self.dir, self.users)
+-        seen = self.load("b")["users"]
+-        ghost_uid = next(uid for uid in seen if uid not in (self.b, d.uid_of("boss@example.com")))
+-        self.assertEqual(seen[ghost_uid]["nick"], "")
+-        self.assertTrue(seen[ghost_uid]["posts"][0].get("ghost"))        # 화면이 canSee에서 걸러낸다
++        ghost_uids = [uid for uid, doc in d._read(self.dir).items() if any(p.get("ghost") for p in doc.get("posts", []))]
++        self.assertEqual(len(ghost_uids), 1)                             # 기록 자체는 저장소에 남아 있다
++        got = self.load("b")
++        self.assertNotIn(ghost_uids[0], got["users"])
++        self.assertNotIn("ghost", json.dumps(got, ensure_ascii=False))   # 시각·글 번호 등 어떤 조각도 가지 않는다
++        self.assertEqual(got["anon"]["7"], {"n": 1, "sum": 4, "tags": {"🪑 1인석 있음": 1}})   # 합계 숫자로만 쓰인다
+         self.assertEqual(d.seat_stores(self.dir), {7})                   # 1인석 집계에는 그대로 쓰인다
+ 
++    def test_withdrawn_friends_only_post_reaches_no_one(self):
++        """이웃 공개였던 글: 이웃이 아닌 사람, 이웃이던 사람, 관리자 모두 응답에서 받지 않는다"""
++        d.save({"token": "a", "doc": {"nick": "a", "friends": [self.b],
++                                      "posts": [self.post("nb", self.upload(), 1, vis="friends")]}}, self.dir)
++        seen = self.load("b")
++        before = [p for uid, doc in seen["users"].items() if uid != seen["me"] for p in doc.get("posts", [])]
++        self.assertEqual(len(before), 1)                                 # 탈퇴 전: 이웃 b는 본다
++        d.withdraw({"token": "a", "confirm": True}, self.dir, self.users)
++        ghost_uid = next(uid for uid, doc in d._read(self.dir).items() if any(p.get("ghost") for p in doc.get("posts", [])))
++        for token in ("b", "boss"):                                      # 이웃이던 사람, 관리자
++            got = self.load(token)
++            self.assertTrue(got["ok"], token)
++            self.assertNotIn(ghost_uid, got["users"], token)
++            self.assertNotIn("ghost", json.dumps(got, ensure_ascii=False), token)
++            others = [doc for uid, doc in got["users"].items() if uid != got["me"]]
++            self.assertEqual([p for doc in others for p in doc.get("posts", [])], [], token)
++
+     def test_no_public_posts_means_no_ghost_record(self):
+         self.private([self.post("me-only", self.upload(private=True), use=True)])
+         d.withdraw({"token": "a", "confirm": True}, self.dir, self.users)

@@ -1,0 +1,483 @@
+커밋 70267a2 · 2026-12-01 15:05 · 이재훈
+
+회원가입·로그인 나누기, 가입 전 필수 동의, 개인정보처리방침 페이지
+
+- 첫 화면: 회원가입 / 로그인 두 버튼 (Supabase 로그인을 켰을 때만. 설정이 없으면 예전 화면 그대로)
+- 회원가입: 필수 동의 3개(개인정보 수집·이용, AI 추천에 보내는 내용, 만 14세 이상)를 체크해야
+  구글 버튼이 켜짐(꺼진 동안 inert). 체크가 없으면 Supabase 계정을 만들지 않음. 동의는 app.consents에 남김
+- 로그인: 동의 기록이 없는 계정이면 들어가기 전에 같은 동의를 받음. 취소하면 app.cancel_signup이
+  방금 생긴 빈 계정만 지움(예전부터 있던 계정은 지우지 않음). 결과대로 안내
+- 서버: Supabase에 동의 기록(방침 판 2026-12-01)을 물어 없으면 need_consent로 거절
+- /privacy.html 추가 (prepare_deploy.py가 public으로 복사, PC 서버도 보여 줌)
+- 시험: test_supabase_login.py 27개, 전체 26개 파일 통과
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+---
+ .gitignore                                  |   1 +
+ honbap-live/index.html                      |  91 +++++++++++++++++++++++++++++++++++++++++---
+ honbap-live/privacy.html                    | 141 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ honbap-vercel/agents/auth.py                |  25 +++++++++++-
+ honbap-vercel/agents/phone_app.py           |   4 ++
+ honbap-vercel/agents/test_supabase_login.py |  39 ++++++++++++++++++-
+ honbap-vercel/prepare_deploy.py             |  11 +++---
+ 7 files changed, 298 insertions(+), 14 deletions(-)
+
+diff --git a/.gitignore b/.gitignore
+index 5b4edb2..cd994ad 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -4,6 +4,7 @@
+ .vercel
+ __pycache__/
+ honbap-vercel/public/index.html
++honbap-vercel/public/privacy.html
+ honbap-vercel/data/users.json
+ honbap-vercel/data/diaries.json
+ honbap-vercel/data/usage.json
+diff --git a/honbap-live/index.html b/honbap-live/index.html
+index c4421b6..d1c1434 100644
+--- a/honbap-live/index.html
++++ b/honbap-live/index.html
+@@ -252,7 +252,9 @@ nav button .i{font-size:19px}nav button .i img{display:block;width:28px;height:2
+   @media (prefers-reduced-motion:reduce){.gate-crew figure{animation:none}}.gate-in p{font-size:14px;color:var(--sub)}.gate-in small{font-size:11px;color:var(--sub);line-height:1.6}
+   .gate-in input{width:100%;border:1px solid var(--line);border-radius:12px;padding:12px 14px;font:inherit;font-size:14px;background:#fff}
+   .pwbox{width:100%;display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line);margin-top:6px;padding-top:6px}.pwbox [hidden]{display:none}.pwbox p{margin:4px 0}
+-  .gate-in .cta{width:100%;flex:none}#gateMsg{color:#d6202a;font-size:12.5px;min-height:1em}
++  .gate-in .cta{width:100%;flex:none}.gate-in .cta.ghost{background:#fff}.gate-in .cta:disabled{opacity:.45}
++  .cbox{width:100%;display:flex;flex-direction:column;gap:6px;text-align:left}.cbox .consent{background:#fff;border:1px solid var(--line);border-radius:12px;padding:9px 10px;margin:0;font-size:12.5px;align-items:flex-start}.cbox .consent span{flex:1;min-width:0}.cbox .consent small{display:block;font-size:11px;color:var(--sub);line-height:1.5;margin-top:2px}.cbox .consent a{font-size:11px;color:var(--brand);flex:none}.cbox .call{border-color:var(--brand)}
++  .gwrap{width:100%;display:flex;justify-content:center;min-height:44px;transition:opacity .2s}.gwrap.off{opacity:.35;pointer-events:none}#gateMsg{color:#d6202a;font-size:12.5px;min-height:1em}
+   .tagn{display:inline-block;margin:0 6px 6px 0;padding:3px 9px;border:1px solid var(--line);border-radius:999px;background:#faf5f0;font-size:12px;white-space:nowrap}
+   .tagn b{margin-left:3px;color:var(--brand)}
+   #wHits{max-height:200px;overflow-y:auto}
+@@ -1423,7 +1425,7 @@ function gate(html){
+ function signedIn(r){
+   keepAuth({token:r.token,email:r.email,admin:r.admin});
+   $('#authGate')?.remove();renderMy();
+-  snack(r.admin?'관리자로 들어왔어요':'환영해요!');
++  snack(r.admin?'관리자로 들어왔어요':JUST_JOINED?'가입했어요! 환영해요 🍚':'환영해요!');JUST_JOINED=false;
+   loadQuota();initShared();
+   window.refreshMapAds&&window.refreshMapAds();
+ }
+@@ -1447,11 +1449,89 @@ async function startSupabase(cfg){
+ }
+ async function googleSignedIn(credential){
+   if(!SB)return tryLogin({credential});
+-  const m=$('#gateMsg');if(m)m.textContent='확인하는 중이에요…';
++  if(GMODE==='signup'&&!consentChecked()){gateSay('필수 항목에 모두 동의해 주세요.');return}   // 체크 없이 버튼이 눌린 경우: 계정을 만들지 않는다
++  const m=$('#gateMsg');if(m){m.dataset.err='';m.textContent='확인하는 중이에요…'}
+   let res;try{res=await SB.auth.signInWithIdToken({provider:'google',token:credential,nonce:SB_NONCE})}catch(e){res={error:e}}
+-  if(res.error||!res.data||!res.data.session){if(m)m.textContent='구글 로그인을 확인하지 못했어요. 다시 시도해 주세요.';return}
+-  return tryLogin({supabase_token:res.data.session.access_token});
++  if(res.error||!res.data||!res.data.session){if(m){m.dataset.err='1';m.textContent='구글 로그인을 확인하지 못했어요. 다시 시도해 주세요.'}return}
++  if(GMODE==='signup'){if(!(await saveConsent()))return;JUST_JOINED=true}   // 회원가입: 동의를 먼저 남긴다
++  const r=await tryLogin({supabase_token:res.data.session.access_token});
++  if(r&&r.code==='need_consent')gateConsentAfter();   // 가입하지 않은 계정으로 로그인을 누른 경우
++  return r;
++}
++/* ---------- 회원가입·로그인 (서버가 Supabase 로그인을 쓰라고 할 때) ----------
++   첫 화면은 회원가입·로그인 두 버튼. 회원가입은 필수 동의 3개를 먼저 받아야 구글 버튼이 켜진다.
++   로그인했는데 동의 기록이 없으면(가입하지 않은 계정) 들어가기 전에 같은 동의를 받고, 취소하면 방금 생긴 계정을 지운다.
++   서버도 동의 기록이 없으면 들이지 않는다(need_consent). */
++let GMODE='login',GCFG=null,GSI=null,JUST_JOINED=false;
++const CONSENTS=[
++  ['privacy','[필수] 개인정보 수집·이용','구글 이메일·이름, 닉네임, 혼밥일기·사진·찜을 로그인과 일기·추천에 써요. 탈퇴하면 바로 지워요.','#collect'],
++  ['ai','[필수] AI 추천에 보내는 내용','추천 설명과 채팅 답을 만들려고 입력한 말, 고른 조건, 가게 정보를 AI 회사에 보내요. 이름·이메일은 보내지 않아요.','#ai'],
++  ['age14','[필수] 만 14세 이상이에요','','#age']];
++const consentBox=()=>`<div class="cbox"><label class="consent call"><input type="checkbox" id="cAll"><span><b>모두 동의해요</b></span></label>${
++  CONSENTS.map(([k,t,d,a])=>`<label class="consent"><input type="checkbox" data-c="${k}"><span>${t}${d?`<small>${d}</small>`:''}</span><a href="privacy.html${a}" target="_blank" rel="noopener">보기</a></label>`).join('')}</div>`;
++function bindConsent(onChange){
++  const boxes=[...document.querySelectorAll('#authGate [data-c]')],all=$('#cAll');
++  const sync=()=>{const ok=boxes.every(b=>b.checked);all.checked=ok;onChange(ok)};
++  all.onchange=()=>{boxes.forEach(b=>b.checked=all.checked);sync()};
++  boxes.forEach(b=>b.onchange=sync);sync();
++}
++const gateSay=t=>{const m=$('#gateMsg');if(m)m.textContent=t};
++const consentChecked=()=>{const b=[...document.querySelectorAll('#authGate [data-c]')];return b.length===CONSENTS.length&&b.every(x=>x.checked)};
++async function googleButton(text){
++  if(!GSI)GSI=(window.google&&google.accounts&&google.accounts.id)?Promise.resolve():loadScript('https://accounts.google.com/gsi/client');
++  try{
++    await GSI;
++    const n=await makeNonce();SB_NONCE=n.raw;
++    google.accounts.id.initialize({client_id:GCFG.google_client_id,nonce:n.hashed,callback:res=>googleSignedIn(res.credential)});
++    google.accounts.id.renderButton($('#gbtn'),{theme:'outline',size:'large',text,locale:'ko',width:260});
++  }catch(e){GSI=null;gateSay('구글 로그인을 불러오지 못했어요. 새로 고쳐 주세요.')}
++}
++function gateStart(msg){
++  GMODE='login';
++  gate(`<button type="button" class="cta" id="goSignup">회원가입</button><button type="button" class="cta ghost" id="goLogin">로그인</button>
++    <p id="gateMsg" role="alert"></p><small><a href="privacy.html" target="_blank" rel="noopener">개인정보처리방침</a></small>`);
++  gateSay(msg||'');
++  $('#goSignup').onclick=gateSignup;$('#goLogin').onclick=gateLogin;
++}
++function gateSignup(){
++  GMODE='signup';
++  gate(`<p><b>회원가입</b><br>가입하려면 아래 내용에 동의해 주세요</p>${consentBox()}
++    <div class="gwrap off" id="gwrap"><div id="gbtn"></div></div><p id="gateMsg" role="alert"></p>
++    <small>이미 가입했어요 · <a href="#" id="toLogin">로그인</a></small>`);
++  bindConsent(ok=>{const w=$('#gwrap');w.classList.toggle('off',!ok);w.inert=!ok;if(!$('#gateMsg').dataset.err)gateSay(ok?'':'필수 항목에 모두 동의하면 버튼이 켜져요')});
++  $('#toLogin').onclick=e=>{e.preventDefault();gateLogin()};
++  googleButton('signup_with');
++}
++function gateLogin(){
++  GMODE='login';
++  gate(`<p><b>로그인</b><br>가입한 구글 계정으로 들어와요</p><div class="gwrap" id="gwrap"><div id="gbtn"></div></div>
++    <p id="gateMsg" role="alert"></p><small>처음이에요 · <a href="#" id="toSignup">회원가입</a></small>`);
++  $('#toSignup').onclick=e=>{e.preventDefault();gateSignup()};
++  googleButton('signin_with');
++}
++async function saveConsent(){
++  if(!consentChecked()){gateSay('필수 항목에 모두 동의해 주세요.');return false}
++  let r;try{const s=(await SB.auth.getSession()).data.session;
++    r=s?await SB.schema('app').from('consents').upsert({user_id:s.user.id,policy_version:GCFG.policy,privacy:true,ai:true,age14:true,source:'app'}):{error:'no session'}}catch(e){r={error:e}}
++  if(r.error){gateSay('동의를 저장하지 못했어요. 다시 해 주세요.');return false}
++  return true;
++}
++async function sbAccess(){try{return (await SB.auth.getSession()).data.session.access_token}catch(e){return null}}
++function gateConsentAfter(){
++  gate(`<p><b>아직 가입하지 않은 계정이에요</b></p><div class="vhint" style="margin:0;text-align:left">이 구글 계정은 혼밥친구에 가입하지 않았어요. 아래에 동의하면 가입하고 들어가요.</div>
++    ${consentBox()}<button type="button" class="cta" id="cGo">동의하고 가입하기</button><button type="button" class="cta ghost" id="cNo">취소 (가입하지 않음)</button><p id="gateMsg" role="alert"></p>`);
++  bindConsent(ok=>$('#cGo').disabled=!ok);
++  $('#cGo').onclick=async()=>{$('#cGo').disabled=true;
++    if(await saveConsent()){JUST_JOINED=true;const a=await sbAccess();const r=a?await tryLogin({supabase_token:a}):null;if(r&&r.ok)return}
++    $('#cGo').disabled=false};
++  $('#cNo').onclick=async()=>{$('#cNo').disabled=true;   // 방금 생긴 빈 계정만 지운다(예전부터 있던 계정은 서버가 지우지 않음)
++    let d;try{d=await SB.schema('app').rpc('cancel_signup')}catch(e){d={error:e}}
++    try{await SB.auth.signOut({scope:'local'})}catch(e){}
++    gateStart(d&&!d.error&&d.data===true?'가입하지 않았어요. 방금 만든 계정은 지웠어요.'
++      :d&&!d.error?'가입을 취소했어요. 예전부터 있던 계정은 그대로 두었어요.'
++      :'가입을 취소했어요. 다만 방금 만든 계정을 지우지 못했어요. 잠시 뒤 다시 로그인해서 취소하거나 문의해 주세요.')};
+ }
++
+ async function tryLogin(body){
+   let r;try{r=await post('/api/login',body)}catch(e){r={ok:false,text:'서버에 연결하지 못했어요.'}}
+   if(r.ok)signedIn(r);else{const m=$('#gateMsg');if(m)m.textContent=r.text}
+@@ -1545,6 +1625,7 @@ async function startAuth(){
+       keepAuth(null)}
+   }catch(e){$('#authGate')?.remove();return}   // 로그인 서버가 없는 주소(화면만 연 미리보기)는 그대로 둔다
+   if(SB_WANTED&&!SB){gate('<p>로그인을 불러오지 못했어요. 인터넷 연결을 확인하고 새로 고쳐 주세요.</p>');return}
++  if(cfg.google_client_id&&SB){GCFG=cfg;gateStart();return}
+   if(cfg.google_client_id){
+     gate('<p>구글 계정으로 시작해요</p><div id="gbtn"></div>'+(cfg.password?pwForm(cfg):'')+'<p id="gateMsg" role="alert"></p><small>로그인하면 이메일·이름·닉네임·일기·사진을 저장하고, 관리자가 이메일·이름·닉네임을 확인할 수 있어요. 나만 보기 일기의 별점·태그는 이름 없이 모아 써요. 추천 설명과 채팅 답을 쓰려고 입력한 말, 고른 조건, 가게 정보를 AI(LLM) 회사에 보내요. 마이에서 탈퇴하면 지워져요(공개·이웃 공개 일기의 가게·날짜·별점·태그는 이름 없이 남아 순위에만 쓰여요).</small>');
+     const sc=document.createElement('script');sc.src='https://accounts.google.com/gsi/client';sc.async=true;
+diff --git a/honbap-live/privacy.html b/honbap-live/privacy.html
+new file mode 100644
+index 0000000..f3edf07
+--- /dev/null
++++ b/honbap-live/privacy.html
+@@ -0,0 +1,141 @@
++<!doctype html>
++<html lang="ko">
++<head>
++<meta charset="utf-8">
++<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
++<title>개인정보처리방침 · 혼밥친구·혼밥의 발견</title>
++<style>
++:root{--bg:#FBF7F2;--card:#fff;--ink:#2B211C;--husk:#7A6A61;--clay:#C8553D;--line:#EDE3DA}
++*{box-sizing:border-box}
++body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;word-break:keep-all}
++main{max-width:760px;margin:0 auto;padding:32px 16px 64px}
++h1{font-size:26px;margin:0 0 6px}
++.meta{color:var(--husk);font-size:14px;margin:0 0 24px}
++.draft{background:#FFF3E8;border:1px solid #F2C9A8;border-radius:12px;padding:12px 14px;font-size:14px;margin-bottom:24px}
++section{background:var(--card);border-radius:16px;padding:20px 20px 8px;margin-bottom:16px;box-shadow:0 1px 3px rgba(43,33,28,.06)}
++h2{font-size:18px;margin:0 0 10px;scroll-margin-top:16px}
++section:has(h2:target){outline:2px solid var(--clay)}
++p,li{font-size:15px}
++ul{padding-left:20px;margin:0 0 12px}
++table{width:100%;border-collapse:collapse;margin:0 0 14px;font-size:14px}
++th,td{border-top:1px solid var(--line);padding:8px 6px;text-align:left;vertical-align:top}
++th{color:var(--husk);font-weight:600;white-space:nowrap}
++.todo{color:var(--clay);font-weight:700}
++a{color:var(--clay)}
++@media (max-width:520px){th{white-space:normal}}
++</style>
++</head>
++<body>
++<main>
++<h1>개인정보처리방침</h1>
++<p class="meta">혼밥친구(앱) · 혼밥의 발견(웹) — 대구 동성로 혼밥 식당 추천 서비스<br>시행일: <span class="todo">[게시하는 날짜]</span></p>
++
++<div class="draft"><b>초안입니다.</b> 팀이 내용을 확인하고 <span class="todo">빨간 글씨</span> 칸을 채운 뒤 게시합니다.</div>
++
++<section>
++<h2>1. 누가 운영하나요</h2>
++<p>혼밥친구와 혼밥의 발견은 4P 혼밥 팀이 만든 서비스입니다. 두 곳은 같은 계정과 같은 기록을 함께 씁니다.</p>
++<ul>
++<li>개인정보 담당: <span class="todo">[담당자 이름]</span></li>
++<li>문의: <span class="todo">[문의 이메일]</span></li>
++</ul>
++</section>
++
++<section>
++<h2 id="collect">2. 어떤 정보를 받나요</h2>
++<table>
++<tr><th>언제</th><th>받는 정보</th></tr>
++<tr><td>구글로 로그인할 때</td><td>구글 계정 이메일, 구글 계정 이름, 구글이 주는 계정 고유번호, 처음·마지막 로그인 시각</td></tr>
++<tr><td>직접 입력할 때</td><td>닉네임, 프로필 그림·사진, MBTI(앱), 좋아하는 음식(취향), 알림 설정</td></tr>
++<tr><td>혼밥일기를 쓸 때</td><td>가게, 먹은 날, 별점, 고른 포인트(예: 1인석 있음), 글, 사진, 쓴 돈, 공개 범위</td></tr>
++<tr><td>앱·웹을 쓸 때</td><td>찜한 가게, 방문 기록, 이웃, 공감·댓글·공유, AI 채팅 하루 사용 횟수</td></tr>
++</table>
++<p>비밀번호는 받지 않습니다. 로그인은 구글이 확인합니다.</p>
++<p>추천을 받을 때 보내는 현재 위치는 거리를 계산하는 데만 쓰고 저장하지 않습니다. 위치를 허락하지 않으면 동성로 가운데를 기준으로 계산합니다.</p>
++</section>
++
++<section>
++<h2>3. 왜 쓰나요</h2>
++<ul>
++<li>로그인과 계정 구분: 앱과 웹에서 같은 사람으로 알아보기</li>
++<li>혼밥일기·찜 저장: 앱과 웹 어디서든 내 기록 보기</li>
++<li>혼밥 식당 추천: 내 취향과 일기를 참고해 고르기, 일기의 ‘1인석 있음’을 가게 정보에 반영하기</li>
++<li>혼밥일기 순위: 공개 일기를 가게별로 세어 ‘혼밥일기 1등’ 보여 주기 (가게 이름과 사람 수만 보입니다)</li>
++<li>운영: 사용자 수 세기, 규칙에 맞지 않는 공개 일기 내리기, AI 채팅 하루 횟수 제한</li>
++</ul>
++</section>
++
++<section>
++<h2>4. 누가 내 기록을 볼 수 있나요</h2>
++<table>
++<tr><th>기록</th><th>볼 수 있는 사람</th></tr>
++<tr><td>나만 보기 일기</td><td>나만 (운영자도 보지 않습니다)</td></tr>
++<tr><td>이웃 공개 일기</td><td>나, 내가 이웃으로 더한 사람</td></tr>
++<tr><td>모두 공개 일기</td><td>로그인한 사용자</td></tr>
++<tr><td>닉네임·프로필 그림·사진·MBTI</td><td>로그인한 사용자</td></tr>
++<tr><td>찜, 취향, 알림 설정</td><td>나만</td></tr>
++<tr><td>방문 기록</td><td>나만 (다른 사람에게는 방문 횟수만 보입니다)</td></tr>
++<tr><td>구글 이메일·이름</td><td>나, 운영자(사용자 목록)</td></tr>
++</table>
++<p>로그인하지 않은 사람은 일기와 프로필을 볼 수 없습니다.</p>
++</section>
++
++<section>
++<h2>5. 언제까지 보관하고 어떻게 지우나요</h2>
++<ul>
++<li>탈퇴할 때까지 보관합니다.</li>
++<li>일기 하나, 찜 하나는 언제든 직접 지울 수 있고, 바로 지워집니다.</li>
++<li>탈퇴 버튼을 누르면 "정말 탈퇴할까요?"를 한 번 묻고, 확인하면 바로 지웁니다. 되돌릴 수 없습니다.</li>
++<li>탈퇴하면 계정, 프로필, 취향, 찜, 방문 기록, 이웃(다른 사람의 이웃 목록에 있는 나 포함), 내가 쓴 공감·댓글, 내 일기에 달린 공감·댓글, <b>모든 혼밥일기</b>(모두·이웃·나만 보기)를 바로 지웁니다.</li>
++<li>일기에 남긴 <b>별점과 태그</b>(1인석 있음 등 8가지)는 일기를 지우기 전에 가게마다 <b>합계 숫자</b>에만 더해 둡니다. 예: "이 가게 별점 합계 +4, 1인석 있음 +1". 합계에는 날짜, 시각, 번호, 이름이 없어 누구 것인지 알 수 없습니다. 이 숫자는 가게의 평균 별점, 태그 수, 1인석 정보에만 쓰고, 혼밥일기 순위에는 넣지 않습니다.</li>
++<li>AI 채팅 하루 사용 횟수는 그날까지만 두고 다음 날 지웁니다.</li>
++<li>일기 사진 파일은 탈퇴할 때 먼저 지웁니다. 지우지 못하면 탈퇴를 끝내지 않고 다시 시도하게 합니다.</li>
++<li>탈퇴하면 앱은 바로 로그아웃합니다. 이미 받은 로그인 표는 최대 1시간 동안 남을 수 있지만, 그 사이에도 일기 읽기와 사진 올리기는 막혀 있습니다.</li>
++<li>사고에 대비해 매주 만드는 백업에는 탈퇴한 뒤에도 <b>최대 14일</b> 동안 남았다가 지워집니다. 백업 컴퓨터를 켜지 못한 날이 있으면 그만큼 늦어질 수 있습니다. 백업은 암호를 걸어 보관합니다. 사진 파일은 백업에 넣지 않습니다.</li>
++<li>같은 구글 계정으로 다시 가입하면 새 사람으로 시작하고, 예전 기록은 되살리지 않습니다.</li>
++<li>탈퇴 방법: 혼밥친구 앱은 마이 → 탈퇴. 혼밥의 발견 웹은 아직 탈퇴 버튼이 없어 문의 이메일로 요청합니다(같은 계정이라 앱에서 탈퇴해도 됩니다).</li>
++</ul>
++</section>
++
++<section>
++<h2 id="ai">6. 다른 곳에 맡기거나 보내나요</h2>
++<p>다른 회사에 개인정보를 팔거나 넘기지 않습니다. 서비스를 돌리기 위해 아래 회사의 서비스를 씁니다.</p>
++<table>
++<tr><th>회사(서비스)</th><th>맡기는 일</th><th>위치</th></tr>
++<tr><td>Supabase</td><td>계정과 기록, 사진 저장</td><td>서버: 대한민국(서울)</td></tr>
++<tr><td>Vercel</td><td>앱·웹 화면과 추천 서버 운영</td><td>서버: 대한민국(서울) 등</td></tr>
++<tr><td>Google</td><td>구글 로그인 확인</td><td>미국 등</td></tr>
++<tr><td>Google (Gemini)</td><td>앱의 AI 채팅: 보낸 채팅 글을 답을 만드는 데 씀</td><td>미국 등</td></tr>
++<tr><td>카카오</td><td>지도 보여 주기</td><td>대한민국</td></tr>
++</table>
++<p class="todo">[팀 확인: 위 표가 실제로 쓰는 서비스와 맞는지, 국외 이전 안내 문구가 더 필요한지]</p>
++</section>
++
++<section>
++<h2>7. 내 권리</h2>
++<ul>
++<li>내 기록 보기·내려받기: 웹 ‘마이 → 내 기록 내보내기’</li>
++<li>고치기·지우기: 일기·찜을 직접 고치거나 지우기, ‘내 기록 모두 지우기’</li>
++<li>처리 멈추기·탈퇴: 5번의 탈퇴 방법</li>
++<li>그 밖의 요청은 문의 이메일로 받습니다.</li>
++</ul>
++</section>
++
++<section>
++<h2>8. 브라우저에 남는 것</h2>
++<p>로그인 상태와 기록 사본을 브라우저 저장소에 둡니다. 화면을 빨리 보여 주려는 것입니다. 로그아웃하면 기록 사본을 지웁니다. 광고·추적용 쿠키는 쓰지 않습니다.</p>
++</section>
++
++<section>
++<h2 id="age">9. 만 14세 미만</h2>
++<p>만 14세 미만은 가입할 수 없습니다. <span class="todo">[팀 확인]</span></p>
++</section>
++
++<section>
++<h2>10. 바뀌면</h2>
++<p>이 방침이 바뀌면 이 페이지에 시행일과 함께 알리고, 다음 로그인 때 가입 동의를 다시 받습니다.</p>
++<p>가입할 때 받는 필수 동의는 세 가지입니다: 2절의 개인정보 수집·이용, 6절의 AI 추천에 보내는 내용, 9절의 만 14세 이상. 동의한 날짜와 이 방침의 판(2026-12-01)을 계정에 남기고, 탈퇴하면 함께 지웁니다.</p>
++</section>
++</main>
++</body>
++</html>
+diff --git a/honbap-vercel/agents/auth.py b/honbap-vercel/agents/auth.py
+index 08dee48..5e68c5a 100644
+--- a/honbap-vercel/agents/auth.py
++++ b/honbap-vercel/agents/auth.py
+@@ -159,6 +159,9 @@ def client_id():
+     return os.environ.get("GOOGLE_CLIENT_ID", "").strip()
+ 
+ 
++POLICY_VERSION = "2026-12-01"   # 개인정보처리방침 판. 바꾸면 모두에게 가입 동의를 다시 받는다
++
++
+ def supabase_auth():
+     """가입·로그인을 맡을 Supabase (주소, 공개 키). 설정이 없거나 비밀 키가 들어 있으면 None"""
+     url = os.environ.get("AUTH_SUPABASE_URL", "").strip().rstrip("/")
+@@ -177,6 +180,17 @@ def _supabase_user(access_token):
+         return json.loads(response.read().decode("utf-8"))
+ 
+ 
++def _supabase_consent(access_token):
++    """이 사람이 동의한 방침 판 (app.consents, 본인 것만 보임). 없으면 None"""
++    url, key = supabase_auth()
++    request = urllib.request.Request(url + "/rest/v1/consents?select=policy_version",
++                                     headers={"apikey": key, "Authorization": "Bearer " + access_token,
++                                              "Accept-Profile": "app"})
++    with urllib.request.urlopen(request, timeout=10) as response:
++        rows = json.loads(response.read().decode("utf-8"))
++    return rows[0].get("policy_version") if isinstance(rows, list) and rows and isinstance(rows[0], dict) else None
++
++
+ def google_identity(user):
+     """Supabase 계정에서 '구글이 확인한' 정보. 구글로 처음 만든 계정이 아니면 None.
+     맨 위 email·user_metadata는 사용자가 바꿀 수 있어서 쓰지 않는다 (identities 안의 구글 값만 믿는다)"""
+@@ -198,7 +212,8 @@ def config(local):
+             "reset": password_on() and reset_ready(),
+             "google_client_id": client_id(), "test_mode": not client_id() and bool(local),
+             "guest": guest_allowed() and not local,
+-            "supabase": {"url": sb[0], "key": sb[1]} if sb and client_id() else None}
++            "supabase": {"url": sb[0], "key": sb[1]} if sb and client_id() else None,
++            "policy": POLICY_VERSION if sb and client_id() else None}
+ 
+ 
+ def guest_allowed():
+@@ -446,7 +461,7 @@ def confirm_reset(body, path=USERS):
+     return {"ok": True, "token": _issue(who), "email": email, "admin": False}
+ 
+ 
+-def login(body, local=False, fetch=_google, path=USERS, sb_fetch=_supabase_user):
++def login(body, local=False, fetch=_google, path=USERS, sb_fetch=_supabase_user, sb_consent=_supabase_consent):
+     if "password" in body:
+         if not password_on():
+             return {"ok": False, "code": "password_off", "text": OFF_TEXT}
+@@ -469,6 +484,12 @@ def login(body, local=False, fetch=_google, path=USERS, sb_fetch=_supabase_user)
+             return {"ok": False, "text": "로그인을 확인하지 못했어요. 다시 시도해 주세요."}
+         if not google:
+             return {"ok": False, "text": "구글 계정으로 로그인해 주세요."}
++        try:
++            agreed = sb_consent(access)
++        except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException):
++            return {"ok": False, "text": "로그인을 확인하지 못했어요. 다시 시도해 주세요."}
++        if agreed != POLICY_VERSION:   # 가입 동의를 안 했거나 방침이 바뀐 뒤 아직 동의하지 않음
++            return {"ok": False, "code": "need_consent", "text": "가입 동의가 필요해요."}
+         email = google["email"].strip().lower()
+         name = str(google.get("full_name") or google.get("name") or "")
+     elif client_id():
+diff --git a/honbap-vercel/agents/phone_app.py b/honbap-vercel/agents/phone_app.py
+index 62f37b9..a111861 100644
+--- a/honbap-vercel/agents/phone_app.py
++++ b/honbap-vercel/agents/phone_app.py
+@@ -45,6 +45,7 @@ import weather_agent
+ PORT = 8770
+ HERE = os.path.dirname(os.path.abspath(__file__))
+ APP_HTML = os.path.join(os.path.dirname(HERE), "public", "index.html")
++PRIVACY_HTML = os.path.join(os.path.dirname(HERE), "public", "privacy.html")
+ MAX_BODY = 300000  # 혼밥일기(사진 없이) 포함
+ # 내 PC(localhost)와 cloudflared 빠른 터널 주소만 받는다
+ HOST_OK = re.compile(r"^(localhost|127\.0\.0\.1)(:\d+)?$|^[a-z0-9-]+\.trycloudflare\.com$")
+@@ -229,6 +230,9 @@ class Handler(BaseHTTPRequestHandler):
+         if path in ("/", "/index.html"):
+             with open(APP_HTML, "rb") as file:
+                 self.send(200, file.read(), "text/html; charset=utf-8")
++        elif path == "/privacy.html" and os.path.exists(PRIVACY_HTML):
++            with open(PRIVACY_HTML, "rb") as file:
++                self.send(200, file.read(), "text/html; charset=utf-8")
+         elif path.startswith("/api/pphoto/") and diaries.private_photo(path):
+             self.send(200, *diaries.private_photo(path))
+         elif path.startswith("/photos/") and diaries.photo(path):
+diff --git a/honbap-vercel/agents/test_supabase_login.py b/honbap-vercel/agents/test_supabase_login.py
+index cfe0c46..9de4624 100644
+--- a/honbap-vercel/agents/test_supabase_login.py
++++ b/honbap-vercel/agents/test_supabase_login.py
+@@ -34,20 +34,28 @@ class SupabaseLoginTest(unittest.TestCase):
+         self.addCleanup(patcher.stop)
+         auth._sessions.clear()
+         self.asked = []
++        self.consent_asked = []
+ 
+-    def login(self, user=None, token="sb-access", error=None, **body):
++    def login(self, user=None, token="sb-access", error=None, agreed=auth.POLICY_VERSION, consent_error=None, **body):
+         def sb_fetch(access):
+             self.asked.append(access)
+             if error:
+                 raise error
+             return user or google_user()
++
++        def sb_consent(access):
++            self.consent_asked.append(access)
++            if consent_error:
++                raise consent_error
++            return agreed
+         payload = {"supabase_token": token, **body} if token is not None else body
+-        return auth.login(payload, path=self.users, sb_fetch=sb_fetch,
++        return auth.login(payload, path=self.users, sb_fetch=sb_fetch, sb_consent=sb_consent,
+                           fetch=lambda c: self.fail("구글에 바로 묻는 옛 길을 쓰면 안 된다"))
+ 
+     def test_screen_gets_supabase_address_and_public_key_only(self):
+         cfg = auth.config(local=False)
+         self.assertEqual(cfg["supabase"], {"url": URL, "key": PUBLIC_KEY})
++        self.assertEqual(cfg["policy"], auth.POLICY_VERSION)
+         self.assertFalse(cfg["password"])
+         self.assertEqual(cfg["google_client_id"], "cid")
+ 
+@@ -118,5 +126,32 @@ class SupabaseLoginTest(unittest.TestCase):
+         self.assertEqual(got["code"], "password_off")
+ 
+ 
++class ConsentTest(SupabaseLoginTest):
++    """가입 동의 기록(app.consents)이 없으면 서버가 들이지 않는다"""
++
++    def test_no_consent_means_not_signed_up(self):
++        got = self.login(agreed=None)
++        self.assertEqual((got["ok"], got["code"]), (False, "need_consent"))
++        self.assertNotIn("token", got)
++        self.assertNotIn(auth._hash("<이메일>"), auth.profiles(self.users))   # 가입 기록도 남지 않음
++        self.assertEqual(self.consent_asked, ["sb-access"])
++
++    def test_old_policy_version_asks_again(self):
++        self.assertEqual(self.login(agreed="2020-01-01")["code"], "need_consent")
++
++    def test_consent_check_failure_refuses(self):
++        for e in (OSError("down"), ValueError("x"), http.client.IncompleteRead(b"x")):
++            got = self.login(consent_error=e)
++            self.assertFalse(got["ok"])
++            self.assertNotIn("token", got)
++
++    def test_with_consent_gets_in(self):
++        self.assertTrue(self.login()["ok"])
++
++    def test_fake_account_is_refused_before_asking_consent(self):
++        self.login(google_user(provider="email"))
++        self.assertEqual(self.consent_asked, [])
++
++
+ if __name__ == "__main__":
+     unittest.main()
+diff --git a/honbap-vercel/prepare_deploy.py b/honbap-vercel/prepare_deploy.py
+index 1e58a41..04f2ce3 100644
+--- a/honbap-vercel/prepare_deploy.py
++++ b/honbap-vercel/prepare_deploy.py
+@@ -1,9 +1,10 @@
+-"""배포 전에 실행: 지금 화면(honbap-live/index.html)을 public 폴더로 복사한다.  python prepare_deploy.py"""
++"""배포 전에 실행: 지금 화면(honbap-live/index.html)과 개인정보처리방침(privacy.html)을 public 폴더로 복사한다.  python prepare_deploy.py"""
+ import os
+ import shutil
+ 
+ HERE = os.path.dirname(os.path.abspath(__file__))
+-source = os.path.join(os.path.dirname(HERE), "honbap-live", "index.html")
+-target = os.path.join(HERE, "public", "index.html")
+-shutil.copyfile(source, target)
+-print("복사했어요:", target, f"{os.path.getsize(target):,} bytes")
++for name in ("index.html", "privacy.html"):
++    source = os.path.join(os.path.dirname(HERE), "honbap-live", name)
++    target = os.path.join(HERE, "public", name)
++    shutil.copyfile(source, target)
++    print("복사했어요:", target, f"{os.path.getsize(target):,} bytes")

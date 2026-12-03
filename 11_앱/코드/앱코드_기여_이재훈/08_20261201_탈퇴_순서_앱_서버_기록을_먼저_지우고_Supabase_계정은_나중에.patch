@@ -1,0 +1,50 @@
+커밋 8290ff9 · 2026-12-01 15:43 · 이재훈
+
+탈퇴 순서: 앱 서버 기록을 먼저 지우고 Supabase 계정은 나중에
+
+- 서버 탈퇴가 실패하면 아무것도 지우지 않은 채 멈춤
+- Supabase 계정 정리가 실패하면 "구글로 다시 로그인해서 탈퇴를 한 번 더" 안내 (계정·동의가 남아 있어 로그인 가능)
+- 탈퇴 확인 문구에 "같은 계정을 쓰는 혼밥의 발견(웹)의 찜·취향·프로필도 함께 지워져요" 추가 (Supabase 로그인일 때)
+- 동의 화면을 그냥 닫아 남은 빈 계정은 Supabase가 하루 뒤 매일 정리(app.cleanup_orphan_accounts)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+---
+ honbap-live/index.html | 19 ++++++++++++++-----
+ 1 file changed, 14 insertions(+), 5 deletions(-)
+
+diff --git a/honbap-live/index.html b/honbap-live/index.html
+index 2133b84..cb36828 100644
+--- a/honbap-live/index.html
++++ b/honbap-live/index.html
+@@ -1686,16 +1686,25 @@ async function startAuth(){
+   }else gate('<p>구글 로그인이 아직 설정되지 않았어요.</p>');
+ }
+ function withdraw(){
+-  askConfirm('정말 탈퇴할까요?','계정, 프로필, 찜, 이웃, 댓글, 나만 보기 일기, 사진은 <b>모두 지워지고 되돌릴 수 없어요.</b><br>모두·이웃에게 공개한 일기의 가게·날짜·별점·태그는 누구 것인지 알 수 없게 남아 혼밥일기 순위와 1인석 정보에만 쓰여요.','탈퇴',async()=>{
+-    if(SB_WANTED){   // Supabase 계정을 먼저 지운다. 못 지우면 탈퇴를 멈추고 알린다
++  askConfirm('정말 탈퇴할까요?','계정, 프로필, 찜, 이웃, 댓글, 나만 보기 일기, 사진은 <b>모두 지워지고 되돌릴 수 없어요.</b><br>모두·이웃에게 공개한 일기의 가게·날짜·별점·태그는 누구 것인지 알 수 없게 남아 혼밥일기 순위와 1인석 정보에만 쓰여요.'+(SB_WANTED?'<br>같은 계정을 쓰는 혼밥의 발견(웹)의 찜·취향·프로필도 함께 지워져요.':''),'탈퇴',async()=>{
++    // 순서: ① 준비 확인 → ② 앱 서버 기록(일기·사진 등) 지우기 → ③ Supabase 계정 지우기.
++    // ②가 실패하면 아무것도 지우지 않은 채 멈춘다. ③이 실패하면 다시 로그인해 한 번 더 누르면 끝난다(계정·동의가 남아 있어 로그인 가능)
++    if(SB_WANTED){
+       if(!SB){snack('탈퇴하지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요');return}
+       let s=null;try{s=(await SB.auth.getSession()).data.session}catch(e){}
+       if(!s){snack('로그아웃한 뒤 구글로 다시 로그인하고 탈퇴해 주세요');return}
+-      let d;try{d=await SB.schema('app').rpc('delete_my_account')}catch(e){d={error:e}}
+-      if(d&&d.error){snack('탈퇴하지 못했어요. 잠시 뒤 다시 해 주세요');return}
+     }
+     let r;try{r=await post('/api/withdraw',{token:AUTH&&AUTH.token,confirm:true})}catch(e){r=null}
+-    if(!r||!r.ok){snack((r&&r.text)||'탈퇴하지 못했어요. 다시 로그인한 뒤 다시 해 주세요');return}
++    if(!r||!r.ok){snack((r&&r.text)||'탈퇴하지 못했어요. 잠시 뒤 다시 해 주세요');return}
++    if(SB_WANTED){
++      let d;try{d=await SB.schema('app').rpc('delete_my_account')}catch(e){d={error:e}}
++      if(d&&d.error){
++        try{await SB.auth.signOut({scope:'local'})}catch(e){}
++        keepAuth(null);
++        askConfirm('탈퇴가 거의 끝났어요','앱 기록은 지웠지만 계정 정리를 끝내지 못했어요. <b>구글로 다시 로그인해서 탈퇴를 한 번 더</b> 눌러 주세요.','확인',()=>location.reload());
++        return;
++      }
++    }
+     try{SB&&await SB.auth.signOut({scope:'local'})}catch(e){}
+     try{localStorage.removeItem('honbap3')}catch(e){}
+     keepAuth(null);location.reload();

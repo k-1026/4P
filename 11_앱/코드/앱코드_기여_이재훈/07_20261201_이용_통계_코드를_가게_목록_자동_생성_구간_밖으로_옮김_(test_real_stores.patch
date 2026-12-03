@@ -1,0 +1,34 @@
+커밋 a418f3b · 2026-12-01 15:20 · 이재훈
+
+이용 통계 코드를 가게 목록 자동 생성 구간 밖으로 옮김 (test_real_stores 통과)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+---
+ honbap-live/index.html | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/honbap-live/index.html b/honbap-live/index.html
+index 2762bc6..2133b84 100644
+--- a/honbap-live/index.html
++++ b/honbap-live/index.html
+@@ -429,9 +429,6 @@ button.pav.who{border:0;padding:0;cursor:pointer;font-family:inherit}.post-h .wh
+ 
+ <script>
+ /* ================= 데이터 (샘플) ================= */
+-/*REAL_DATA_START*/
+-/* 실제 데이터: 혼밥DB 동성로 (2026-11-27), 391곳. DB에 없는 값(별점·대기·1인석 등)은 null. 핸드폰 서버는 앱을 보낼 때마다 DB에서 새로 넣는다 */
+-const AREAS = [{"name": "동성로", "lat": 35.869, "lng": 128.5955}];
+ /* ---------- 이용 통계 (팀 Supabase app.events) ----------
+    추천 → 길찾기 전환율, 광고 클릭률, 유입 경로, 재방문을 Supabase 안에서 센다(app.usage_metrics).
+    개인 정보는 보내지 않는다: 계정·이메일·이름·위치·검색어 없이, 이 브라우저의 무작위 번호와 가게 번호만.
+@@ -471,6 +468,9 @@ document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest
+ (()=>{let ref='';try{const h=new URL(document.referrer).host;if(h&&h!==location.host)ref=h.replace(/^www\./,'')}catch(e){}
+   const q=new URLSearchParams(location.search),u=k=>(q.get(k)||'').slice(0,60);
+   track('visit',{ref,utm_source:u('utm_source'),utm_medium:u('utm_medium'),utm_campaign:u('utm_campaign')})})();
++/*REAL_DATA_START*/
++/* 실제 데이터: 혼밥DB 동성로 (2026-11-27), 391곳. DB에 없는 값(별점·대기·1인석 등)은 null. 핸드폰 서버는 앱을 보낼 때마다 DB에서 새로 넣는다 */
++const AREAS = [{"name": "동성로", "lat": 35.869, "lng": 128.5955}];
+  (긴 줄 생략: 가게 목록 데이터 등 305273자)
+ /*REAL_DATA_END*/
+ // DB의 실제 좌표를 그대로 쓴다. 좌표가 없는 가게만 옛 약도 위치(x, y)로 어림한다
