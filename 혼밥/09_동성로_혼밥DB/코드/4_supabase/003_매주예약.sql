@@ -8,7 +8,7 @@ select cron.schedule(
   '0 0 * * 1',
   $$
   select net.http_post(
-    url := 'https://zcqzfwswjdczovumpkop.supabase.co/functions/v1/honbap-weekly',
+    url := 'https://<프로젝트ID>.supabase.co/functions/v1/honbap-weekly',
     headers := jsonb_build_object(
       'Content-Type', 'application/json',
       'x-honbap-token', (select decrypted_secret from vault.decrypted_secrets where name = 'honbap_cron_token')
