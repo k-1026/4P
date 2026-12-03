@@ -1,0 +1,57 @@
+커밋 6f8be08 · 2026-12-01 10:56 · 손효민
+
+이메일·비밀번호 로그인은 넣지 않기로: 구글 로그인만, PC 시험용 칸 이름 변경 [skip ci]
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+
+---
+ honbap-live/index.html       | 2 +-
+ honbap-vercel/.gitignore     | 1 +
+ honbap-vercel/.vercelignore  | 1 +
+ honbap-vercel/agents/auth.py | 2 +-
+ 4 files changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/honbap-live/index.html b/honbap-live/index.html
+index 78996b7..15a7b46 100644
+--- a/honbap-live/index.html
++++ b/honbap-live/index.html
+@@ -1446,7 +1446,7 @@ async function startAuth(){
+     sc.onerror=()=>{$('#gateMsg').textContent='구글 로그인을 불러오지 못했어요.'};
+     document.head.appendChild(sc);
+   }else if(cfg.test_mode){
+-    gate(`<p>구글 계정 이메일로 시작해요</p><input type="email" id="gateEmail" placeholder="이메일 주소" autocomplete="email" aria-label="이메일 주소">
++    gate(`<p>PC 시험용 입장</p><input type="email" id="gateEmail" placeholder="시험할 이메일" autocomplete="email" aria-label="이메일 주소">
+       <button type="button" class="cta" id="gateGo">들어가기</button><p id="gateMsg" role="alert"></p>
+       <small>시험 모드: 아직 구글에 연결하지 않아 본인 확인을 하지 않아요. 이 PC에서만 열려요.</small>`);
+     const go2=()=>tryLogin({email:$('#gateEmail').value});
+diff --git a/honbap-vercel/.gitignore b/honbap-vercel/.gitignore
+index 3ec9844..0579d3a 100644
+--- a/honbap-vercel/.gitignore
++++ b/honbap-vercel/.gitignore
+@@ -24,3 +24,4 @@ data/members.json
+ data/private_photos/
+ data/revoked.json
+ data/storephotos.json
++data/passwords.json
+diff --git a/honbap-vercel/.vercelignore b/honbap-vercel/.vercelignore
+index 542d260..83154ca 100644
+--- a/honbap-vercel/.vercelignore
++++ b/honbap-vercel/.vercelignore
+@@ -19,3 +19,4 @@ data/members.json
+ data/private_photos/
+ data/revoked.json
+ data/storephotos.json
++data/passwords.json
+diff --git a/honbap-vercel/agents/auth.py b/honbap-vercel/agents/auth.py
+index 95dca33..fb5601c 100644
+--- a/honbap-vercel/agents/auth.py
++++ b/honbap-vercel/agents/auth.py
+@@ -222,7 +222,7 @@ def email_of(body):
+     if not _secret():
+         return _sessions.get(token)
+     data = _payload(token)
+-    if not data:
++    if not data or data["e"].endswith("@pw.local"):   # 없앤 이메일·비밀번호 로그인의 표
+         return None
+     gone = _revoked(data["e"])
+     if data["j"] in gone.get("tokens", {}) or data.get("i", 0) <= gone.get("before", 0):

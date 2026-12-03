@@ -1,0 +1,751 @@
+커밋 b8ad23c · 2026-12-01 15:03 · 손효민
+
+AI 호출 줄이기, 날씨 분류 보완, 일기 한 편씩 저장, 관리자 정리 도구
+
+- 밥톨이 5명과 조율자를 LLM 한 번에 묻기 (추천당 12번 -> 1번, AGENT_MODE=loop로 예전 방식)
+- 밥톨이들의 한마디 하루 기본 횟수 10 -> 5
+- 날씨 분류: 해장국·쌀국수·잔치국수·칼제비·수제비 국물, 죽 따뜻, 메밀칼국수는 국물 (냉칼국수는 차가움)
+- 배포 저장소에서 일기를 dpost:<계정>:<일기> 한 편씩 저장 (예전 묶음도 읽고 다음 저장 때 옮김)
+- 관리자 전용: 안 쓰는 사진 찾기/지우기 (/api/admin/orphan-photos), 계정 지우기 (/api/admin/remove-account)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+---
+ honbap-live/index.html                |   2 +-
+ honbap-vercel/agents/app_data.py      |  14 ++++++++---
+ honbap-vercel/agents/crew.py          |  73 ++++++++++++++++++++++++++++++++++++++++++++++++-----
+ honbap-vercel/agents/diaries.py       |  94 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++----
+ honbap-vercel/agents/orphan_photos.py | 100 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ honbap-vercel/agents/phone_app.py     |   3 ++-
+ honbap-vercel/agents/quota.py         |   5 ++--
+ honbap-vercel/agents/real_stores.py   |   6 ++---
+ honbap-vercel/agents/store.py         |  35 +++++++++++++++++++++++++-
+ honbap-vercel/agents/test_crew.py     |  38 +++++++++++++++++++++++++++-
+ honbap-vercel/agents/test_menu.py     |   8 ++++++
+ honbap-vercel/agents/test_privacy.py  | 102 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ 12 files changed, 456 insertions(+), 24 deletions(-)
+
+diff --git a/honbap-live/index.html b/honbap-live/index.html
+index e31555e..c1ecac8 100644
+--- a/honbap-live/index.html
++++ b/honbap-live/index.html
+@@ -438,7 +438,7 @@ button.pav.who{border:0;padding:0;cursor:pointer;font-family:inherit}.post-h .wh
+ /*REAL_DATA_START*/
+ /* 실제 데이터: 혼밥DB 동성로 (2026-11-27), 391곳. DB에 없는 값(별점·대기·1인석 등)은 null. 핸드폰 서버는 앱을 보낼 때마다 DB에서 새로 넣는다 */
+ const AREAS = [{"name": "동성로", "lat": 35.869, "lng": 128.5955}];
+- (긴 줄 생략: 가게 목록 데이터 등 305273자)
++ (긴 줄 생략: 가게 목록 데이터 등 305271자)
+ /*REAL_DATA_END*/
+ // DB의 실제 좌표를 그대로 쓴다. 좌표가 없는 가게만 옛 약도 위치(x, y)로 어림한다
+ R.forEach(r=>{if(Number.isFinite(r.lat)&&Number.isFinite(r.lng))return;const a=AREAS[r.area];r.lat=a.lat+(50-r.y)*0.00006;r.lng=a.lng+(r.x-50)*0.00008});
+diff --git a/honbap-vercel/agents/app_data.py b/honbap-vercel/agents/app_data.py
+index 45fef97..3ef1668 100644
+--- a/honbap-vercel/agents/app_data.py
++++ b/honbap-vercel/agents/app_data.py
+@@ -34,10 +34,16 @@ MENU_WORDS = (("분식", ("김밥", "떡볶이", "라볶이")),
+               ("빵·패스트푸드", ("버거", "샌드위치", "토스트")),
+               ("가벼운 식사", ("샐러드", "포케", "죽")))
+ # 날씨용 음식 갈래. 위에서부터 먼저 맞는 것: 시원 -> 국물+따뜻 -> 따뜻 -> 평범
+-COLD_WORDS = ("냉면", "밀면", "콩국수", "메밀", "냉모밀", "물회", "포케", "샐러드", "쫄면", "비빔국수")
+-SOUP_WORDS = ("국밥", "탕", "찌개", "전골", "칼국수", "라멘", "우동", "짬뽕", "샤브")
++COLD_WORDS = ("냉면", "밀면", "콩국수", "메밀", "냉모밀", "물회", "포케", "샐러드", "쫄면", "비빔국수", "냉칼국수", "냉국수")
++SOUP_WORDS = ("국밥", "탕", "찌개", "전골", "칼국수", "라멘", "우동", "짬뽕", "샤브",
++              "해장국", "쌀국수", "잔치국수", "칼제비", "수제비")
+ NOT_SOUP_WORDS = ("탕수", "볶음", "비빔", "마제")
+-WARM_WORDS = ("덮밥", "돈까스", "돈가스", "구이", "볶음", "파스타", "정식", "찜", "피자", "짜장")
++WARM_WORDS = ("덮밥", "돈까스", "돈가스", "구이", "볶음", "파스타", "정식", "찜", "피자", "짜장", "죽")
++
++
++def hot_noodle(menu):
++    """메밀칼국수처럼 '메밀'이 들어가도 칼국수면 따뜻한 국물 (냉칼국수는 빼고). 업종이 아니라 대표 메뉴로 본다"""
++    return "칼국수" in menu.replace("냉칼국수", "")
+ 
+ 
+ def food_kind(store):
+@@ -52,7 +58,7 @@ def food_kind(store):
+ def weather_type(store):
+     """날씨 에이전트가 쓰는 음식 종류: 따뜻한 국물 / 따뜻한 요리 / 평범 / 차가운 요리 (대표 메뉴와 가게 이름으로)"""
+     menu = f"{store.get('menu', '')} {store.get('name', '')}"
+-    if any(word in menu for word in COLD_WORDS):
++    if any(word in menu for word in COLD_WORDS) and not hot_noodle(store.get("menu") or store.get("name") or ""):
+         return "차가운 요리"
+     if any(word in menu for word in SOUP_WORDS) and not any(word in menu for word in NOT_SOUP_WORDS):
+         return "따뜻한 국물"
+diff --git a/honbap-vercel/agents/crew.py b/honbap-vercel/agents/crew.py
+index 24edaa0..d1a6cf7 100644
+--- a/honbap-vercel/agents/crew.py
++++ b/honbap-vercel/agents/crew.py
+@@ -1,12 +1,17 @@
+ """밥톨이 서브에이전트 실행 순서. 단계·순서·종료 조건은 이 코드가 정한다.
+ 
+-  1단계  혼밥·거리·가격·취향·날씨 에이전트를 동시에 실행. 각자 자기 점수만 보는 도구로 의견을 낸다
++기본(AGENT_MODE 없음, 2026-12-01): "한 번에 묻기" — 밥톨이 5명과 조율자의 지침(prompts/*.md)을 모아 LLM을 한 번만 부른다.
++무료 사용 한도 때문에 추천 한 번에 12번 부르던 것을 1번으로 줄였다.
++AGENT_MODE=loop 이면 아래의 에이전트별 루프(각자 따로 대화·도구 호출·동시 실행)로 돌아간다.
++
++  [loop] 1단계  혼밥·거리·가격·취향·날씨 에이전트를 동시에 실행. 각자 자기 점수만 보는 도구로 의견을 낸다
+   2단계  조율자 에이전트가 순위와 의견을 도구로 읽고 요약한다
+   끝     코드가 답을 확인한다 (후보에 없는 가게, 추천에 없는 가게 이름은 버린다)
+ 
+ 점수·순위·탈락·검증은 규칙 코드(coordinator, verify_agent)가 정하고, LLM은 바꾸지 못한다.
+ 실패하거나 설정이 없으면 None — 추천 결과는 그대로 나간다.
+ """
++import json
+ import os
+ import time
+ from concurrent.futures import ThreadPoolExecutor
+@@ -73,11 +78,7 @@ def _summary(rows, final, opinions, condition, send):
+     try:
+         text = agent_loop.run("조율자", "coordinator", condition, tools, trace, send=send)
+         said = " ".join(str(agent_loop.read_json(text)["summary"]).split())[:300]
+-        names = {f["name"] for f in final}
+-        wrong = [r["store"]["name"] for r in rows
+-                 if r["store"]["name"] not in names and r["store"]["name"] in said
+-                 and not any(r["store"]["name"] in n for n in names)]
+-        if wrong:                   # 추천에 없는 가게를 말하면 버린다
++        if _wrong_names(said, rows, final):                   # 추천에 없는 가게를 말하면 버린다
+             trace.append({"agent": "조율자", "type": "rejected", "text": "추천에 없는 가게를 말함"})
+             return "", trace
+         return said, trace
+@@ -86,6 +87,59 @@ def _summary(rows, final, opinions, condition, send):
+         return "", trace
+ 
+ 
++def _wrong_names(said, rows, final):
++    names = {f["name"] for f in final}
++    return [r["store"]["name"] for r in rows
++            if r["store"]["name"] not in names and r["store"]["name"] in said
++            and not any(r["store"]["name"] in n for n in names)]
++
++
++def _panel(rows, final, active, condition, send):
++    """밥톨이 전원과 조율자를 LLM 한 번으로 묻는다. 각자의 지침은 prompts/*.md 그대로 붙여 넣는다"""
++    trace = []
++    roles = "\n\n".join(f"### {agent}\n{agent_loop.instructions(file)}" for agent, file in active)
++    system = ("너는 혼밥 추천 앱의 밥톨이 여러 명을 한 번에 연기해. 아래 각 밥톨이의 지침을 그대로 따르되, "
++              "도구는 없고 필요한 자료는 사용자 메시지에 다 있어. 각 밥톨이는 자기 담당 점수만 보고 판단해.\n\n"
++              f"{roles}\n\n### 조율자\n{agent_loop.instructions('coordinator')}\n\n"
++              "## 답 모양 (이것만, JSON 객체 하나)\n"
++              '{"opinions": [{"agent": "혼밥", "pick_id": 가게 id, "comment": "80자 안"}, ...], "summary": "150자 안"}\n'
++              f"opinions에는 {', '.join(a for a, _ in active)} 순서로 한 명씩 넣어. "
++              "말투는 모두 해요체. '점수 9점' 같은 숫자를 읽지 말고 가게의 실제 이유(거리·가격·메뉴·날씨)로 말해.")
++    data = {"condition": condition,
++            "stores": [{**_facts(r), "total_rank": i,
++                        "scores": {a: {"score": r["scores"][a]["score"], "why": r["scores"][a].get("why", "")}
++                                   for a, _ in active}}
++                       for i, r in enumerate(rows[:SHOWN], 1)],
++            "ranking": [{"place": f["place"], "name": f["name"], "walk": f.get("walk"), "price": f.get("price")}
++                        for f in final]}
++    try:
++        reply = llm.chat(system, [{"role": "user", "text": json.dumps(data, ensure_ascii=False)}],
++                         max_tokens=1500, as_json=True, send=send)
++        trace.append({"agent": "밥톨이 전원", "step": 1, "type": "llm", "calls": [], "text": reply["text"][:300]})
++        answer = agent_loop.read_json(reply["text"])
++    except Exception as error:
++        trace.append({"agent": "밥톨이 전원", "type": "error", "text": _reason(error)})
++        return [], "", trace
++    top = {r["store"].get("id"): r for r in rows[:SHOWN]}
++    wanted = {a for a, _ in active}
++    opinions, seen = [], set()
++    for item in answer.get("opinions") or []:
++        try:
++            agent, pick = str(item["agent"]), int(item["pick_id"])
++            comment = " ".join(str(item["comment"]).split())[:MAX_COMMENT]
++        except (KeyError, TypeError, ValueError):
++            continue
++        if agent in wanted and agent not in seen and pick in top and comment:   # 모르는 밥톨이·후보 밖 가게는 버린다
++            seen.add(agent)
++            opinions.append({"agent": agent, "pick_id": pick, "pick": top[pick]["store"]["name"], "comment": comment})
++    opinions.sort(key=lambda o: [a for a, _ in active].index(o["agent"]))
++    summary = " ".join(str(answer.get("summary") or "").split())[:300]
++    if summary and _wrong_names(summary, rows, final):
++        trace.append({"agent": "조율자", "type": "rejected", "text": "추천에 없는 가게를 말함"})
++        summary = ""
++    return opinions, summary, trace
++
++
+ def run(rows, final, failed, condition, send=llm.send, clock=time.monotonic):
+     """rows: coordinator의 순위 행, final: 추천 목록, condition: 에이전트에게 주는 이번 조건 한 문단"""
+     if not enabled() or not rows or not final:
+@@ -93,6 +147,13 @@ def run(rows, final, failed, condition, send=llm.send, clock=time.monotonic):
+     active = [(a, f) for a, f in AGENTS if a not in failed and a in rows[0]["scores"]]
+     if not active:
+         return None
++    if os.environ.get("AGENT_MODE", "").strip().lower() != "loop":
++        opinions, summary, trace = _panel(rows, final, active, condition, send)
++        if not opinions:
++            print("crew:", trace)
++            return None
++        return {"provider": llm.name(), "model": llm.model(), "opinions": opinions, "summary": summary,
++                "trace": trace, "mode": "panel"}
+     started = clock()
+     with ThreadPoolExecutor(max_workers=len(active)) as pool:     # 같은 단계는 동시에
+         done = list(pool.map(lambda pair: _opinion(pair[0], pair[1], rows, condition, send), active))
+diff --git a/honbap-vercel/agents/diaries.py b/honbap-vercel/agents/diaries.py
+index 409e04f..650585a 100644
+--- a/honbap-vercel/agents/diaries.py
++++ b/honbap-vercel/agents/diaries.py
+@@ -1,6 +1,9 @@
+ """혼밥일기 서버 저장: 모든 사용자의 일기를 함께 보여 준다 (표준 라이브러리만 사용).
+ 
+ 저장 위치  data/diaries.json (계정마다 문서 하나), data/photos/ (사진)
++배포(Supabase)  diary:<계정>  = 닉네임·이웃·공감·댓글 같은 계정 정보 (일기 본문은 없음)
++               dpost:<계정>:<일기> = 일기 한 편 {"k": "posts"|"private", "p": 일기}  (2026-12-01부터 한 편씩 따로)
++               예전처럼 diary:<계정> 안에 일기가 들어 있어도 읽히고, 그 계정이 한 번 저장하면 한 편씩으로 옮겨진다.
+ 일기 문서에는 이메일 대신 해시만 쓴다. 화면이 보낸 값은 믿지 않고 모양을 확인해 저장한다.
+ 보이는 범위는 서버가 정한다
+   모두 공유   로그인한 누구나
+@@ -242,9 +245,61 @@ def _cloud(folder):
+     return store.cloud() and folder == DATA
+ 
+ 
++POST_KEYS = ("posts", "private")
++
++
++def _post_key(uid, pid):
++    return f"dpost:{uid}:{pid}"
++
++
++def _read_cloud():
++    """계정 정보와 한 편씩 저장한 일기를 합쳐 예전과 같은 계정 문서 모양으로 돌려준다"""
++    data = store.items("diary:")
++    for key, row in store.items("dpost:").items():
++        uid, _, pid = key.partition(":")
++        if not isinstance(row, dict) or row.get("k") not in POST_KEYS or not isinstance(row.get("p"), dict):
++            continue
++        doc = data.setdefault(uid, {})
++        for name in POST_KEYS:       # 예전 묶음 안에 같은 일기가 있으면 한 편 저장본이 이긴다
++            doc[name] = [x for x in doc.get(name, []) if x.get("id") != pid]
++        doc[row["k"]] = doc.get(row["k"], []) + [row["p"]]
++    for doc in data.values():
++        for name in POST_KEYS:
++            doc[name] = sorted(doc.get(name, []), key=lambda x: x.get("ts", 0))
++    return data
++
++
++def _put_cloud(uid, doc):
++    """바뀐 일기만 한 편씩 쓰고, 지운 일기(gone)·개수 한도로 밀려난 일기·옮겨 간 일기는 그 칸을 지운다.
++    순서: 일기 → 계정 정보(예전 묶음 비움) → 지울 칸. 중간에 멈춰도 일기가 사라지지 않게"""
++    stored = store.items(f"dpost:{uid}:")
++    now = {p["id"]: {"k": name, "p": p} for name in POST_KEYS for p in doc.get(name, []) if p.get("id")}
++    changed = {_post_key(uid, pid): row for pid, row in now.items() if stored.get(pid) != row}
++    for start in range(0, len(changed), 100):          # 처음 옮길 때도 몇 번의 요청으로 끝나게
++        store.put_many(dict(list(changed.items())[start:start + 100]))
++    store.put("diary:" + uid, {k: v for k, v in doc.items() if k not in POST_KEYS})
++    gone = set(doc.get("gone", []))
++    oldest = {name: min((p.get("ts", 0) for p in doc.get(name, [])), default=0) for name in POST_KEYS}
++    for pid, row in stored.items():
++        if pid in now:
++            continue
++        p = row.get("p") if isinstance(row, dict) else None
++        name = row.get("k") if isinstance(row, dict) else None
++        full = name in POST_KEYS and len(doc.get(name, [])) >= LIMITS["posts"]
++        if pid in gone or not isinstance(p, dict) or (full and p.get("ts", 0) <= oldest[name]):
++            store.delete(_post_key(uid, pid))
++    # 그 밖의 칸(다른 기기가 방금 쓴 일기일 수 있음)은 남긴다
++
++
++def _drop_cloud(uid):
++    for pid in store.items(f"dpost:{uid}:"):
++        store.delete(_post_key(uid, pid))
++    store.delete("diary:" + uid)
++
++
+ def _read(folder):
+     if _cloud(folder):
+-        return store.items("diary:")
++        return _read_cloud()
+     try:
+         with open(os.path.join(folder, "diaries.json"), encoding="utf-8") as file:
+             data = json.load(file)
+@@ -266,9 +321,9 @@ def _save_all(folder, data, touched):
+     if _cloud(folder):
+         for uid in touched:
+             if uid in data:
+-                store.put("diary:" + uid, data[uid])
++                _put_cloud(uid, data[uid])
+             else:
+-                store.delete("diary:" + uid)
++                _drop_cloud(uid)
+     else:
+         _write(folder, data)
+ 
+@@ -276,7 +331,7 @@ def _save_all(folder, data, touched):
+ def _put(folder, data, uid):
+     """바뀐 계정의 문서만 저장 (PC는 파일 전체)"""
+     if _cloud(folder):
+-        store.put("diary:" + uid, data[uid])
++        _put_cloud(uid, data[uid])
+     else:
+         _write(folder, data)
+         _sweep(folder, data)
+@@ -518,6 +573,35 @@ def withdraw(body, folder=DATA, path=auth.USERS):
+         return {"ok": False, "text": "다시 로그인해 주세요."}
+     if body.get("confirm") is not True:
+         return {"ok": False, "text": "탈퇴 확인이 필요해요."}
++    return _erase(email, folder, path)
++
++
++def remove_account(body, folder=DATA, path=auth.USERS):
++    """관리자만: 다른 계정을 탈퇴와 똑같이 지운다 {"email", "confirm": true}. 관리자 계정은 지우지 못한다.
++    비밀번호 가입 계정(이메일<이메일>)과 구글 계정 가운데 있는 쪽을 지운다"""
++    if not auth.is_admin(body):
++        return {"ok": False, "text": "관리자만 할 수 있어요."}
++    email = str(body.get("email") or "").strip().lower()
++    if not auth.EMAIL.match(email) or email in auth.admins():
++        return {"ok": False, "text": "지울 수 없는 이메일이에요."}
++    if body.get("confirm") is not True:
++        return {"ok": False, "text": "삭제 확인이 필요해요."}
++    known = auth.profiles(path)
++    with _lock:
++        data = _read(folder)
++    found = [who for who in (email + auth.PW, email)
++             if auth._hash(who) in known or uid_of(who) in data or auth._pw_get(auth._hash(who), path)]
++    if not found:
++        return {"ok": False, "text": "그런 계정이 없어요."}
++    for who in found:
++        done = _erase(who, folder, path)
++        if not done.get("ok"):
++            return done
++    return {"ok": True, "removed": len(found)}
++
++
++def _erase(email, folder, path):
++    me = uid_of(email)
+     with _lock:
+         data = _read(folder)
+         mine = data.get(me)
+@@ -576,7 +660,7 @@ def members(body, folder=DATA, path=auth.USERS):
+     with _lock:
+         data = _read(folder)
+     usage = quota._load(quota.PATH)
+-    agent_limit = int(os.environ.get("AGENT_USER_LIMIT", "").strip() or "10")
++    agent_limit = int(os.environ.get("AGENT_USER_LIMIT", "").strip() or str(quota.AGENT_DEFAULT))
+     out = []
+     staff = {auth._hash(e) for e in auth.admins()} | {auth._hash(e + auth.PW) for e in auth.admins()}
+     for key, p in auth.profiles(path).items():
+diff --git a/honbap-vercel/agents/orphan_photos.py b/honbap-vercel/agents/orphan_photos.py
+new file mode 100644
+index 0000000..9b9f56c
+--- /dev/null
++++ b/honbap-vercel/agents/orphan_photos.py
+@@ -0,0 +1,100 @@
++"""어느 일기에도 연결되지 않은 사진 찾기 (관리자용, 배포 저장소 Supabase).
++
++  python orphan_photos.py            목록만 보여 준다 (아무것도 지우지 않음)
++  python orphan_photos.py --delete   목록을 보여 준 뒤 그 사진들을 지운다
++
++볼 곳: 사진 저장함(모두 공개 사진)과 pphoto:<이름>(나만 보기 사진). 일기(공개·나만 보기·탈퇴 기록)에 이름이
++있는 사진은 남긴다. 방금 올려 아직 일기 저장 전일 수 있는 1시간 안의 사진도 남긴다.
++"""
++import os
++import sys
++from datetime import datetime, timedelta, timezone
++
++import auth
++import diaries
++import store
++
++FRESH = timedelta(hours=1)
++
++
++def _env():
++    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env")
++    if os.path.exists(path):
++        for line in open(path, encoding="utf-8"):
++            line = line.strip()
++            if line and not line.startswith("#") and "=" in line:
++                key, value = line.split("=", 1)
++                os.environ.setdefault(key.strip(), value.strip().strip('"'))
++
++
++def _when(text):
++    try:
++        return datetime.fromisoformat(text.replace("Z", "+00:00"))
++    except ValueError:
++        return None
++
++
++def find(now=None):
++    """(안 쓰는 공개 사진 이름들, 안 쓰는 나만 보기 사진 이름들, 쓰는 사진 수)"""
++    now = now or datetime.now(timezone.utc)
++    used = diaries._photo_names(*diaries._read(diaries.DATA).values())
++    public = []
++    for row in store.list_photos():
++        when = _when(row["created_at"])
++        if diaries.PHOTO_NAME.match(row["name"]) and row["name"] not in used and when and now - when > FRESH:
++            public.append(row["name"])
++    private = [n for n in store.keys("pphoto:") if diaries.PHOTO_NAME.match(n) and n not in used]
++    return sorted(public), sorted(private), len(used)
++
++
++def handle(body):
++    """관리자만: POST /api/admin/orphan-photos {"delete": false} -> 목록. {"delete": true, "names": [...]} -> 그중
++    지금도 안 쓰는 것만 지운다 (목록을 본 뒤 그사이 일기에 쓰인 사진은 남긴다)"""
++    if not auth.is_admin(body):
++        return {"ok": False, "text": "관리자만 할 수 있어요."}
++    if not store.cloud():
++        return {"ok": False, "text": "배포 저장소에서만 써요."}
++    public, private, used = find()
++    if body.get("delete") is not True:
++        return {"ok": True, "used": used, "public": public, "private": private}
++    wanted = {str(n) for n in body.get("names") or []}
++    gone = []
++    for name in public:
++        if name in wanted:
++            store.delete_photo(name)
++            gone.append(name)
++    for name in private:
++        if name in wanted:
++            store.delete("pphoto:" + name)
++            gone.append(name)
++    return {"ok": True, "deleted": gone}
++
++
++def main(argv):
++    if hasattr(sys.stdout, "reconfigure"):
++        sys.stdout.reconfigure(encoding="utf-8")
++    _env()
++    if not store.cloud():
++        print("SUPABASE 설정이 없어요 (.env).")
++        return 1
++    public, private, used = find()
++    print(f"일기에 쓰이는 사진: {used}장")
++    print(f"안 쓰는 공개 사진: {len(public)}장")
++    for name in public:
++        print("  ", name)
++    print(f"안 쓰는 나만 보기 사진: {len(private)}장")
++    for name in private:
++        print("  ", name)
++    if "--delete" not in argv:
++        print("목록만 봤어요. 지우려면 --delete 를 붙여 다시 실행하세요.")
++        return 0
++    for name in public:
++        store.delete_photo(name)
++    for name in private:
++        store.delete("pphoto:" + name)
++    print(f"{len(public) + len(private)}장을 지웠어요.")
++    return 0
++
++
++if __name__ == "__main__":
++    sys.exit(main(sys.argv[1:]))
+diff --git a/honbap-vercel/agents/phone_app.py b/honbap-vercel/agents/phone_app.py
+index de10423..11f8ad3 100644
+--- a/honbap-vercel/agents/phone_app.py
++++ b/honbap-vercel/agents/phone_app.py
+@@ -33,6 +33,7 @@ import store
+ import store_photos
+ import rank
+ import menu_agent
++import orphan_photos
+ import app_data
+ import price_agent
+ import real_stores
+@@ -272,7 +273,7 @@ class Handler(BaseHTTPRequestHandler):
+                   "/api/diary/load": diaries.load, "/api/diary/save": diaries.save,
+                   "/api/diary/private": diaries.save_private, "/api/diary/photo": diaries.upload,
+                   "/api/diary/remove": diaries.remove,
+-                  "/api/me": auth.me, "/api/logout": auth.logout, "/api/stats": auth.stats, "/api/members": diaries.members, "/api/banner-design": banner_design.handle,
++                  "/api/me": auth.me, "/api/logout": auth.logout, "/api/stats": auth.stats, "/api/members": diaries.members, "/api/admin/remove-account": diaries.remove_account, "/api/admin/orphan-photos": orphan_photos.handle, "/api/banner-design": banner_design.handle,
+                   "/api/login": lambda body: auth.login(body, local=self.is_local())}
+         if self.path not in routes or not self.host_ok() or not (same or origin in DEV_ORIGINS):
+             self.send_error(403)
+diff --git a/honbap-vercel/agents/quota.py b/honbap-vercel/agents/quota.py
+index 320e576..fed2109 100644
+--- a/honbap-vercel/agents/quota.py
++++ b/honbap-vercel/agents/quota.py
+@@ -17,6 +17,7 @@ import store
+ 
+ PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "usage.json")
+ DEFAULT_LIMIT = 20
++AGENT_DEFAULT = 5     # 한 사람이 하루에 받는 "밥톨이들의 한마디" 수 (2026-12-01 10 → 5)
+ 
+ 
+ def user_limit():
+@@ -79,11 +80,11 @@ def forget(email, path=PATH):
+ 
+ 
+ def take_agents(email, path=PATH):
+-    """추천 이유를 쓰는 서브에이전트를 이번에 돌려도 되는지. 되면 한 번 센다 (AGENT_USER_LIMIT, 기본 10 · 관리자는 제한 없음)"""
++    """추천 이유를 쓰는 서브에이전트를 이번에 돌려도 되는지. 되면 한 번 센다 (AGENT_USER_LIMIT, 기본 5 · 관리자는 제한 없음)"""
+     if auth.is_admin_email(email):
+         return True
+     value = os.environ.get("AGENT_USER_LIMIT", "").strip()
+-    limit = int(value) if value.isdigit() else 10
++    limit = int(value) if value.isdigit() else AGENT_DEFAULT
+     data = _load(path)
+     key = "agents-" + _key(email)
+     used = data["used"].get(key, 0)
+diff --git a/honbap-vercel/agents/real_stores.py b/honbap-vercel/agents/real_stores.py
+index 3e7c051..3d05691 100644
+--- a/honbap-vercel/agents/real_stores.py
++++ b/honbap-vercel/agents/real_stores.py
+@@ -65,8 +65,8 @@ def category(upjong):
+     return next((name for name, kinds in GROUPS.items() if upjong in kinds), "기타")
+ 
+ 
+-SOUP = re.compile(r"국밥|탕|찌개|국수|칼국수|라멘|라면|우동|쌀국수|짬뽕|샤브|마라|전골|해장|곰탕|육개장|수제비|짜글이|훠궈|포$|국$")
+-COLD = re.compile(r"냉면|밀면|물회|냉모밀|메밀|콩국수|비빔국수")
++SOUP = re.compile(r"국밥|탕|찌개|국수|칼국수|라멘|라면|우동|쌀국수|짬뽕|샤브|마라|전골|해장|곰탕|육개장|수제비|칼제비|짜글이|훠궈|포$|국$")
++COLD = re.compile(r"냉칼국수|냉국수|냉면|밀면|물회|냉모밀|메밀|콩국수|비빔국수")
+ 
+ 
+ def _rows(path=DB):
+@@ -194,7 +194,7 @@ def _load(path, ids_path):
+             "id": ids[s["식당ID"]], "sid": s["식당ID"], "name": s["상호"], "cat": s["업종"], "kcat": kcat, "ic": ic, "bg": bg,
+             "dong": s["행정동"], "addr": s["도로명주소"], "lat": s["위도"], "lng": s["경도"], "link": s["지도링크"],
+             "cnt": s["혼밥후기수"], "solo_seat": s["일인석"] if "일인석" in s.keys() else None, "menu": menu, "price": price, "checked": s["마지막확인일"],
+-            "soup": bool(SOUP.search(text)) and not COLD.search(text),
++            "soup": bool(SOUP.search(text)) and (not COLD.search(text) or "칼국수" in (menu or s["상호"]).replace("냉칼국수", "")),
+             "menus": listed, "price_note": price_note, "calc_menus": calc_menus,
+             # 정보를 누가 확인했나: 사람확인(팀이 확인) / 검토전(AI가 지도 메뉴 화면을 보고 적음)
+             "verified": ev.get("상태") == "사람확인", "basis": ev.get("판단"), "source": ev.get("출처"), "seen": ev.get("본날"),
+diff --git a/honbap-vercel/agents/store.py b/honbap-vercel/agents/store.py
+index 973d24c..4729bf9 100644
+--- a/honbap-vercel/agents/store.py
++++ b/honbap-vercel/agents/store.py
+@@ -67,7 +67,14 @@ def get(key, send=None):
+ 
+ 
+ def put(key, value, send=None):
+-    body = json.dumps([{"key": key, "value": value}], ensure_ascii=False).encode("utf-8")
++    put_many({key: value}, send=send)
++
++
++def put_many(values, send=None):
++    """여러 키를 한 번의 요청으로 쓴다 {키: 값}"""
++    if not values:
++        return
++    body = json.dumps([{"key": k, "value": v} for k, v in values.items()], ensure_ascii=False).encode("utf-8")
+     _call("POST", "/rest/v1/kv", body, {"Content-Type": "application/json",
+                                         "Prefer": "resolution=merge-duplicates,return=minimal"}, send=send)
+ 
+@@ -85,6 +92,32 @@ def items(prefix, send=None):
+         start += 1000
+ 
+ 
++def keys(prefix, send=None):
++    """prefix로 시작하는 키 이름만 (값은 받지 않음)"""
++    out, start = [], 0
++    like = urllib.parse.quote(prefix, safe="") + "*"
++    while True:
++        rows = json.loads(_call("GET", f"/rest/v1/kv?key=like.{like}&select=key&order=key"
++                                       f"&offset={start}&limit=1000", send=send))
++        out += [r["key"][len(prefix):] for r in rows]
++        if len(rows) < 1000:
++            return out
++        start += 1000
++
++
++def list_photos(send=None):
++    """사진 저장함의 [{"name", "created_at"}] (1000개씩 나눠 읽음)"""
++    out, start = [], 0
++    while True:
++        body = json.dumps({"prefix": "", "limit": 1000, "offset": start}).encode("utf-8")
++        rows = json.loads(_call("POST", f"/storage/v1/object/list/{BUCKET}", body,
++                                {"Content-Type": "application/json"}, send=send))
++        out += [{"name": r["name"], "created_at": r.get("created_at") or ""} for r in rows if r.get("id")]
++        if len(rows) < 1000:
++            return out
++        start += 1000
++
++
+ def delete(key, send=None):
+     _call("DELETE", f"/rest/v1/kv?{_filter(key)}", headers={"Prefer": "return=minimal"}, send=send)
+ 
+diff --git a/honbap-vercel/agents/test_crew.py b/honbap-vercel/agents/test_crew.py
+index 3978b72..575e479 100644
+--- a/honbap-vercel/agents/test_crew.py
++++ b/honbap-vercel/agents/test_crew.py
+@@ -10,7 +10,7 @@ import crew
+ import llm
+ 
+ ENV = {"LLM_PROVIDER": "gemini", "LLM_MODEL": "m", "GEMINI_API_KEY": "k", "OPENAI_API_KEY": "k",
+-       "ANTHROPIC_API_KEY": "k", "AGENT_LLM": ""}
++       "ANTHROPIC_API_KEY": "k", "AGENT_LLM": "", "AGENT_MODE": "loop"}
+ 
+ 
+ def reply(provider, text="", call=None):
+@@ -64,6 +64,42 @@ class CrewTest(unittest.TestCase):
+     def run_crew(self, fake, **more):
+         return crew.run(ROWS, FINAL, [], "이번 조건 — 예산: 상관없음", send=fake, **more)
+ 
++    def test_panel_asks_everyone_in_one_call_for_every_provider(self):
++        os.environ["AGENT_MODE"] = ""
++        answer = {"opinions": [{"agent": a, "pick_id": 2, "comment": f"{a}는 여기요."} for a, _ in reversed(crew.AGENTS)]
++                  + [{"agent": "모름", "pick_id": 2, "comment": "x"}, {"agent": "혼밥", "pick_id": 1, "comment": "두 번째"}],
++                  "summary": "가나식당을 먼저 권해요."}
++        for provider in ("gemini", "openai", "claude"):
++            os.environ["LLM_PROVIDER"] = provider
++            bodies = []
++
++            def fake(request):
++                bodies.append(json.loads(request.data))
++                return reply(provider, json.dumps(answer, ensure_ascii=False))
++
++            got = self.run_crew(fake)
++            self.assertEqual(len(bodies), 1, provider)                 # 추천 한 번에 LLM 한 번
++            self.assertEqual([o["agent"] for o in got["opinions"]], [a for a, _ in crew.AGENTS], provider)
++            self.assertEqual(got["opinions"][0]["comment"], "혼밥는 여기요.", provider)   # 같은 밥톨이 두 번째 답은 버림
++            self.assertEqual(got["opinions"][0]["pick"], "다라분식", provider)
++            self.assertEqual(got["summary"], "가나식당을 먼저 권해요.", provider)
++            sent = json.dumps(bodies[0], ensure_ascii=False)
++            self.assertIn("조율자 밥톨이", sent)                          # 각 밥톨이 지침이 함께 들어감
++            self.assertIn("다라분식", sent)
++
++    def test_panel_drops_bad_picks_and_wrong_summary(self):
++        os.environ["AGENT_MODE"] = ""
++        answer = {"opinions": [{"agent": "혼밥", "pick_id": 99, "comment": "없는 가게"},
++                               {"agent": "거리", "pick_id": 3, "comment": "가까워요."}],
++                  "summary": "사아면옥이 최고예요."}
++        got = self.run_crew(lambda r: reply("gemini", json.dumps(answer, ensure_ascii=False)))
++        self.assertEqual([o["agent"] for o in got["opinions"]], ["거리"])
++        self.assertEqual(got["summary"], "")
++        self.assertIsNone(self.run_crew(lambda r: reply("gemini", "엉뚱한 글")))
++        def broken(request):
++            raise OSError("down")
++        self.assertIsNone(self.run_crew(broken))
++
+     def test_loop_calls_tool_and_feeds_result_back_for_every_provider(self):
+         for provider in ("gemini", "openai", "claude"):
+             os.environ["LLM_PROVIDER"] = provider
+diff --git a/honbap-vercel/agents/test_menu.py b/honbap-vercel/agents/test_menu.py
+index a773e70..5510d1c 100644
+--- a/honbap-vercel/agents/test_menu.py
++++ b/honbap-vercel/agents/test_menu.py
+@@ -26,6 +26,14 @@ def shared(menus=MENUS, stores=STORES):
+ 
+ 
+ class ShareTest(unittest.TestCase):
++    def test_weather_words(self):
++        import app_data
++        cases = {"해장국": "따뜻한 국물", "쌀국수": "따뜻한 국물", "잔치국수": "따뜻한 국물", "칼제비": "따뜻한 국물",
++                 "수제비": "따뜻한 국물", "전복죽": "따뜻한 요리", "메밀칼국수": "따뜻한 국물",
++                 "냉칼국수": "차가운 요리", "메밀소바": "차가운 요리"}
++        for menu, kind in cases.items():
++            self.assertEqual(app_data.weather_type({"menu": menu, "name": ""}), kind, menu)
++
+     def test_attaches_menu_list(self):
+         stores, said = shared()
+         a = stores[0]
+diff --git a/honbap-vercel/agents/test_privacy.py b/honbap-vercel/agents/test_privacy.py
+index de9ad65..008497e 100644
+--- a/honbap-vercel/agents/test_privacy.py
++++ b/honbap-vercel/agents/test_privacy.py
+@@ -148,6 +148,19 @@ class Local(unittest.TestCase):
+         self.assertFalse(self.public_file(url.rsplit("/", 1)[-1]))
+         self.assertNotIn(self.a, d._read(self.dir))
+ 
++    def test_admin_can_remove_a_test_account_but_not_an_admin(self):
++        url = self.upload()
++        self.save([self.post("p1", url)])
++        self.assertFalse(d.remove_account({"token": "a", "email": "b@example.com", "confirm": True}, self.dir, self.users)["ok"])
++        self.assertFalse(d.remove_account({"token": "boss", "email": "boss@example.com", "confirm": True}, self.dir, self.users)["ok"])
++        self.assertFalse(d.remove_account({"token": "boss", "email": "a@example.com"}, self.dir, self.users)["ok"])
++        self.assertFalse(d.remove_account({"token": "boss", "email": "nobody@example.com", "confirm": True}, self.dir, self.users)["ok"])
++        got = d.remove_account({"token": "boss", "email": "a@example.com", "confirm": True}, self.dir, self.users)
++        self.assertTrue(got["ok"])
++        self.assertIsNone(auth.email_of({"token": "a"}))
++        self.assertNotIn(self.a, d._read(self.dir))
++        self.assertFalse(self.public_file(url.rsplit("/", 1)[-1]))
++
+     def test_recommend_needs_a_login(self):
+         with mock.patch.object(phone_app, "recommend", return_value={"ok": True}):
+             self.assertFalse(phone_app.recommend_signed({})["ok"])
+@@ -212,6 +225,95 @@ class Cloud(unittest.TestCase):
+         self.assertNotIn("pphoto:" + name, self.rows)
+ 
+ 
++class PerPostStorageTest(Cloud):
++    """2026-12-01: 일기를 계정마다 한 묶음이 아니라 한 편씩 따로 저장한다"""
++    def post(self, pid, ts, **more):
++        url = d.upload({"token": auth._issue("a@example.com"), "data": JPG})["url"]
++        return {"id": pid, "rid": 1, "rate": 5, "ts": ts, "mod": ts, "text": "국물이 진해서 정말 맛있게 먹었어요",
++                "imgs": [url], **more}
++
++    def keys(self, uid):
++        return sorted(k.rsplit(":", 1)[-1] for k in self.rows if k.startswith(f"dpost:{uid}:"))
++
++    def test_each_post_is_its_own_row_and_profile_has_no_posts(self):
++        token, uid = auth._issue("a@example.com"), d.uid_of("a@example.com")
++        d.save({"token": token, "doc": {"nick": "밥", "posts": [self.post("p1", 1), self.post("p2", 2)]}})
++        self.assertEqual(self.keys(uid), ["p1", "p2"])
++        self.assertNotIn("posts", self.rows["diary:" + uid])
++        self.assertEqual(self.rows["diary:" + uid]["nick"], "밥")
++        got = d.load({"token": token})
++        mine = got["users"][got["me"]]
++        self.assertEqual([p["id"] for p in mine["posts"]], ["p1", "p2"])
++
++    def test_old_bundle_is_read_and_moved_on_next_save(self):
++        token, uid = auth._issue("a@example.com"), d.uid_of("a@example.com")
++        self.rows["diary:" + uid] = {"nick": "밥", "posts": [self.post("old", 1, vis="all")], "private": [],
++                                     "friends": [], "likes": [], "shares": [], "comments": [], "gone": []}
++        got = d.load({"token": token})
++        self.assertEqual([p["id"] for p in got["users"][got["me"]]["posts"]], ["old"])
++        d.save({"token": token, "doc": {"nick": "밥", "posts": [self.post("new", 2)]}})
++        self.assertEqual(self.keys(uid), ["new", "old"])
++        self.assertNotIn("posts", self.rows["diary:" + uid])
++
++    def test_delete_and_make_private_change_only_that_row(self):
++        token, uid = auth._issue("a@example.com"), d.uid_of("a@example.com")
++        d.save({"token": token, "doc": {"posts": [self.post("p1", 1), self.post("p2", 2)]}})
++        d.save_private({"token": token, "posts": [self.post("p2", 3)]})
++        self.assertEqual(self.rows[f"dpost:{uid}:p2"]["k"], "private")
++        d.save({"token": token, "doc": {"posts": []}, "gone": ["p1"]})
++        self.assertEqual(self.keys(uid), ["p2"])
++
++    def test_post_written_by_another_device_is_not_erased(self):
++        token, uid = auth._issue("a@example.com"), d.uid_of("a@example.com")
++        d.save({"token": token, "doc": {"posts": [self.post("p1", 1)]}})
++        real_items = store.items
++
++        def stale(prefix, send=None):          # 이 기기가 읽은 뒤 다른 기기가 p9를 썼다
++            out = real_items(prefix, send)
++            if prefix == "dpost:":
++                out.pop(f"{uid}:p9", None)
++            return out
++        self.rows[f"dpost:{uid}:p9"] = {"k": "posts", "p": self.post("p9", 9)}
++        with mock.patch.object(store, "items", stale):
++            d.save({"token": token, "doc": {"posts": [self.post("p1", 1)]}})
++        self.assertEqual(self.keys(uid), ["p1", "p9"])
++
++    def test_withdraw_removes_every_row_and_keeps_only_a_ghost(self):
++        token, uid = auth._issue("a@example.com"), d.uid_of("a@example.com")
++        d.save({"token": token, "doc": {"posts": [self.post("p1", 1, vis="all")]}})
++        d.save_private({"token": token, "posts": [self.post("s1", 2)]})
++        self.assertTrue(d.withdraw({"token": token, "confirm": True})["ok"])
++        self.assertEqual(self.keys(uid), [])
++        self.assertNotIn("diary:" + uid, self.rows)
++        ghosts = [v for k, v in self.rows.items() if k.startswith("dpost:g")]
++        self.assertEqual(len(ghosts), 1)
++        self.assertTrue(ghosts[0]["p"]["ghost"])
++
++
++class OrphanPhotoTest(Cloud):
++    def test_lists_only_unused_old_photos_and_deletes_only_what_was_asked(self):
++        import orphan_photos
++        token = auth._issue("a@example.com")
++        os.environ["ADMIN_EMAILS"] = "a@example.com"
++        used = d.upload({"token": token, "data": JPG})["url"].rsplit("/", 1)[-1]
++        d.save({"token": token, "doc": {"posts": [{"id": "p1", "rid": 1, "rate": 5, "ts": 1, "mod": 1,
++                                                   "text": "국물이 진해서 정말 맛있게 먹었어요",
++                                                   "imgs": [store.photo_base() + used]}]}})
++        old, new = "a" * 32 + ".jpg", "b" * 32 + ".jpg"
++        self.photos[old] = self.photos[new] = b"x"
++        self.rows["pphoto:" + "c" * 32 + ".png"] = {"uid": "u", "data": "", "mime": "image/png"}
++        listing = [{"name": used, "id": 1, "created_at": "2026-01-01T00:00:00Z"},
++                   {"name": old, "id": 2, "created_at": "2026-01-01T00:00:00Z"},
++                   {"name": new, "id": 3, "created_at": "2999-01-01T00:00:00Z"}]   # 방금 올린 것
++        with mock.patch.object(store, "list_photos", return_value=listing):
++            self.assertFalse(orphan_photos.handle({"token": auth._issue("x@example.com")})["ok"])
++            got = orphan_photos.handle({"token": token})
++            self.assertEqual((got["public"], got["private"]), ([old], ["c" * 32 + ".png"]))
++            done = orphan_photos.handle({"token": token, "delete": True, "names": [old, used]})
++        self.assertEqual(done["deleted"], [old])
++        self.assertEqual((old in self.photos, used in self.photos, new in self.photos), (False, True, True))
++
++
+ class WithdrawRetentionTest(Local):
+     """탈퇴 (2026-12-01 팀 결정 B): 공개·이웃 공개 일기는 가게·날짜·별점·태그만 새 번호로 남기고, 그 밖은 모두 지운다"""
+     def ghost_doc(self):

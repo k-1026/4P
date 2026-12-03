@@ -1,0 +1,444 @@
+커밋 8018ca8 · 2026-12-01 10:11 · 손효민
+
+가게 사진: 일기에서 동의(기본 꺼짐)·관리자 확인 후 게시, 없으면 대표메뉴 그림
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+
+---
+ honbap-live/index.html                    | 97 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++--------
+ honbap-vercel/.gitignore                  |  1 +
+ honbap-vercel/.vercelignore               |  1 +
+ honbap-vercel/agents/diaries.py           |  4 ++-
+ honbap-vercel/agents/phone_app.py         |  3 ++-
+ honbap-vercel/agents/store_photos.py      | 86 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ honbap-vercel/agents/test_store_photos.py | 89 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ 7 files changed, 269 insertions(+), 12 deletions(-)
+
+diff --git a/honbap-live/index.html b/honbap-live/index.html
+index fd65afb..78996b7 100644
+--- a/honbap-live/index.html
++++ b/honbap-live/index.html
+@@ -339,6 +339,11 @@ button.pav.who{border:0;padding:0;cursor:pointer;font-family:inherit}.post-h .wh
+   .snack{position:absolute;left:50%;bottom:160px;transform:translateX(-50%) translateY(20px);background:#2a211c;color:#fff;font-size:12.5px;padding:9px 14px;border-radius:18px;opacity:0;transition:.2s;z-index:30;pointer-events:none;white-space:nowrap}
+   .snack.on{opacity:1;transform:translateX(-50%)}
+   .dphoto{height:150px;margin:0 16px 12px;border-radius:16px;display:grid;place-items:center;font-size:72px}
++  .dphoto.art{margin-bottom:4px;overflow:hidden}.dphoto.art svg{width:100%;height:150px}
++  .shots{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 16px 4px}.shots img{flex:0 0 100%;height:180px;object-fit:cover;border-radius:16px;scroll-snap-align:start}
++  .shotcap{font-size:11.5px;color:var(--sub);margin:0 16px 12px}
++  .sprow{border:1px solid var(--line);border-radius:12px;padding:8px;margin-top:10px;font-size:13px}.sprow img{width:100%;max-height:200px;object-fit:cover;border-radius:10px;display:block;margin-bottom:6px}
++  .consent{display:flex;gap:8px;align-items:flex-start;font-size:13px;margin-top:8px;cursor:pointer}.consent input{width:18px;height:18px;flex:none;accent-color:var(--brand)}.consent[hidden]{display:none}
+   .chips{display:flex;gap:5px;flex-wrap:wrap}
+   .chip{font-size:11px;padding:3px 7px;border-radius:6px;background:#f4efea;color:#5b4d43}
+   .kv{display:grid;grid-template-columns:80px 1fr;gap:6px 10px;font-size:13px;padding:12px 16px;background:#fff;margin:0 16px 14px;border-radius:14px;border:1px solid var(--line)}
+@@ -712,12 +717,82 @@ function distText(r){
+   const mine=!!g&&r.lat!=null&&m(g,a)<3000,d=mine?m(g,r):r.dist;
+   return `도보 ${walk(d)}분 (${d}m, ${mine?'내 위치 기준':a.name+' 가운데 기준'})`;
+ }
++/* ---------- 가게 사진: 동의받은 일기 사진이 있으면 사진, 없으면 대표메뉴 그림 ---------- */
++// 그림은 실제 음식 사진이 아니라 메뉴 이름으로 고른 일러스트예요 (코드로 그림)
++const ART_RULES=[
++  ['kimbap',/김밥|주먹밥|유부초밥/],['sushi',/초밥|스시|사시미|연어|카이센|회덮|물회|^회|모듬회/],
++  ['tteok',/떡볶이|라볶이/],['dumpling',/만두|딤섬|교자/],['cutlet',/돈까스|돈카츠|돈가스|카츠|까스/],
++  ['curry',/카레|커리|브리야니|마크니|난\b/],['pasta',/파스타|스파게티|뇨끼|봉골레|리조또|라자냐|파빠르|볼로네|알라 /],['pizza',/피자/],
++  ['burger',/버거|와퍼/],['sandwich',/샌드|토스트|잠봉|써브|랩|베이글|햄치즈/],['salad',/샐러드|포케/],
++  ['steak',/스테이크|함박|플레이트/],['chicken',/치킨|찜닭|닭갈비|닭구이|윙/],
++  ['mala',/마라|훠궈|샤브(?!칼)/],['noodle',/야끼소바|마제소바|츠케멘|쌀국수|칼국수/],['cold',/냉면|밀면|소바|콩국수|냉우동|쫄면|비빔면|비빔국수/],
++  ['noodle',/라멘|라면|멘$|우동|국수|칼국수|쌀국수|짬뽕|짜장|면|칼제비|수제비|팟타이/],
++  ['set',/백반|정식/],['grill',/삼겹|갈비(?!탕)|구이|고기(?!국수|만두)|불고기|제육|목살|꼬치|항정/],
++  ['soup',/국밥|탕|찌개|전골|국$|해장|곰|설렁|추어|김치찜|죽/],['bowl',/덮밥|비빔밥|볶음밥|동$|돈부리|오므라이스|라이스/],
++  ['set',/정식|백반|도시락|한상|세트|밥/]];
++const ART_CAT=[['sushi',/회\/초밥|횟집/],['noodle',/면 요리|국수|중국/],['soup',/국\/탕/],['set',/백반|한식|뷔페/],['kimbap',/김밥|분식/],
++  ['steak',/경양식|서양|스테이크|패밀리/],['noodle',/베트남|동남아/],['grill',/구이/],['mala',/마라/],['burger',/버거/],['sandwich',/토스트|샌드/],['bowl',/덮밥|일식/]];
++const artKind=r=>{const m=String(r.menu||'');const a=ART_RULES.find(x=>x[1].test(m))||ART_CAT.find(x=>x[1].test(String(r.cat||'')));return a?a[0]:'set'};
++function menuArt(r){
++  const c=(x,y,rad,f,s)=>`<circle cx="${x}" cy="${y}" r="${rad}" fill="${f}"${s?` stroke="${s}" stroke-width="3"`:''}/>`;
++  const e=(x,y,rx,ry,f,s)=>`<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="${f}"${s?` stroke="${s}" stroke-width="3"`:''}/>`;
++  const rect=(x,y,w,h,f,rx,rot)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx||0}" fill="${f}"${rot?` transform="rotate(${rot} ${x+w/2} ${y+h/2})"`:''}/>`;
++  const line=(d,s,w)=>`<path d="${d}" fill="none" stroke="${s}" stroke-width="${w||4}" stroke-linecap="round"/>`;
++  const many=(list,fn)=>list.map(fn).join('');
++  const plate=e(160,96,108,46,'#fff','#e4d8cc')+e(160,94,86,34,'#fbf6f0');
++  const bowl=(out,inner)=>`<path d="M70 74 Q80 140 160 140 Q240 140 250 74 Z" fill="${out}"/>`+e(160,74,90,28,out)+e(160,74,80,22,inner);
++  const steam=line('M135 42 q-10 -12 0 -24','#fff',5)+line('M160 40 q10 -14 0 -28','#fff',5)+line('M185 42 q-10 -12 0 -24','#fff',5);
++  const chop=line('M196 30 L250 78','#9c6b3f',6)+line('M214 24 L262 70','#9c6b3f',6);
++  const greens=pts=>many(pts,([x,y])=>c(x,y,5,'#5f9e4e'));
++  const egg=(x,y)=>e(x,y,15,11,'#fff')+c(x,y,6,'#f4b32e');
++  const D={
++    soup:()=>steam+bowl('#4a3b33','#c9562f')+many([[130,72],[158,80],[186,70]],([x,y])=>rect(x,y-7,18,13,'#f3e3c4',4))+greens([[148,66],[172,64],[200,80],[122,82]]),
++    noodle:()=>steam+bowl('#d9534f','#f0c46b')+many([68,74,80],y=>line(`M100 ${y} q15 -9 30 0 t30 0 t30 0 t30 0`,'#fbe7a6',5))+egg(135,70)+greens([[178,66],[190,78],[168,80]])+chop,
++    cold:()=>bowl('#b9c3cb','#dff0f5')+c(160,72,28,'#c9a06b')+many([64,72,80],y=>line(`M138 ${y} q11 -6 22 0 t22 0`,'#a97f4e',4))+egg(160,62)+many([[120,74],[204,72]],([x,y])=>rect(x-9,y-6,18,12,'#e9f6ff',3))+greens([[188,64]])+chop,
++    mala:()=>steam+bowl('#33292a','#b0301f')+many([[128,70],[150,82],[176,68],[196,80]],([x,y])=>c(x,y,10,'#efe0c8'))+many([[118,80],[162,66],[186,78],[142,64],[208,70]],([x,y])=>rect(x,y,12,5,'#e8402a',2,30))+greens([[170,80]])+chop,
++    bowl:()=>bowl('#6b4f3f','#f9f5ec')+many([[118,70],[130,80]],([x,y])=>e(x,y,16,8,'#5f9e4e'))+many([[200,68],[190,80]],([x,y])=>e(x,y,16,8,'#e8832e'))+many([[150,82],[168,84]],([x,y])=>e(x,y,16,7,'#8a4b2a'))+egg(160,68),
++    set:()=>c(110,98,34,'#fff','#d9cfc4')+e(110,92,24,16,'#fdfbf6')+c(186,98,34,'#4a3b33')+e(186,94,25,16,'#c9803a')+greens([[178,92],[196,96]])+c(150,50,18,'#fff','#d9cfc4')+c(150,50,9,'#c9402c')+c(194,48,18,'#fff','#d9cfc4')+c(194,48,9,'#5f9e4e')+c(106,50,18,'#fff','#d9cfc4')+c(106,50,9,'#c79a52')+rect(236,54,8,76,'#c9b7a6',4),
++    sushi:()=>rect(62,78,196,50,'#8a5a3b',12)+many([[84,'#f08a5d'],[142,'#c9403f'],[200,'#f6c453']],([x,f])=>rect(x,84,42,26,'#fdfbf6',12)+rect(x-4,70,50,22,f,11)+line(`M${x+8} 74 l8 14 M${x+24} 74 l8 14`,'#fff',3))+c(244,70,9,'#7fb55a'),
++    kimbap:()=>plate+many([[102,94],[138,82],[174,96],[210,84]],([x,y])=>c(x,y,23,'#22302a')+c(x,y,17,'#fdfbf6')+rect(x-8,y-7,7,14,'#f4b32e',2)+rect(x,y-7,7,14,'#e8832e',2)+c(x,y+7,4,'#5f9e4e')),
++    tteok:()=>plate+e(160,94,72,26,'#d6402b')+many([[104,88,-20],[132,98,14],[158,82,-8],[184,96,26],[142,76,32],[196,82,-24]],([x,y,a])=>rect(x,y,34,11,'#f6d7a6',5,a))+greens([[170,100],[150,92]]),
++    dumpling:()=>plate+many([[104,98],[150,92],[196,100],[128,76],[176,74]],([x,y])=>`<path d="M${x-24} ${y} Q${x} ${y-34} ${x+24} ${y} Q${x} ${y+12} ${x-24} ${y} Z" fill="#f3ddb0" stroke="#d2ac6c" stroke-width="3"/>`+line(`M${x-10} ${y-14} l3 8 M${x} ${y-17} l1 8 M${x+10} ${y-14} l-2 8`,'#d2ac6c',2)),
++    cutlet:()=>plate+many([0,1,2,3,4],i=>rect(104+i*20,70,16,42,'#d99a3d',7,12)+rect(108+i*20,76,8,30,'#f6e3bd',4,12))+c(222,92,18,'#8cc06a')+greens([[218,86],[228,96]])+e(104,106,18,9,'#6b3a22'),
++    curry:()=>plate+e(130,94,40,24,'#fdfbf6')+e(188,96,52,26,'#c9831f')+many([[180,90],[204,100],[168,104]],([x,y])=>rect(x,y-6,15,12,'#e8a15a',3))+c(196,86,5,'#e8402a')+greens([[130,86]]),
++    pasta:()=>plate+many([[0,34],[8,24],[16,14]],([d,rx])=>e(160,92-d/2,rx+22,rx/2+6,'none','#e9b44c'))+many([[140,86],[178,92],[160,76]],([x,y])=>c(x,y,8,'#d6402b'))+greens([[152,96],[176,78]]),
++    pizza:()=>plate+`<path d="M92 66 Q160 34 228 66 L160 132 Z" fill="#f4c04e" stroke="#c9803a" stroke-width="9" stroke-linejoin="round"/>`+many([[134,74],[184,70],[160,100]],([x,y])=>c(x,y,10,'#c9402c'))+greens([[160,72],[146,94]]),
++    burger:()=>plate+`<path d="M108 72 Q108 30 160 30 Q212 30 212 72 Z" fill="#d99a3d"/>`+many([[140,48],[166,42],[186,56]],([x,y])=>e(x,y,4,2.5,'#fdf0cf'))+rect(104,72,112,11,'#6fae4c',6)+rect(106,81,108,10,'#f4b32e',3)+rect(108,89,104,18,'#7a3f22',8)+rect(110,105,100,20,'#d99a3d',10),
++    sandwich:()=>plate+`<path d="M96 112 L152 44 L208 112 Z" fill="#f3d9a4" stroke="#c9954c" stroke-width="7" stroke-linejoin="round"/>`+line('M108 100 q14 -9 28 0 t28 0 t30 0','#6fae4c',7)+line('M118 90 H188','#e86a5a',7)+line('M128 80 H178','#f4b32e',6),
++    salad:()=>bowl('#e9e1d6','#f6faf0')+many([[116,74,'#6fae4c'],[142,64,'#8cc06a'],[170,80,'#4f8f46'],[196,70,'#6fae4c'],[158,70,'#8cc06a']],([x,y,f])=>e(x,y,24,13,f))+many([[134,80],[188,80]],([x,y])=>c(x,y,8,'#d6402b'))+egg(164,64),
++    steak:()=>plate+`<path d="M108 92 Q104 62 144 64 Q196 54 208 84 Q214 112 170 112 Q120 120 108 92 Z" fill="#7a3f22"/>`+line('M130 74 l24 30 M152 70 l24 32 M176 70 l18 26','#4d2412',5)+c(224,100,10,'#e8832e')+c(94,104,11,'#5f9e4e')+c(104,116,8,'#5f9e4e'),
++    chicken:()=>plate+many([[130,86,-25],[176,92,20]],([x,y,a])=>`<g transform="rotate(${a} ${x} ${y})">`+e(x,y,32,22,'#c9772c')+rect(x+26,y-5,24,10,'#fdf6e8',5)+c(x+50,y-4,6,'#fdf6e8')+c(x+50,y+5,6,'#fdf6e8')+'</g>')+greens([[154,72],[206,76]]),
++    grill:()=>e(160,96,104,44,'#4a4240')+many([80,94,108],y=>line(`M82 ${y} H238`,'#6d625e',3))+many([[104,76,-12],[146,92,8],[188,74,16]],([x,y,a])=>rect(x,y,44,20,'#a2492b',8,a)+line(`M${x+10} ${y+4} l8 12 M${x+24} ${y+4} l8 12`,'#6d2a17',3))+greens([[134,70],[212,104]])};
++  return `<svg viewBox="0 0 320 150" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${esc(r.menu||r.name)} 그림">${(D[artKind(r)]||D.set)()}</svg>`;
++}
++function storeHero(r){
++  const photos=((SH.storePhotos||{})[r.id]||[]).filter(okImg),[c1,c2]=r.bg.split(',');
++  if(photos.length)return `<div class="shots">${photos.map(u=>`<img src="${esc(u)}" alt="${esc(r.name)} 사진">`).join('')}</div><div class="shotcap">📷 혼밥러가 가게 사진으로 쓰는 데 동의한 사진 · 관리자 확인 ${photos.length}장</div>`;
++  return `<div class="dphoto art" style="background:linear-gradient(135deg,${c1},${c2})">${menuArt(r)}</div><div class="shotcap">🎨 대표메뉴 <b>${esc(r.menu||'')}</b> 그림이에요 (실제 사진 아님)</div>`;
++}
++// 관리자: 동의한 사진을 확인하고 게시·거절·내리기
++async function storePhotoAdmin(action,key){
++  if(!action)sheet('가게 사진 확인','<div class="vhint" style="margin-top:0">불러오는 중…</div>');
++  let r;try{r=await post('/api/store-photos',{token:AUTH&&AUTH.token,...(action?{action,key}:{})})}catch(e){r={ok:false,text:'서버에 연결하지 못했어요.'}}
++  if(!r.ok){snack(r.text||'불러오지 못했어요');return}
++  const label={wait:'확인 전',ok:'게시 중',no:'거절함'};
++  const order={wait:0,ok:1,no:2};
++  const items=r.items.slice().sort((a,b)=>order[a.status]-order[b.status]);
++  sheet('가게 사진 확인',`<div class="wform"><div class="vhint" style="margin:0">직접 찍은 사진인지, 다른 손님 얼굴이 나오지 않았는지 보고 게시해 주세요.</div>`
++    +(items.length?items.map(it=>{const s=byId(it.rid),u=okImg(it.url);return `<div class="sprow">${u?`<img src="${esc(u)}" alt="">`:''}<b>${esc(s?s.name:'없는 가게')}</b> <small>${label[it.status]}</small>
++      <div class="btns" style="padding:0">${it.status!=='ok'?`<button type="button" class="cta" data-act="approve" data-key="${esc(it.key)}">게시</button>`:`<button type="button" class="cta ghost" data-act="reset" data-key="${esc(it.key)}">내리기</button>`}
++      ${it.status!=='no'?`<button type="button" class="cta ghost" data-act="reject" data-key="${esc(it.key)}">거절</button>`:''}</div></div>`}).join(''):'<div class="vhint" style="margin:0">동의한 사진이 아직 없어요.</div>')+'</div>');
++  document.querySelectorAll('#sheetBody [data-act]').forEach(b=>b.onclick=async()=>{b.disabled=true;await storePhotoAdmin(b.dataset.act,b.dataset.key);refreshShared()});
++}
+ function detail(id){
+-  const r=byId(id),[c1,c2]=r.bg.split(',');
++  const r=byId(id);
+   sheet(r.name,`
+     ${isAdmin()?`<div class="btns adset" style="margin-bottom:12px">${ADS.has(r.id)?`<em class="adtag">광고</em><button type="button" class="cta ghost" onclick="setAd(${r.id},false)">광고 해제하기</button>`
+       :`<button type="button" class="cta" onclick="setAd(${r.id},true)">📣 광고 설정하기</button>`}</div>`:''}
+-    <div class="dphoto" style="background:linear-gradient(135deg,${c1},${c2})">${r.ic}</div>
++    ${storeHero(r)}
+     <div class="chips" style="padding:0 16px 12px">${r.tags.map(t=>`<span class="chip">${t}</span>`).join('')}</div>
+     <div class="kv">
+     <span>거리</span><span>${distText(r)}</span>
+@@ -811,7 +886,7 @@ const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+ const domId=k=>k.replace(/[^A-Za-z0-9_-]/g,'_');
+ 
+ /* ---- 공유 저장소 상태 ---- */
+-const SH={on:false,ready:false,slow:false,err:'',db:null,me:null,owner:false,write:true,assets:null,users:{},mine:null,priv:[],adopted:false,gone:[],anon:{}};
++const SH={on:false,ready:false,slow:false,err:'',db:null,me:null,owner:false,write:true,assets:null,users:{},mine:null,priv:[],adopted:false,gone:[],anon:{},storePhotos:{}};
+ function myDoc(){const m=SH.mine?clone(SH.mine):{posts:[],likes:[],comments:[]};m.posts=m.posts||[];m.likes=m.likes||[];m.shares=m.shares||[];m.comments=m.comments||[];m.nick=S.nick;m.av=lvEmo(myLevel());m.photo=S.photo||null;delete m.mbti;delete m.visits;m.friends=S.friends.slice(0,500);return m}
+ const MIN_TEXT=15; // 후기 최소 글자 수 (앞뒤 공백 제외)
+ const MAX_IMGS=5;  // 혼밥일기 사진: 최소 1장, 최대 5장
+@@ -822,7 +897,7 @@ function norm(p,u,uid,extra){ // 다른 사람이 쓴 값은 신뢰하지 않음
+   return {id:String(p.id||''),rid,rate:Math.min(5,Math.max(1,Math.round(+p.rate)||5)),ts:+p.ts||0,
+     text:String(p.text||'').slice(0,500),points:(Array.isArray(p.points)?p.points:[]).filter(t=>POINTS.includes(t)),
+     img:okImg(p.img),imgs:(Array.isArray(p.imgs)?p.imgs.map(okImg).filter(Boolean):[]).slice(0,MAX_IMGS),nick:String(u.nick||'혼밥러').slice(0,12),av:/[<>"'&]/.test(String(u.av||''))?'🙂':String(u.av||'🙂').slice(0,8),photo:okImg(u.photo),
+-    vis:p.vis==='friends'?'friends':'all',lvl:lvOf(Array.isArray(u.visits)?u.visits.length:0),uid,key:uid+':'+p.id,...extra};
++    storeOk:p.storeOk===true,vis:p.vis==='friends'?'friends':'all',lvl:lvOf(Array.isArray(u.visits)?u.visits.length:0),uid,key:uid+':'+p.id,...extra};
+ }
+ function allPosts(){
+   if(SH.on){
+@@ -940,7 +1015,7 @@ function useAccount(me){
+   S.acct=me;save();
+ }
+ function takeShared(r){
+-  SH.me=r.me;SH.anon=r.anon||{};SH.owner=r.owner;SH.write=r.write;SH.users=r.users;SH.total=r.total;SH.priv=clone(r.private||[]);
++  SH.me=r.me;SH.anon=r.anon||{};SH.storePhotos=r.storePhotos||{};SH.owner=r.owner;SH.write=r.write;SH.users=r.users;SH.total=r.total;SH.priv=clone(r.private||[]);
+   const d=r.users[r.me];
+   SH.mine=d?clone(d):null;
+   if(d&&!SH.adopted){
+@@ -1211,8 +1286,8 @@ let W=null;
+ function openWrite(rid,editKey){
+   if(!canWrite()){snack('보기 전용이라 일기를 쓸 수 없어요');return}
+   const old=editKey&&postByKey(editKey);
+-  W=old?{rid:old.rid,rate:old.rate,points:[...(old.points||[])],text:old.text,img:old.img,imgs:postImgs(old),pub:old.vis!=='me',vis:old.vis==='friends'?'friends':'all',editId:old.id,editKey}
+-       :{rid:rid||null,rate:5,points:[],text:'',img:null,imgs:[],pub:true,vis:'all',editId:null};
++  W=old?{rid:old.rid,rate:old.rate,points:[...(old.points||[])],text:old.text,img:old.img,imgs:postImgs(old),pub:old.vis!=='me',storeOk:!!old.storeOk,vis:old.vis==='friends'?'friends':'all',editId:old.id,editKey}
++       :{rid:rid||null,rate:5,points:[],text:'',img:null,imgs:[],pub:true,storeOk:false,vis:'all',editId:null};
+   const photoOK=!SH.on||!!SH.assets;
+   sheet(old?'✏️ 일기 수정':'✏️ 혼밥일기 쓰기',`<div class="wform">
+     <div><label for="wPlace">어디서 먹었나요?</label><input type="text" id="wPlace" autocomplete="off" placeholder="가게 이름을 검색하세요" value="${W.rid?esc(byId(W.rid).name):''}"><div id="wHits"></div></div>
+@@ -1226,7 +1301,7 @@ function openWrite(rid,editKey){
+       :`<div class="vhint">이 화면에서는 사진을 올릴 권한이 없어서 일기를 쓸 수 없어요. 공유한 분께 편집 권한을 요청해 주세요.</div>`}
+     ${W.vis==='friends'?'<div class="vhint" id="wNbOnly">이 글은 예전에 이웃 공유로 써서 내가 이웃으로 추가한 사람에게만 보여요. <button type="button" class="help" id="wMakeAll">모두에게 공개로 바꾸기</button></div>':''}
+       
+-    <div><label>누가 볼까요?</label><div class="opts" id="wVis"><button type="button" class="opt" data-pub="1">🌏 모두에게 공개</button><button type="button" class="opt" data-pub="0">🔒 나만 보기</button></div><small class="vhint" id="wVisNote" style="display:block"></small></div>
++    <div><label>누가 볼까요?</label><div class="opts" id="wVis"><button type="button" class="opt" data-pub="1">🌏 모두에게 공개</button><button type="button" class="opt" data-pub="0">🔒 나만 보기</button></div><small class="vhint" id="wVisNote" style="display:block"></small><label class="consent" id="wStoreRow"><input type="checkbox" id="wStore"><span>이 사진을 <b>가게 사진</b>으로 써도 좋아요 (선택)<br><small style="color:var(--sub)">직접 찍은 사진만, 다른 손님 얼굴이 나온 사진은 안 돼요. 관리자가 확인하면 닉네임 없이 가게 화면에 보여요. 체크를 풀거나 일기를 지우거나 탈퇴하면 내려가요.</small></span></label></div>
+     <div class="wnote">📌 <b>유의사항</b><br>· 사진을 <b>1장 이상</b> 첨부해야 일기를 올릴 수 있어요.<br>· 일기를 쓰면 그 가게 방문으로 기록되고 밥톨이가 달려나가요. 같은 가게는 하루 한 번만 레벨에 세고, 일기를 지우면 함께 줄어요.</div>
+     <button class="cta" id="wSave" ${photoOK?'':'disabled'}>${old?'수정 완료':'일기 올리기'}</button>
+   </div>`);
+@@ -1250,11 +1325,13 @@ function openWrite(rid,editKey){
+   };
+   $('#wHits').onclick=e=>{const b=e.target.closest('[data-rid]');if(!b)return;W.rid=+b.dataset.rid;$('#wPlace').value=byId(W.rid).name;$('#wHits').innerHTML=''};
+   const drawVis=()=>{
++    $('#wStoreRow').hidden=!(W.pub&&W.vis==='all');
+     $('#wVis').querySelectorAll('.opt').forEach(b=>b.classList.toggle('on',(b.dataset.pub==='1')===W.pub));
+     $('#wVisNote').innerHTML=W.pub?(W.vis==='friends'?'내가 이웃으로 추가한 사람에게만 보여요.':'글·사진·별점이 다른 혼밥러에게 보여요.')
+       :'글과 사진은 <b>나만</b> 볼 수 있어요. 다만 <b>별점과 혼밥 포인트(태그)는 이름 없이 모아</b> 가게 평균 별점·태그 수·추천에 써요.';
+   };
+   $('#wVis').querySelectorAll('.opt').forEach(b=>b.onclick=()=>{W.pub=b.dataset.pub==='1';drawVis()});drawVis();
++  $('#wStore').checked=W.storeOk;$('#wStore').onchange=e=>{W.storeOk=e.target.checked};
+   const drawLen=()=>{const n=W.text.trim().length;$('#wLen').textContent=n<MIN_TEXT?`${n}자 · ${MIN_TEXT}자 이상 써야 올릴 수 있어요`:`${n}자`};
+   $('#wText').oninput=e=>{W.text=e.target.value;drawLen()};drawLen();
+   if($('#wMakeAll'))$('#wMakeAll').onclick=()=>{W.vis='all';W.pub=true;drawVis();$('#wNbOnly').textContent='저장하면 모두에게 보여요.'};
+@@ -1296,7 +1373,7 @@ async function saveWrite(){
+     try{for(let i=0;i<imgs.length;i++)if(imgs[i].startsWith('data:'))imgs[i]=(await SH.assets.upload(dataUrlToBlob(imgs[i]),!W.pub)).url}
+     catch(e){btn.disabled=false;btn.textContent='다시 시도';snack('사진을 올리지 못했어요. 잠시 후 다시 시도해 주세요');return}
+   }
+-  const data={rid:W.rid,rate:W.rate,points:W.points,text,img:imgs[0]||null,imgs,vis:W.vis,mod:Date.now(),use:!W.pub};
++  const data={rid:W.rid,rate:W.rate,points:W.points,text,img:imgs[0]||null,imgs,vis:W.vis,mod:Date.now(),use:!W.pub,storeOk:W.pub&&W.vis==='all'&&W.storeOk};
+   const before=myLevel(),counted=meals().length;
+   if(SH.on){
+     const m=myDoc(), id=W.editId||newId(), old=W.editId&&(m.posts.find(p=>p.id===id)||SH.priv.find(p=>p.id===id));
+@@ -1602,7 +1679,7 @@ function renderMy(){
+   $('#myAccount').innerHTML=`<div class="mc-h"><span>👤 계정</span><small>${isAdmin()?'관리자':'사용자'}</small></div>
+     <div class="vhint" style="margin-top:0">${AUTH?esc(AUTH.email):'로그인하지 않았어요'}</div>
+     ${AUTH?`<div class="ustat">오늘 남은 AI <b data-gemleft>-</b></div>`:''}
+-    ${isAdmin()?`<div class="ustat">사용자 수 <b data-usercount>${userCount??'-'}</b>명</div><button type="button" class="cta ghost" style="margin-bottom:8px" onclick="memberList()">🧑‍🤝‍🧑 사용자 목록 보기</button><button type="button" class="cta ghost" onclick="bannerSettings()">📣 광고 배너 설정</button>`:''}
++    ${isAdmin()?`<div class="ustat">사용자 수 <b data-usercount>${userCount??'-'}</b>명</div><button type="button" class="cta ghost" style="margin-bottom:8px" onclick="memberList()">🧑‍🤝‍🧑 사용자 목록 보기</button><button type="button" class="cta ghost" onclick="bannerSettings()">📣 광고 배너 설정</button><button type="button" class="cta ghost" style="margin-top:8px" onclick="storePhotoAdmin()">📷 가게 사진 확인</button>`:''}
+     ${AUTH?'<button type="button" class="cta ghost" style="margin-top:8px" onclick="logout()">로그아웃</button><button type="button" class="help" style="display:block;margin:10px auto 0" onclick="withdraw()">회원 탈퇴</button>':''}`;
+   loadStats();showGem();
+   renderSaved();
+diff --git a/honbap-vercel/.gitignore b/honbap-vercel/.gitignore
+index fd1f82d..3ec9844 100644
+--- a/honbap-vercel/.gitignore
++++ b/honbap-vercel/.gitignore
+@@ -23,3 +23,4 @@ data/members.json
+ 
+ data/private_photos/
+ data/revoked.json
++data/storephotos.json
+diff --git a/honbap-vercel/.vercelignore b/honbap-vercel/.vercelignore
+index f7aa87a..542d260 100644
+--- a/honbap-vercel/.vercelignore
++++ b/honbap-vercel/.vercelignore
+@@ -18,3 +18,4 @@ data/members.json
+ 
+ data/private_photos/
+ data/revoked.json
++data/storephotos.json
+diff --git a/honbap-vercel/agents/diaries.py b/honbap-vercel/agents/diaries.py
+index b055529..2205a29 100644
+--- a/honbap-vercel/agents/diaries.py
++++ b/honbap-vercel/agents/diaries.py
+@@ -291,6 +291,7 @@ def clean_post(p):
+             "points": [str(t)[:20] for t in _list(p.get("points"), 8)],
+             "vis": "friends" if p.get("vis") == "friends" else "all",
+             "mod": _num(p.get("mod")),           # 마지막으로 고친 시각 (두 기기 합치기)
++            "storeOk": p.get("storeOk") is True,  # 이 사진을 가게 사진으로 써도 된다는 동의 (기본 꺼짐)
+             "use": p.get("use") is True}         # 나만 보기: 별점·태그를 이름 없이 모아 쓴다고 안내한 뒤 쓴 글
+ 
+ 
+@@ -397,7 +398,8 @@ def load(body, folder=DATA, path=auth.USERS):
+     ids = {uid: public_id(uid) for uid in {me, *data}}
+     users = {ids[uid]: _rename({k: v for k, v in doc.items() if k != "gone"}, ids)
+              for uid, doc in view(data, me).items()}
+-    return {"ok": True, "me": ids[me], "old": me, "write": write, "owner": auth.is_admin(body),
++    import store_photos            # 서로 불러 쓰는 모듈이라 여기서 불러온다
++    return {"ok": True, "storePhotos": store_photos.published(data, folder), "me": ids[me], "old": me, "write": write, "owner": auth.is_admin(body),
+             "total": total_users(path), "users": users, "anon": anonymous(data),
+             "private": _signed_posts(data.get(me, {}).get("private", []))}
+ 
+diff --git a/honbap-vercel/agents/phone_app.py b/honbap-vercel/agents/phone_app.py
+index 3d6db17..a82b997 100644
+--- a/honbap-vercel/agents/phone_app.py
++++ b/honbap-vercel/agents/phone_app.py
+@@ -30,6 +30,7 @@ import crew
+ import quota
+ import diaries
+ import store
++import store_photos
+ import rank
+ import menu_agent
+ import app_data
+@@ -257,7 +258,7 @@ class Handler(BaseHTTPRequestHandler):
+     def do_POST(self):
+         origin = self.headers.get("Origin")
+         same = origin in (None, f"http://{self.headers.get('Host')}", f"https://{self.headers.get('Host')}")
+-        routes = {"/api/recommend": recommend_signed, "/api/withdraw": diaries.withdraw, "/api/chat": quota.chat, "/api/quota": quota.status, "/api/ads": ads.handle,
++        routes = {"/api/recommend": recommend_signed, "/api/withdraw": diaries.withdraw, "/api/store-photos": store_photos.handle, "/api/chat": quota.chat, "/api/quota": quota.status, "/api/ads": ads.handle,
+                   "/api/diary/load": diaries.load, "/api/diary/save": diaries.save,
+                   "/api/diary/private": diaries.save_private, "/api/diary/photo": diaries.upload,
+                   "/api/diary/remove": diaries.remove,
+diff --git a/honbap-vercel/agents/store_photos.py b/honbap-vercel/agents/store_photos.py
+new file mode 100644
+index 0000000..54e781e
+--- /dev/null
++++ b/honbap-vercel/agents/store_photos.py
+@@ -0,0 +1,86 @@
++"""가게 사진: 혼밥일기 사진 가운데 글쓴이가 동의하고 관리자가 확인한 것만 가게 화면에 보인다.
++
++게시 여부는 저장한 사진 목록이 아니라 '지금의 일기'에서 매번 다시 계산한다. 그래서
++동의를 풀기, 일기 삭제, 나만 보기로 바꾸기, 탈퇴, 관리자가 글 내리기를 하면 따로 지우지 않아도 바로 내려간다.
++저장하는 것은 관리자의 결정({"가게번호:사진이름": "ok" | "no"})뿐이고, 누가 올렸는지는 내보내지 않는다.
++"""
++import json
++import os
++
++import auth
++import diaries
++import store
++
++KEY = "storephotos"
++ACTIONS = {"approve": "ok", "reject": "no", "reset": None}
++
++
++def _file(folder):
++    return os.path.join(folder, "storephotos.json")
++
++
++def decisions(folder=diaries.DATA):
++    if diaries._cloud(folder):
++        return store.get(KEY) or {}
++    try:
++        with open(_file(folder), encoding="utf-8") as file:
++            return json.load(file)
++    except (OSError, ValueError):
++        return {}
++
++
++def _save(folder, value):
++    if diaries._cloud(folder):
++        store.put(KEY, value)
++        return
++    with open(_file(folder), "w", encoding="utf-8") as file:
++        json.dump(value, file)
++
++
++def candidates(data):
++    """모두 공개 일기 가운데 동의한 것의 사진: {"가게번호:사진이름": {"rid", "url", "ts"}}"""
++    out = {}
++    for doc in data.values():
++        for p in doc.get("posts", []):
++            if not p.get("storeOk") or p.get("vis") != "all":
++                continue
++            for url in p.get("imgs", []):
++                if url.startswith("private:"):
++                    continue
++                out[f"{p['rid']}:{diaries._name(url)}"] = {"rid": p["rid"], "url": url, "ts": p.get("ts", 0)}
++    return out
++
++
++def published(data, folder=diaries.DATA):
++    """{가게번호(글): [사진 주소]} — 새 것부터, 가게마다 5장까지"""
++    try:
++        chosen = decisions(folder)
++    except (OSError, ValueError):
++        return {}
++    out = {}
++    for key, c in sorted(candidates(data).items(), key=lambda item: -item[1]["ts"]):
++        if chosen.get(key) == "ok" and len(out.get(str(c["rid"]), [])) < 5:
++            out.setdefault(str(c["rid"]), []).append(c["url"])
++    return out
++
++
++def handle(body, folder=diaries.DATA):
++    """관리자만. {"token", "key"?, "action"?: approve|reject|reset} -> 동의한 사진 목록과 상태"""
++    if not auth.is_admin(body):
++        return {"ok": False, "text": "관리자만 할 수 있어요."}
++    with diaries._lock:
++        data = diaries._read(folder)
++        found = candidates(data)
++        chosen = {k: v for k, v in decisions(folder).items() if k in found}   # 사라진 사진의 결정은 버린다
++        key, action = str(body.get("key") or ""), body.get("action")
++        if action is not None:
++            if action not in ACTIONS or key not in found:
++                return {"ok": False, "text": "이미 없는 사진이에요."}
++            if ACTIONS[action]:
++                chosen[key] = ACTIONS[action]
++            else:
++                chosen.pop(key, None)
++            _save(folder, chosen)
++    items = [{"key": k, "rid": c["rid"], "url": c["url"], "status": chosen.get(k, "wait")}
++             for k, c in sorted(found.items(), key=lambda item: -item[1]["ts"])]
++    return {"ok": True, "items": items}
+diff --git a/honbap-vercel/agents/test_store_photos.py b/honbap-vercel/agents/test_store_photos.py
+new file mode 100644
+index 0000000..49b9da6
+--- /dev/null
++++ b/honbap-vercel/agents/test_store_photos.py
+@@ -0,0 +1,89 @@
++"""가게 사진 동의·확인·내리기 시험 (인터넷 없이): python test_store_photos.py"""
++import base64
++import os
++import tempfile
++import unittest
++from unittest import mock
++
++import auth
++import diaries as d
++import store_photos as s
++
++JPG = "data:image/jpeg;base64," + base64.b64encode(b"\xff\xd8\xff" + b"0" * 100).decode()
++
++
++class StorePhotoTest(unittest.TestCase):
++    def setUp(self):
++        folder = tempfile.TemporaryDirectory()
++        self.addCleanup(folder.cleanup)
++        self.dir = folder.name
++        self.users = os.path.join(self.dir, "users.json")
++        patcher = mock.patch.dict(os.environ, {"ADMIN_EMAILS": "boss@example.com", "SESSION_SECRET": "",
++                                               "SUPABASE_URL": "", "SUPABASE_SERVICE_KEY": ""})
++        patcher.start()
++        self.addCleanup(patcher.stop)
++        auth._sessions.clear()
++        auth._sessions.update(a="a@example.com", b="b@example.com", boss="boss@example.com")
++        self.url = d.upload({"token": "a", "data": JPG}, self.dir)["url"]
++
++    def post(self, mod=1, **more):
++        return {"id": "p1", "rid": 7, "rate": 5, "ts": 1, "mod": mod, "text": "국물이 진해서 정말 맛있게 먹었어요",
++                "imgs": [self.url], "storeOk": True, **more}
++
++    def save(self, post, **body):
++        d.save({"token": "a", "doc": {"posts": [post] if post else []}, **body}, self.dir)
++
++    def admin(self, **body):
++        return s.handle({"token": "boss", **body}, self.dir)
++
++    def shown(self):
++        return d.load({"token": "b"}, self.dir, self.users)["storePhotos"]
++
++    def approve(self):
++        self.save(self.post())
++        key = self.admin()["items"][0]["key"]
++        self.assertEqual(self.shown(), {})                       # 확인 전에는 보이지 않는다
++        self.admin(key=key, action="approve")
++        self.assertEqual(self.shown(), {"7": [self.url]})
++        return key
++
++    def test_nothing_without_consent(self):
++        self.save(self.post(storeOk=False))
++        self.assertEqual(self.admin()["items"], [])
++        self.save(self.post(2, vis="friends"))
++        self.assertEqual(self.admin()["items"], [])
++
++    def test_only_admin_decides(self):
++        self.save(self.post())
++        self.assertFalse(s.handle({"token": "a"}, self.dir)["ok"])
++        self.assertFalse(self.admin(key="7:none.jpg", action="approve")["ok"])
++
++    def test_withdrawing_consent_takes_it_down(self):
++        self.approve()
++        self.save(self.post(2, storeOk=False))
++        self.assertEqual(self.shown(), {})
++
++    def test_deleting_the_diary_takes_it_down(self):
++        self.approve()
++        self.save(None, gone=["p1"])
++        self.assertEqual(self.shown(), {})
++
++    def test_making_it_private_takes_it_down(self):
++        self.approve()
++        d.save_private({"token": "a", "posts": [self.post(2)]}, self.dir)
++        self.assertEqual((self.shown(), self.admin()["items"]), ({}, []))
++
++    def test_leaving_takes_it_down(self):
++        self.approve()
++        d.withdraw({"token": "a", "confirm": True}, self.dir, self.users)
++        self.assertEqual(self.shown(), {})
++
++    def test_reject_and_unpublish(self):
++        key = self.approve()
++        self.admin(key=key, action="reject")
++        self.assertEqual(self.shown(), {})
++        self.assertEqual(self.admin()["items"][0]["status"], "no")
++
++
++if __name__ == "__main__":
++    unittest.main()

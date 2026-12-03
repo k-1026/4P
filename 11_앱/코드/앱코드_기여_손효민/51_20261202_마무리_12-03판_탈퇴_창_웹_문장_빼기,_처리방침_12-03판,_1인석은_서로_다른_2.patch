@@ -1,0 +1,248 @@
+커밋 9f2ee6a · 2026-12-02 17:43 · 손효민
+
+마무리 12-03판: 탈퇴 창 웹 문장 빼기, 처리방침 12-03판, 1인석은 서로 다른 2명 이상
+
+- 탈퇴 확인 창에서 '혼밥의 발견(웹) 찜·취향·프로필도 지워져요' 덧붙임을 뺐다.
+- 처리방침: 초안 안내와 [팀 확인] 두 곳을 빼고, 시행일·판을 2026-12-03으로. '2026-12-03에 바뀐 점'에
+  '이전 판은 2026-12-02입니다'를 붙였다. 더 쓰지 않는 .draft·.todo CSS도 뺐다.
+- 1인석(seat_stores): 가게마다 서로 다른 글쓴이를 세어 2명 이상인 가게만. 같은 사람 여러 번은 1명.
+  모두·이웃 공개 + 모아 쓰기를 켠 나만 보기를 세고, 탈퇴 합계의 seat는 탈퇴자 수로 더한다.
+  내 일기 1인석(solo_agent diary_seat·diary_ids·diary_names)은 그대로.
+- 시험: 1명 → 없음, 같은 사람 2번 → 없음, 다른 2명 → 그 가게, 산 사람 1 + 탈퇴 1 → 그 가게 등 5개 추가,
+  1명 기준이던 시험 3곳을 2명 기준으로. 전체 425개 통과.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+---
+ honbap-live/index.html                    |  2 +-
+ honbap-live/privacy.html                  | 12 ++++--------
+ honbap-vercel/agents/diaries.py           | 34 ++++++++++++++++++++++++++--------
+ honbap-vercel/agents/test_privacy.py      |  8 ++++++--
+ honbap-vercel/agents/test_shared_rules.py | 33 +++++++++++++++++++++++++++------
+ honbap-vercel/agents/test_solo.py         |  4 +++-
+ 6 files changed, 67 insertions(+), 26 deletions(-)
+
+diff --git a/honbap-live/index.html b/honbap-live/index.html
+index 174fd2a..6749619 100644
+--- a/honbap-live/index.html
++++ b/honbap-live/index.html
+@@ -1881,7 +1881,7 @@ async function startAuth(){
+   }else gate('<p>구글 로그인이 아직 설정되지 않았어요.</p>');
+ }
+ function withdraw(){
+-  askConfirm('정말 탈퇴할까요?','계정, 프로필, 찜, 이웃, 댓글, 나만 보기 일기, 사진은 <b>모두 지워지고 되돌릴 수 없어요.</b><br>일기는 모두 지워져요. 별점·태그(모두·이웃 공개, 모아 쓴다는 안내를 본 뒤 쓴 나만 보기)는 날짜 없이 가게별 숫자에만 더해져 평균 별점과 1인석 정보에 쓰이고, 혼밥일기 순위에는 쓰이지 않아요.'+(SB_WANTED?'<br>같은 계정을 쓰는 혼밥의 발견(웹)의 찜·취향·프로필도 함께 지워져요.':''),'탈퇴',async()=>{
++  askConfirm('정말 탈퇴할까요?','계정, 프로필, 찜, 이웃, 댓글, 나만 보기 일기, 사진은 <b>모두 지워지고 되돌릴 수 없어요.</b><br>일기는 모두 지워져요. 별점·태그(모두·이웃 공개, 모아 쓴다는 안내를 본 뒤 쓴 나만 보기)는 날짜 없이 가게별 숫자에만 더해져 평균 별점과 1인석 정보에 쓰이고, 혼밥일기 순위에는 쓰이지 않아요.','탈퇴',async()=>{
+     // 순서: ① 준비 확인 → ② 앱 서버 기록(일기·사진 등) 지우기 → ③ Supabase 계정 지우기.
+     // ②가 실패하면 아무것도 지우지 않은 채 멈춘다. ③이 실패하면 다시 로그인해 한 번 더 누르면 끝난다(계정·동의가 남아 있어 로그인 가능)
+     if(SB_WANTED){
+diff --git a/honbap-live/privacy.html b/honbap-live/privacy.html
+index 115547a..f2792f4 100644
+--- a/honbap-live/privacy.html
++++ b/honbap-live/privacy.html
+@@ -11,7 +11,6 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 -apple-system,
+ main{max-width:760px;margin:0 auto;padding:32px 16px 64px}
+ h1{font-size:26px;margin:0 0 6px}
+ .meta{color:var(--husk);font-size:14px;margin:0 0 24px}
+-.draft{background:#FFF3E8;border:1px solid #F2C9A8;border-radius:12px;padding:12px 14px;font-size:14px;margin-bottom:24px}
+ section{background:var(--card);border-radius:16px;padding:20px 20px 8px;margin-bottom:16px;box-shadow:0 1px 3px rgba(43,33,28,.06)}
+ h2{font-size:18px;margin:0 0 10px;scroll-margin-top:16px}
+ section:has(h2:target){outline:2px solid var(--clay)}
+@@ -20,7 +19,6 @@ ul{padding-left:20px;margin:0 0 12px}
+ table{width:100%;border-collapse:collapse;margin:0 0 14px;font-size:14px}
+ th,td{border-top:1px solid var(--line);padding:8px 6px;text-align:left;vertical-align:top}
+ th{color:var(--husk);font-weight:600;white-space:nowrap}
+-.todo{color:var(--clay);font-weight:700}
+ a{color:var(--clay)}
+ @media (max-width:520px){th{white-space:normal}}
+ </style>
+@@ -28,9 +26,8 @@ a{color:var(--clay)}
+ <body>
+ <main>
+ <h1>개인정보처리방침</h1>
+-<p class="meta">혼밥친구(앱) — 대구 동성로 혼밥 식당 추천 서비스<br>시행일: 2026-12-02</p>
++<p class="meta">혼밥친구(앱) — 대구 동성로 혼밥 식당 추천 서비스<br>시행일: 2026-12-03</p>
+ 
+-<div class="draft"><b>초안입니다.</b> 팀이 내용을 확인하고 <span class="todo">빨간 글씨</span> 칸을 채운 뒤 게시합니다.</div>
+ 
+ <section>
+ <h2>1. 누가 운영하나요</h2>
+@@ -117,7 +114,6 @@ a{color:var(--clay)}
+ <tr><td>Google (Gemini)</td><td>앱의 AI 채팅: 보낸 채팅 글을 답을 만드는 데 씀</td><td>미국 등</td></tr>
+ <tr><td>카카오</td><td>지도 보여 주기</td><td>대한민국</td></tr>
+ </table>
+-<p class="todo">[팀 확인: 위 표가 실제로 쓰는 서비스와 맞는지, 국외 이전 안내 문구가 더 필요한지]</p>
+ </section>
+ 
+ <section>
+@@ -138,15 +134,15 @@ a{color:var(--clay)}
+ 
+ <section>
+ <h2 id="age">9. 만 14세 미만</h2>
+-<p>만 14세 미만은 가입할 수 없습니다. <span class="todo">[팀 확인]</span></p>
++<p>만 14세 미만은 가입할 수 없습니다.</p>
+ </section>
+ 
+ <section>
+ <h2>10. 바뀌면</h2>
+ <p>이 방침이 바뀌면 이 페이지에 시행일과 함께 알리고, 다음 로그인 때 가입 동의를 다시 받습니다.</p>
+-<p>가입할 때 받는 필수 동의는 세 가지입니다: 2절의 개인정보 수집·이용, 6절의 AI 추천에 보내는 내용, 9절의 만 14세 이상. 동의한 날짜와 이 방침의 판(2026-12-02)을 계정에 남기고, 탈퇴하면 함께 지웁니다.</p>
++<p>가입할 때 받는 필수 동의는 세 가지입니다: 2절의 개인정보 수집·이용, 6절의 AI 추천에 보내는 내용, 9절의 만 14세 이상. 동의한 날짜와 이 방침의 판(2026-12-03)을 계정에 남기고, 탈퇴하면 함께 지웁니다.</p>
+ <p>2026-12-02에 바뀐 점: ‘관리자에게 말하기’에서 받는 정보와 지우는 때(2·3·4·5절), 개인정보 담당과 문의처(1절), 웹의 탈퇴 방법, 이름 없이 모아 쓰는 나만 보기 일기의 기준, 백업 방식(5절), 맡기는 회사에 GitHub·jsDelivr(6절). 이전 판은 2026-12-01입니다.</p>
+-<p>2026-12-02 저녁에 고친 점: 혼밥의 발견(웹)을 닫아 혼밥친구 앱만 남은 내용으로 고침(1·2·3·4·5·6·7절), 나만 보기 일기를 볼 수 있는 사람을 사실대로 적음(4절). 새로 모으는 정보는 없습니다.</p>
++<p>2026-12-03에 바뀐 점: 혼밥의 발견(웹)을 닫아 혼밥친구 앱만 남은 내용으로 고침(1·2·3·4·5·6·7절), 나만 보기 일기를 볼 수 있는 사람을 사실대로 적음(4절). 새로 모으는 정보는 없습니다. 이전 판은 2026-12-02입니다.</p>
+ </section>
+ </main>
+ </body>
+diff --git a/honbap-vercel/agents/diaries.py b/honbap-vercel/agents/diaries.py
+index 8ad469a..9c249bb 100644
+--- a/honbap-vercel/agents/diaries.py
++++ b/honbap-vercel/agents/diaries.py
+@@ -467,7 +467,7 @@ def _add_totals(totals, posts):
+ def view(data, me):
+     """me가 볼 수 있는 것만 담은 {계정 번호: 문서}.
+     탈퇴한 사람의 기록은 누구에게도 보내지 않는다 (12-01: 이웃 공개였던 글이 이웃이 아닌 사람에게 가던 문제).
+-    그 별점·태그는 anonymous()의 가게별 합계 숫자로만 쓰고, 1인석은 seat_stores()가 서버에서 센다"""
++    그 별점·태그는 anonymous()의 가게별 합계 숫자로만 쓰고, 1인석은 seat_stores()가 서버에서 센다(서로 다른 2명 이상)"""
+     data = {uid: doc for uid, doc in data.items() if not _is_ghost(doc)}
+     shown = {}
+     for uid, doc in data.items():
+@@ -754,22 +754,40 @@ def members(body, folder=DATA, path=auth.USERS):
+     return {"ok": True, "members": out}
+ 
+ 
++SEAT_MIN = 2   # 남의 일기로 1인석을 인정하려면 서로 다른 글쓴이가 이만큼 있어야 한다 (12-03 팀 결정)
++
++
+ def seat_stores(folder=DATA):
+-    """일기에 '1인석 있음'을 남긴 가게 번호. 나만 보기 일기는 별점·태그를 모아 쓴다고 안내한 뒤 쓴 것만 본다.
++    """서로 다른 글쓴이 2명 이상이 '1인석 있음'을 남긴 가게 번호 (12-03 팀 결정. 전에는 1명이면 바로 인정).
++    한 사람이 같은 가게에 여러 번 써도 1명. 세는 일기: 모두·이웃 공개 + 모아 쓰기를 켠 나만 보기.
++    탈퇴한 사람들의 가게별 합계(B′+)의 seat는 그 가게에서 1인석을 단 탈퇴자 수라 그대로 더한다.
++    예전 방식(B)의 이름 없는 일기는 글 하나를 한 사람으로 센다.
+     누가 썼는지는 담지 않는다. 저장소를 읽지 못하면 빈 값 (추천은 계속)"""
+     try:
+         with _lock:
+             data = _read(folder)
+     except (OSError, ValueError):
+         return set()
+-    out = {p["rid"] for doc in data.values()
+-           for p in doc.get("posts", []) + [q for q in doc.get("private", []) if q.get("use")]
+-           if any("1인석 있음" in str(t) for t in p.get("points", []))}
++    people = {}                                   # 가게 번호 -> 서로 다른 글쓴이 수
++    writers = {}                                  # 가게 번호 -> 글쓴이들
++    for uid, doc in data.items():
++        for p in doc.get("posts", []) + [q for q in doc.get("private", []) if q.get("use")]:
++            if not isinstance(p, dict) or not any("1인석 있음" in str(t) for t in p.get("points", [])):
++                continue
++            try:
++                rid = int(p["rid"])
++            except (KeyError, TypeError, ValueError):
++                continue
++            writers.setdefault(rid, set()).add((uid, p.get("id")) if p.get("ghost") else uid)
++    for rid, who in writers.items():
++        people[rid] = len(who)
+     for doc in data.values():                     # 탈퇴한 사람들의 합계 (B′+)
+         for rid, t in (doc.get("totals") or {}).items() if isinstance(doc.get("totals"), dict) else ():
+-            if int(t.get("seat", 0)) > 0:
+-                out.add(int(rid))
+-    return out
++            try:
++                people[int(rid)] = people.get(int(rid), 0) + max(0, int(t.get("seat", 0)))
++            except (TypeError, ValueError, AttributeError):
++                continue
++    return {rid for rid, n in people.items() if n >= SEAT_MIN}
+ 
+ 
+ def upload(body, folder=DATA):
+diff --git a/honbap-vercel/agents/test_privacy.py b/honbap-vercel/agents/test_privacy.py
+index 428fc88..fd69244 100644
+--- a/honbap-vercel/agents/test_privacy.py
++++ b/honbap-vercel/agents/test_privacy.py
+@@ -106,7 +106,9 @@ class Local(unittest.TestCase):
+                       {**self.post("old", self.upload(private=True), 2), "rid": 9}])
+         pooled = self.load("b")["anon"]
+         self.assertEqual(pooled, {"7": {"n": 1, "sum": 4, "tags": {"🪑 1인석 있음": 1}}})
+-        self.assertEqual(d.seat_stores(self.dir), {7})
++        self.assertEqual(d.seat_stores(self.dir), set())                  # 12-03: 1명만으로는 1인석을 인정하지 않는다
++        self.save([self.post("b1", self.upload("b"), 1)], token="b")       # 다른 사람이 같은 가게에 1인석
++        self.assertEqual(d.seat_stores(self.dir), {7})                    # 모아 쓰는 나만 보기 1명 + 공개 1명 = 2명
+ 
+     def test_deleting_a_diary_deletes_its_photos(self):
+         url, hidden = self.upload(), self.upload(private=True)
+@@ -396,7 +398,9 @@ class WithdrawRetentionTest(Local):
+         self.assertNotIn(d.TOTALS_UID, got["users"])
+         self.assertNotIn("totals", json.dumps(got, ensure_ascii=False))  # 합계 문서 자체는 보내지 않는다
+         self.assertEqual(got["anon"]["7"], {"n": 1, "sum": 4, "tags": {"🪑 1인석 있음": 1}})   # 합계 숫자로만 쓰인다
+-        self.assertEqual(d.seat_stores(self.dir), {7})                   # 1인석 집계에는 그대로 쓰인다
++        self.assertEqual(d.seat_stores(self.dir), set())                 # 탈퇴자 1명뿐이면 아직 인정하지 않는다
++        self.save([self.post("b1", self.upload("b"), 1)], token="b")
++        self.assertEqual(d.seat_stores(self.dir), {7})                   # 탈퇴 합계 1명 + 산 사람 1명 = 2명
+ 
+     def test_withdrawn_friends_only_post_reaches_no_one(self):
+         """이웃 공개였던 글: 이웃이 아닌 사람, 이웃이던 사람, 관리자 모두 응답에서 받지 않는다"""
+diff --git a/honbap-vercel/agents/test_shared_rules.py b/honbap-vercel/agents/test_shared_rules.py
+index d38b205..46803de 100644
+--- a/honbap-vercel/agents/test_shared_rules.py
++++ b/honbap-vercel/agents/test_shared_rules.py
+@@ -220,7 +220,7 @@ class PickChangesOrderOnlyTest(unittest.TestCase):
+ 
+ 
+ class SharedSeatTest(unittest.TestCase):
+-    """기준 11 (2026-11-30): 누구든 공유한 일기 1건에 '1인석 있음'이 있으면 바로 모두에게 2점"""
++    """기준 11 (2026-12-03 바뀜): 서로 다른 2명 이상이 공유한 일기에 '1인석 있음'을 남겨야 모두에게 2점 (전에는 1명)"""
+ 
+     def seats(self, data):
+         with tempfile.TemporaryDirectory() as folder:
+@@ -228,11 +228,32 @@ class SharedSeatTest(unittest.TestCase):
+                 json.dump(data, file, ensure_ascii=False)
+             return diaries.seat_stores(folder)
+ 
+-    def test_one_person_is_enough(self):
+-        post = lambda rid, vis="all", tag="🪑 1인석 있음": {"rid": rid, "vis": vis, "points": [tag]}
+-        self.assertEqual(self.seats({"u1": {"posts": [post(1001)]}}), {1001})
+-        self.assertEqual(self.seats({"u1": {"posts": [post(1001, "friends")]}}), {1001})        # 이웃 공유도 센다
+-        self.assertEqual(self.seats({"u1": {"posts": [post(1001, tag="🤫 조용함")]}}), set())
++    def post(self, rid, vis="all", tag="🪑 1인석 있음", pid="p"):
++        return {"id": pid, "rid": rid, "vis": vis, "points": [tag]}
++
++    def test_one_person_is_not_enough(self):
++        self.assertEqual(self.seats({"u1": {"posts": [self.post(1001)]}}), set())
++
++    def test_same_person_twice_is_still_one(self):
++        self.assertEqual(self.seats({"u1": {"posts": [self.post(1001, pid="p1"), self.post(1001, pid="p2")],
++                                            "private": [{**self.post(1001, pid="s1"), "use": True}]}}), set())
++
++    def test_two_different_people_count(self):
++        self.assertEqual(self.seats({"u1": {"posts": [self.post(1001)]}, "u2": {"posts": [self.post(1001, "friends")]}}),
++                         {1001})                                                                   # 이웃 공유도 센다
++        self.assertEqual(self.seats({"u1": {"posts": [self.post(1001)]}, "u2": {"posts": [self.post(1002)]}}), set())
++        self.assertEqual(self.seats({"u1": {"posts": [self.post(1001)]},
++                                     "u2": {"posts": [self.post(1001, tag="🤫 조용함")]}}), set())
++
++    def test_one_living_person_plus_one_withdrawn(self):
++        totals = {"gtotals": {"totals": {"1001": {"n": 1, "sum": 4, "tags": {"🪑 1인석 있음": 1}, "writers": 1, "seat": 1},
++                                         "1002": {"n": 1, "sum": 4, "tags": {}, "writers": 1, "seat": 0}}}}
++        self.assertEqual(self.seats({**totals, "u1": {"posts": [self.post(1001), self.post(1002, pid="q")]}}), {1001})
++        self.assertEqual(self.seats(totals), set())                                               # 탈퇴자 1명만으로는 안 됨
++
++    def test_opted_in_private_counts_as_a_person(self):
++        self.assertEqual(self.seats({"u1": {"posts": [self.post(1001)]},
++                                     "u2": {"posts": [], "private": [{**self.post(1001), "use": True}]}}), {1001})
+ 
+     def test_private_diaries_are_never_read(self):
+         self.assertEqual(self.seats({"u1": {"posts": [], "private": [{"rid": 1001, "points": ["🪑 1인석 있음"]}]}}), set())
+diff --git a/honbap-vercel/agents/test_solo.py b/honbap-vercel/agents/test_solo.py
+index 82b49b4..d6477bb 100644
+--- a/honbap-vercel/agents/test_solo.py
++++ b/honbap-vercel/agents/test_solo.py
+@@ -124,7 +124,9 @@ class SharedSeatTest(unittest.TestCase):
+         folder = tempfile.TemporaryDirectory()
+         self.addCleanup(folder.cleanup)
+         data = {"u1": {"posts": [{"rid": 1, "points": ["🪑 1인석 있음"]}, {"rid": 2, "points": ["🤫 조용함"]}],
+-                       "private": [{"rid": 3, "points": ["🪑 1인석 있음"]}]}}
++                       "private": [{"rid": 3, "points": ["🪑 1인석 있음"]}]},
++                "u2": {"posts": [{"rid": 1, "points": ["🪑 1인석 있음"]}],
++                       "private": [{"rid": 3, "points": ["🪑 1인석 있음"]}]}}      # 12-03: 서로 다른 2명이어야 인정
+         with open(os.path.join(folder.name, "diaries.json"), "w", encoding="utf-8") as file:
+             json.dump(data, file)
+         self.assertEqual(diaries.seat_stores(folder.name), {1})

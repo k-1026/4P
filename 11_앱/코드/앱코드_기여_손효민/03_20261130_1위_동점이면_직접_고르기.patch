@@ -1,0 +1,203 @@
+커밋 431ca3e · 2026-11-30 16:40 · 손효민
+
+1위 동점이면 직접 고르기
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+
+---
+ honbap-live/index.html                | 31 +++++++++++++++++++++++++++++++
+ honbap-vercel/agents/coordinator.py   | 38 ++++++++++++++++++++++++++++++--------
+ honbap-vercel/agents/test_persuade.py | 40 ++++++++++++++++++++++++++++++++++++++++
+ 3 files changed, 101 insertions(+), 8 deletions(-)
+
+diff --git a/honbap-live/index.html b/honbap-live/index.html
+index 5ef005d..cffd7b3 100644
+--- a/honbap-live/index.html
++++ b/honbap-live/index.html
+@@ -87,6 +87,7 @@ a.sh-btn{text-decoration:none;color:inherit}.sh-btn.wait{opacity:.45;cursor:defa
+ .sh-note{font-size:12px;color:var(--sub);text-align:center;padding:4px 20px 18px;line-height:1.6}.sh-note a{color:var(--brand);font-weight:700}.sh-note a.sh-open{display:inline-block;margin-top:10px;padding:10px 18px;border-radius:14px;background:var(--brand);color:#fff;text-decoration:none}.sh-text{width:100%;margin-top:8px;font:inherit;font-size:12px}
+ #feedScope{display:flex}#feedScope:empty{display:none}#feedScope button{flex:1}
+ #feedTabs{gap:4px}#feedTabs .fb{padding-left:7px;padding-right:7px;font-size:11.5px;white-space:nowrap}
++.tie-list{display:flex;flex-direction:column;gap:6px;margin:6px 0 8px}.tie-pick{display:grid;grid-template-columns:1fr auto;gap:2px 8px;text-align:left;border:1px solid var(--brand);background:#fff;border-radius:12px;padding:9px 12px;font:inherit;cursor:pointer}.tie-pick b{font-size:13.5px}.tie-pick em{font-style:normal;font-weight:800;color:var(--brand);font-size:13px}.tie-pick small{grid-column:1/-1;font-size:11px;color:var(--sub)}.tie-pick.on{background:var(--brand)}.tie-pick.on b,.tie-pick.on em,.tie-pick.on small{color:#fff}.tie-pick:disabled:not(.on){opacity:.5}
+ nav button .i{font-size:19px}nav button .i img{display:block;width:28px;height:24px;object-fit:contain}
+   nav button.on{color:var(--brand);font-weight:700}
+ 
+@@ -2123,6 +2124,7 @@ async function play(res){
+ // 마지막 글자에 받침이 있는지 (을/를 고르기)
+ const hasBatchim=w=>{const c=w.charCodeAt(w.length-1);return c>=0xAC00&&c<=0xD7A3&&(c-0xAC00)%28>0};
+ function askStore(res){
++  if(res.choice.tie){askTie(res);return}
+   const mine=runId;
+   const pickName=res.choice.store,keepName=res.choice.current;
+   const row=n=>(res.ranking||[]).find(r=>r.name===n)||{scores:{}};
+@@ -2162,6 +2164,35 @@ function askStore(res){
+     hideLoading();final(done);busy=false;
+   });
+ }
++// 1위가 동점이면 동점인 곳을 모두 보여 주고 고르게 한다 (점수는 바꾸지 않는다)
++function askTie(res){
++  const mine=runId;
++  const role=a=>(CREW[a]||[1,a])[1].split(' · ')[1]||a;
++  const row=n=>(res.ranking||[]).find(r=>r.name===n)||{scores:{}};
++  const items=res.choice.options.map((o,i)=>{
++    const r=row(o.label),detail=Object.entries(r.scores).map(([a,v])=>`${esc(role(a))} ${v}`).join(' · ');
++    return `<button type="button" class="tie-pick" data-i="${i}"><b>${esc(o.label)}</b><em>${esc(o.detail)}</em><small>${detail}</small></button>`}).join('');
++  const m=crewSay('조율자',`<b class="ask">${esc(res.choice.question)}</b>
++    <div class="sec">모두 ${res.choice.total}점이에요 <small>(고르셔도 점수는 바뀌지 않아요)</small></div>
++    <div class="tie-list">${items}</div>
++    <button type="button" class="crewbtn" id="tieAll">안 고르고 전체 결과 보기</button>`);
++  m.classList.add('wide');
++  const all=()=>m.querySelectorAll('.tie-pick,#tieAll').forEach(x=>x.disabled=true);
++  m.querySelector('#tieAll').onclick=()=>{if(busy||mine!==runId)return;all();me('전체 결과 볼게요');final(res)};
++  m.querySelectorAll('.tie-pick').forEach(b=>b.onclick=async()=>{
++    if(busy||mine!==runId)return;
++    const opt=res.choice.options[+b.dataset.i];
++    busy=true;all();b.classList.add('on');me(opt.label);typing();showLoading();
++    let done;
++    try{done=await askServer({...lastBody,choice:opt.value})}
++    catch(e){untype();hideLoading();busy=false;m.querySelectorAll('.tie-pick,#tieAll').forEach(x=>x.disabled=false);crewSay('조율자','서버에 연결하지 못했어요. 다시 눌러 주세요.');return}
++    await wait(300);untype();
++    if(!done.ok){hideLoading();busy=false;m.querySelectorAll('.tie-pick,#tieAll').forEach(x=>x.disabled=false);crewSay('조율자',esc(done.text||'추천하지 못했어요.')+' 다시 눌러 주세요.');return}
++    if(!done.chosen)crewSay('조율자','그 사이 결과가 달라져서 지금 기준으로 알려 드릴게요.');
++    await wait(Math.max(0,REPICK_LOADING_MS-(Date.now()-loadStart)));
++    hideLoading();final(done);busy=false;
++  });
++}
+ // 검증 에이전트의 결과: 규칙 8가지 중 통과한 것과 걸린 것 (서버 verify_agent.py)
+ function verifyBox(v){
+   if(!v||!Array.isArray(v.checks))return '';
+diff --git a/honbap-vercel/agents/coordinator.py b/honbap-vercel/agents/coordinator.py
+index b7c5fa7..2e1ec70 100644
+--- a/honbap-vercel/agents/coordinator.py
++++ b/honbap-vercel/agents/coordinator.py
+@@ -401,9 +401,15 @@ def run(ctx=None, stores=None, agents=None, missing=None, assume_missing=False,
+     #    높은 가게가 있으면 제안한다. 비중이 큰 에이전트부터, 처음 나온 제안 하나만.
+     section("⑤ 상의 (반론 1회)")
+     top = rows[0]
+-    say("조율자", f"지금 1순위는 {top['store']['name']}, {top['total']:g}점이에요. 이견 있나요?")
++    tied = [row for row in rows if row["total"] == top["total"]]   # 1위와 점수가 같은 곳
++    tie = len(tied) > 1
++    if tie:
++        names = ", ".join(row["store"]["name"] for row in tied)
++        say("조율자", f"{len(tied)}곳이 {top['total']:g}점으로 동점이에요: {names}. 직접 골라 주세요.")
++    else:
++        say("조율자", f"지금 1순위는 {top['store']['name']}, {top['total']:g}점이에요. 이견 있나요?")
+     debate, proposal, choice, chosen = [], None, None, None
+-    near = [row for row in rows if top["total"] - row["total"] <= PROPOSE_GAP]
++    near = [] if tie else [row for row in rows if top["total"] - row["total"] <= PROPOSE_GAP]
+     if len(near) > 1:
+         for a in sorted(scorers, key=lambda a: -weights[a["name"]]):
+             propose = getattr(a["module"], "propose", None)
+@@ -454,6 +460,15 @@ def run(ctx=None, stores=None, agents=None, missing=None, assume_missing=False,
+                 say("조율자", f"고르신 대로 오늘은 {choice['store']}에 가요. 점수는 그대로예요.")
+             else:
+                 say("조율자", f"고르신 대로 점수는 그대로 둘게요. 1순위는 {josa(choice['current'], '이에요', '예요')}.")
++    elif tie:
++        choice = {"tie": True, "question": f"{len(tied)}곳이 동점이에요. 어디로 갈까요?", "total": top["total"],
++                  "options": [{"value": f"pick:{row['store']['name']}", "label": row["store"]["name"],
++                               "detail": f"{row['total']:g}점"} for row in tied]}
++        picked = next((row for row in tied if ctx.get("choice") == f"pick:{row['store']['name']}"), None)
++        if picked:   # 순서만 바꾼다. 점수는 그대로
++            chosen, choice["store"] = "pick", picked["store"]["name"]
++            rows.sort(key=lambda row: (row is not picked, -row["total"]))
++            say("조율자", f"고르신 대로 오늘은 {choice['store']}에 가요. 점수는 그대로예요.")
+     else:
+         say("조율자", "이견이 없어서 반론 없이 넘어갈게요.")
+ 
+@@ -462,7 +477,8 @@ def run(ctx=None, stores=None, agents=None, missing=None, assume_missing=False,
+     walker = next((a for a in ready if a["name"] == "거리" and hasattr(a["module"], "describe")), None)
+     pricer = next((a for a in ready if a["name"] == "가격" and hasattr(a["module"], "describe")), None)
+     final = []
+-    for place, row in enumerate(rows[:3], 1):
++    shown = len(tied) if tie else 3   # 동점이면 1위와 점수가 같은 곳만
++    for place, row in enumerate(rows[:shown], 1):
+         walk = walker["module"].describe(walker["state"], row["store"], ctx) if walker else None
+         price = pricer["module"].describe(pricer["state"], row["store"], ctx) if pricer else None
+         notes = []
+@@ -483,7 +499,8 @@ def run(ctx=None, stores=None, agents=None, missing=None, assume_missing=False,
+             notes.append(f"확실도 낮음: {', '.join(low)} 정보가 부족해요.")
+         if chosen == "pick" and place == 1:
+             notes.insert(0, "직접 고르신 곳이에요. 점수는 바꾸지 않았어요.")
+-        head = f"{place}순위: {label(row['store'], walk, price)} - {row['total']:g}점"
++        rank = "공동 1위" if tie and chosen != "pick" and row["total"] == top["total"] else f"{place}순위"
++        head = f"{rank}: {label(row['store'], walk, price)} - {row['total']:g}점"
+         lines.append(head)
+         lines += [f"  {note}" for note in notes]
+         final.append({"place": place, "head": head, "notes": notes})
+@@ -499,7 +516,9 @@ def run(ctx=None, stores=None, agents=None, missing=None, assume_missing=False,
+                for row in rows for name, change in row.get("낮아진확실도", [])]
+     if lowered:
+         extra.append(f"상의에서 {', '.join(lowered)}으로 낮아져 최종 답에 반영했어요.")
+-    if chosen != "pick" and len(rows) > 1 and rows[0]["total"] - rows[1]["total"] < CLOSE_GAP:
++    if tie and chosen != "pick":
++        extra.append(f"{len(tied)}곳의 점수가 같아요. 가까운 순으로 적었어요.")
++    elif chosen != "pick" and len(rows) > 1 and rows[0]["total"] - rows[1]["total"] < CLOSE_GAP:
+         extra.append(f"1·2위 점수 차이가 {rows[0]['total'] - rows[1]['total']:.2f}점이라, 조건이 바뀌면 순위가 바뀔 수 있어요.")
+     if chosen != "pick" and not ctx["hurry"] and "거리" in weights and len(rows) > 1:
+         urgent = weights_for(ready, True, ctx["pct"], ctx["order"])
+@@ -512,9 +531,12 @@ def run(ctx=None, stores=None, agents=None, missing=None, assume_missing=False,
+         extra.append(f"아직 없는 에이전트: {', '.join(missing)} (있는 에이전트끼리 비율을 나눠 계산했어요)")
+     if failed:
+         extra.append(f"이번에 준비하지 못한 에이전트: {', '.join(failed)} (빼고 계산했어요)")
+-    say("조율자", (f"오늘은 {josa(rows[0]['store']['name'], '으로', '로')} 정했어요." if chosen == "pick"
+-                  else f"오늘은 {josa(rows[0]['store']['name'], '을', '를')} 추천해요.")
+-                 + (f" 2순위는 {josa(rows[1]['store']['name'], '이에요', '예요')}." if len(rows) > 1 else ""))
++    if tie and chosen != "pick":
++        say("조율자", f"오늘은 {len(tied)}곳이 공동 1위예요. 마음 가는 곳으로 가세요.")
++    else:
++        say("조율자", (f"오늘은 {josa(rows[0]['store']['name'], '으로', '로')} 정했어요." if chosen == "pick"
++                      else f"오늘은 {josa(rows[0]['store']['name'], '을', '를')} 추천해요.")
++                     + (f" 2순위는 {josa(rows[1]['store']['name'], '이에요', '예요')}." if len(rows) > 1 and not tie else ""))
+     if extra:
+         lines.append("\n참고")
+         lines += [f"· {note}" for note in extra]
+diff --git a/honbap-vercel/agents/test_persuade.py b/honbap-vercel/agents/test_persuade.py
+index 9e236ef..6014c3a 100644
+--- a/honbap-vercel/agents/test_persuade.py
++++ b/honbap-vercel/agents/test_persuade.py
+@@ -87,5 +87,45 @@ class GapLimit(unittest.TestCase):
+         self.assertIsNone(run()["choice"])   # 총점 차이가 1점보다 크면 묻지 않는다
+ 
+ 
++class Tie(unittest.TestCase):
++    def tied(self, choice=None):
++        stores = [{"id": i, "area": 0, "name": f"집{i}", "dist_m": 100 * i} for i in range(1, 6)]
++        same = {"name": "거리", "weight": 20, "module": types.SimpleNamespace(
++            prepare=lambda ctx: {}, opinion=lambda s, c: "",
++            score=lambda s, store, c: {"score": 9 if store["id"] <= 4 else 2, "확실도": "높음", "why": ""})}
++        return coordinator.run({"now": NOW, "choice": choice}, stores, [same], [])
++
++    def test_every_tied_store_is_offered_and_listed(self):
++        result = self.tied()
++        self.assertTrue(result["choice"]["tie"])
++        self.assertEqual([o["label"] for o in result["choice"]["options"]], ["집1", "집2", "집3", "집4"])
++        heads = [f["head"] for f in result["final"]]
++        self.assertEqual(len(heads), 4)
++        self.assertTrue(all(h.startswith("공동 1위") for h in heads))
++        self.assertIn("4곳이 공동 1위예요", result["text"])
++
++    def test_picking_one_moves_it_first_without_changing_scores(self):
++        before, after = self.tied(), self.tied("pick:집3")
++        self.assertEqual(after["chosen"], "pick")
++        self.assertEqual(after["ranking"][0]["store"]["name"], "집3")
++        self.assertEqual(sorted(r["total"] for r in after["ranking"]), sorted(r["total"] for r in before["ranking"]))
++        self.assertTrue(after["final"][0]["head"].startswith("1순위: 집3"))
++        self.assertRegex(after["text"], "오늘은 집3[^.]*정했어요\.")
++        self.assertNotIn("2순위는", after["text"])
++
++    def test_only_stores_equal_to_first_are_listed(self):
++        for result in (self.tied(), self.tied("pick:집2")):
++            names = [f["head"].split(": ", 1)[1].split(" ")[0] for f in result["final"]]
++            self.assertEqual(sorted(names), ["집1", "집2", "집3", "집4"])     # 점수가 낮은 집5는 없다
++        stores = [{"id": i, "area": 0, "name": f"집{i}", "dist_m": 100 * i} for i in range(1, 4)]
++        two = {"name": "거리", "weight": 20, "module": types.SimpleNamespace(
++            prepare=lambda ctx: {}, opinion=lambda s, c: "",
++            score=lambda s, store, c: {"score": 9 if store["id"] <= 2 else 8, "확실도": "높음", "why": ""})}
++        self.assertEqual(len(coordinator.run({"now": NOW}, stores, [two], [])["final"]), 2)
++
++    def test_choice_outside_the_tie_is_ignored(self):
++        self.assertIsNone(self.tied("pick:집5")["chosen"])
++
++
+ if __name__ == "__main__":
+     unittest.main()

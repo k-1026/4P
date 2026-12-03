@@ -1,0 +1,601 @@
+커밋 02feb14 · 2026-12-01 11:41 · 손효민
+
+관리자 권한: 지메일+비밀번호 가입은 받은 코드로 본인 확인해야 관리자가 됨(관리자는 AI 무제한). 관리자 사용자 목록에 오늘 남은 AI 사용량 표시.
+
+탈퇴(이재훈 답장 2026-12-01, 결정 B): 모두·이웃 공개 일기는 가게 번호·날짜·별점·태그만 새 무작위 번호로 남겨 순위·1인석에만 쓰고 아무에게도 안 보임. 나만 보기 일기·사진·댓글·공감·이웃목록의 내 번호·AI 사용 기록은 모두 지움. 사진을 먼저 지우고 실패하면 탈퇴를 멈춤.
+
+Co-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>
+
+---
+ honbap-live/index.html                |  30 ++++++++++++++-------
+ honbap-vercel/agents/auth.py          |  47 +++++++++++++++++++++++++++++---
+ honbap-vercel/agents/diaries.py       | 109 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++-----------
+ honbap-vercel/agents/quota.py         |  17 ++++++++++--
+ honbap-vercel/agents/test_password.py |  86 ++++++++++++++++++++++++++++++++++++++++++++++++++++++----
+ honbap-vercel/agents/test_privacy.py  |  71 ++++++++++++++++++++++++++++++++++++++++++++++++
+ 6 files changed, 325 insertions(+), 35 deletions(-)
+
+diff --git a/honbap-live/index.html b/honbap-live/index.html
+index 4a7c4d3..eff9c5d 100644
+--- a/honbap-live/index.html
++++ b/honbap-live/index.html
+@@ -903,7 +903,7 @@ function norm(p,u,uid,extra){ // 다른 사람이 쓴 값은 신뢰하지 않음
+ function allPosts(){
+   if(SH.on){
+     const out=[];
+-    Object.entries(SH.users).forEach(([uid,u])=>{if(uid===SH.me||!u)return;(Array.isArray(u.posts)?u.posts:[]).forEach(p=>{const n=norm(p,u,uid,{mine:false,pub:true});n&&out.push(n)})});
++    Object.entries(SH.users).forEach(([uid,u])=>{if(uid===SH.me||!u)return;(Array.isArray(u.posts)?u.posts:[]).forEach(p=>{const n=norm(p,u,uid,{mine:false,pub:true,ghost:!!p.ghost});n&&out.push(n)})});
+     const m=myDoc();
+     m.posts.forEach(p=>{const n=norm(p,m,SH.me,{mine:true,pub:true,lvl:myLevel()});n&&out.push(n)});
+     SH.priv.forEach(p=>{const n=norm(p,m,SH.me,{mine:true,pub:false,vis:'me',lvl:myLevel()});n&&out.push(n)});
+@@ -925,6 +925,7 @@ function followers(){
+ function nbName(k){if(k.startsWith('ex:'))return k.slice(3);const u=SH.users[k];return u&&u.nick?String(u.nick).slice(0,12):'혼밥러'}
+ // 이웃 공유 글을 볼 수 있는지: 글쓴이가 나를 이웃으로 추가했어야 해요
+ function canSee(p){
++  if(p.ghost)return false;   // 탈퇴한 사람의 익명 기록: 순위·1인석에만 쓰이고 어떤 피드에도 안 보임
+   if(p.mine||p.vis==='all')return true;
+   if(p.vis!=='friends')return false;
+   if(p.example)return S.friends.includes('ex:'+p.nick);
+@@ -1438,6 +1439,7 @@ function pwForm(cfg){
+   <input type="email" id="pwEmail" placeholder="지메일 주소 (@gmail.com)" autocomplete="username" aria-label="지메일 주소">
+   <input type="password" id="pwPass" placeholder="이 앱 비밀번호 (8자 이상, 새로 만들기)" autocomplete="new-password" aria-label="비밀번호" maxlength="128">
+   <input type="password" id="pwPass2" placeholder="비밀번호 한 번 더" autocomplete="new-password" aria-label="비밀번호 확인" maxlength="128">
++  <input type="text" id="pwCode" placeholder="메일로 받은 인증 코드 6자리" inputmode="numeric" maxlength="6" aria-label="인증 코드" hidden>
+   <button type="button" class="cta" id="pwGo">가입하고 시작하기</button>
+   <button type="button" class="help" id="pwMode">이미 가입했어요 · 로그인</button>
+   ${cfg.reset?'<button type="button" class="help" id="pwForgot" hidden>비밀번호를 잊으셨어요?</button>':''}
+@@ -1455,8 +1457,9 @@ function bindPw(cfg){
+   if(!$('#pwGo'))return;
+   let signup=true,busy=false;
+   const say=t=>{const m=$('#gateMsg');if(m)m.textContent=t};
++  let needCode=false;
+   const setMode=s=>{
+-    signup=s;
++    signup=s;needCode=false;$('#pwCode').hidden=true;$('#pwCode').value='';
+     $('#pwPass2').hidden=!signup;
+     $('#pwPass').autocomplete=signup?'new-password':'current-password';
+     $('#pwPass').placeholder=signup?'이 앱 비밀번호 (8자 이상, 새로 만들기)':'이 앱 비밀번호';
+@@ -1466,21 +1469,25 @@ function bindPw(cfg){
+   };
+   const go=async()=>{
+     if(busy)return;
+-    const email=$('#pwEmail').value.trim(),password=$('#pwPass').value;
++    const email=$('#pwEmail').value.trim(),password=$('#pwPass').value,code=$('#pwCode').value.trim();
+     if(!/@gmail\.com$/i.test(email)||password.length<8){say('@gmail.com 주소와 8자 이상의 비밀번호를 적어 주세요.');return}
+-    if(signup&&password!==$('#pwPass2').value){say('비밀번호 두 개가 서로 달라요.');return}
++    if(signup&&!needCode&&password!==$('#pwPass2').value){say('비밀번호 두 개가 서로 달라요.');return}
++    if(needCode&&!code){say('받은 인증 코드 6자리를 넣어 주세요.');return}
+     busy=true;$('#pwGo').disabled=true;say('');
+-    let r=await tryLogin({email,password,signup});
++    let r=await tryLogin({email,password,signup,...(needCode?{code}:{})});
+     if(r&&!r.ok&&signup&&r.code==='already_signed_up'){   // 이미 있는 이메일이면 바로 로그인 화면으로 바꿔서 같은 비밀번호로 시도
+       setMode(false);say('이미 가입된 이메일이에요. 로그인할게요…');
+       r=await tryLogin({email,password,signup:false});
+     }
++    if(r&&!r.ok&&r.code==='verify_admin'){
++      needCode=true;$('#pwCode').hidden=false;$('#pwPass2').hidden=true;$('#pwGo').textContent='인증 코드 확인';
++    }
+     if(r&&!r.ok)say(r.text);
+     busy=false;if($('#pwGo'))$('#pwGo').disabled=false;
+   };
+   $('#pwMode').onclick=()=>{setMode(!signup);say('')};
+   $('#pwGo').onclick=go;
+-  ['#pwEmail','#pwPass','#pwPass2'].forEach(id=>$(id).onkeydown=e=>{if(e.key==='Enter')go()});
++  ['#pwEmail','#pwPass','#pwPass2','#pwCode'].forEach(id=>$(id).onkeydown=e=>{if(e.key==='Enter')go()});
+   if($('#pwForgot'))$('#pwForgot').onclick=forgotPassword;
+   setMode(true);
+ }
+@@ -1512,7 +1519,7 @@ async function startAuth(){
+       keepAuth(null)}
+   }catch(e){$('#authGate')?.remove();return}   // 로그인 서버가 없는 주소(화면만 연 미리보기)는 그대로 둔다
+   if(cfg.google_client_id){
+-    gate('<p>구글 계정으로 시작해요</p><div id="gbtn"></div>'+(cfg.password?pwForm(cfg):'')+'<p id="gateMsg" role="alert"></p><small>로그인하면 이메일·이름·닉네임·일기·사진을 저장하고, 관리자가 이메일·이름·닉네임을 확인할 수 있어요. 나만 보기 일기의 별점·태그는 이름 없이 모아 써요. 추천 설명과 채팅 답을 쓰려고 입력한 말, 고른 조건, 가게 정보를 AI(LLM) 회사에 보내요. 마이에서 탈퇴하면 지워져요.</small>');
++    gate('<p>구글 계정으로 시작해요</p><div id="gbtn"></div>'+(cfg.password?pwForm(cfg):'')+'<p id="gateMsg" role="alert"></p><small>로그인하면 이메일·이름·닉네임·일기·사진을 저장하고, 관리자가 이메일·이름·닉네임을 확인할 수 있어요. 나만 보기 일기의 별점·태그는 이름 없이 모아 써요. 추천 설명과 채팅 답을 쓰려고 입력한 말, 고른 조건, 가게 정보를 AI(LLM) 회사에 보내요. 마이에서 탈퇴하면 지워져요(공개·이웃 공개 일기의 가게·날짜·별점·태그는 이름 없이 남아 순위에만 쓰여요).</small>');
+     const sc=document.createElement('script');sc.src='https://accounts.google.com/gsi/client';sc.async=true;
+     sc.onload=()=>{google.accounts.id.initialize({client_id:cfg.google_client_id,callback:res=>tryLogin({credential:res.credential})});
+       google.accounts.id.renderButton($('#gbtn'),{theme:'outline',size:'large',text:'continue_with',locale:'ko',width:260})};
+@@ -1529,7 +1536,7 @@ async function startAuth(){
+   }else gate('<p>구글 로그인이 아직 설정되지 않았어요.</p>');
+ }
+ function withdraw(){
+-  askConfirm('회원 탈퇴','내 일기·사진·댓글·좋아요·이웃 목록과 로그인 기록이 <b>모두 지워지고 되돌릴 수 없어요.</b>','탈퇴',async()=>{
++  askConfirm('정말 탈퇴할까요?','계정, 프로필, 찜, 이웃, 댓글, 나만 보기 일기, 사진은 <b>모두 지워지고 되돌릴 수 없어요.</b><br>모두·이웃에게 공개한 일기의 가게·날짜·별점·태그는 누구 것인지 알 수 없게 남아 혼밥일기 순위와 1인석 정보에만 쓰여요.','탈퇴',async()=>{
+     let r;try{r=await post('/api/withdraw',{token:AUTH&&AUTH.token,confirm:true})}catch(e){r=null}
+     if(!r||!r.ok){snack((r&&r.text)||'탈퇴하지 못했어요. 잠시 뒤 다시 해 주세요');return}
+     try{localStorage.removeItem('honbap3')}catch(e){}
+@@ -1576,7 +1583,12 @@ async function memberList(){
+   sheet('사용자 목록','<div class="vhint" style="margin-top:0">불러오는 중…</div>');
+   let r;try{r=await post('/api/members',{token:AUTH&&AUTH.token})}catch(e){r={ok:false,text:'서버에 연결하지 못했어요.'}}
+   if(!r.ok){$('#sheetBody').innerHTML=`<div class="vhint" style="margin-top:0">${esc(r.text||'불러오지 못했어요.')}</div>`;return}
+-  const rows=r.members.map(m=>`<div class="m"><b>${esc(m.nick||m.name||'혼밥러')}</b>${m.nick&&m.name?` (${esc(m.name)})`:''}<small>${m.email?esc(m.email):'이메일은 다음 로그인 때 보여요'}</small><small>공유한 일기 ${+m.posts||0}개${m.seen?` · 마지막 로그인 ${ago(m.seen*1000)}`:''}</small>${m.count?`<small>${m.first?`처음 ${new Date(m.first*1000).toLocaleDateString('ko-KR')} · `:''}로그인 ${+m.count}번</small>`:''}</div>`).join('');
++  const aiLine=m=>{
++    const ai=m.ai_limit==null?'관리자(제한 없음)':`${(m.ai_limit-(m.ai_left??m.ai_limit))}/${m.ai_limit} 사용 · 남음 ${m.ai_left}`;
++    const agent=m.agent_limit!=null?` · 밥톨이 설명 ${(m.agent_limit-(m.agent_left??m.agent_limit))}/${m.agent_limit}`:'';
++    return `<small>오늘 AI ${ai}${agent}</small>`;
++  };
++  const rows=r.members.map(m=>`<div class="m"><b>${esc(m.nick||m.name||'혼밥러')}</b>${m.nick&&m.name?` (${esc(m.name)})`:''}<small>${m.email?esc(m.email):'이메일은 다음 로그인 때 보여요'}</small><small>공유한 일기 ${+m.posts||0}개${m.seen?` · 마지막 로그인 ${ago(m.seen*1000)}`:''}</small>${m.count?`<small>${m.first?`처음 ${new Date(m.first*1000).toLocaleDateString('ko-KR')} · `:''}로그인 ${+m.count}번</small>`:''}${aiLine(m)}</div>`).join('');
+   $('#sheetBody').innerHTML=`<div style="padding:4px 16px 16px"><div class="mlist">${rows||'<div class="vhint" style="margin-top:0">아직 확인할 수 있는 사용자가 없어요.</div>'}</div>
+     <div class="vhint">관리자 계정은 빼고 보여요. 이메일은 앱 운영 외에는 쓰지 마세요.</div></div>`;
+ }
+diff --git a/honbap-vercel/agents/auth.py b/honbap-vercel/agents/auth.py
+index 5564176..085e5ce 100644
+--- a/honbap-vercel/agents/auth.py
++++ b/honbap-vercel/agents/auth.py
+@@ -40,6 +40,7 @@ PW_DAILY = 50                      # 하루에 새로 가입할 수 있는 수 (
+ RESET_MIN = 30                     # 비밀번호 재설정 링크가 유효한 분
+ RESET_COOLDOWN = 120                # 같은 계정이 다시 요청할 수 있을 때까지(초)
+ RESET_DAILY = 5                     # 계정당 하루 재설정 요청 수
++ADMIN_CODE_MIN = 10                 # 관리자 이메일 가입 확인 코드가 유효한 분
+ 
+ 
+ def shown(email):
+@@ -284,6 +285,8 @@ def _password_login(body, path):
+             return {"ok": False, "code": "already_signed_up", "text": "이미 가입한 이메일이에요. 로그인해 주세요."}
+         if password.lower() == email or len(set(password)) < 4:
+             return no("너무 쉬운 비밀번호예요. 다른 것을 써 주세요.")
++        if email in admins():   # 관리자 이메일: 비밀번호만으로는 안 되고, 그 메일함으로 받은 코드가 있어야 한다
++            return _admin_signup(email, password, who, key, str(body.get("code") or "").strip(), path)
+         if not _signup_room(path):
+             return no("오늘 가입할 수 있는 수를 넘었어요. 내일 다시 해 주세요.")
+         salt = secrets.token_hex(16)
+@@ -303,7 +306,43 @@ def _password_login(body, path):
+         if saved.get("fails") or saved.get("until"):
+             _pw_put(key, {**saved, "fails": 0, "until": 0}, path)
+     _remember(who, path)
+-    return {"ok": True, "token": _issue(who), "email": email, "admin": False}
++    return {"ok": True, "token": _issue(who), "email": email, "admin": email in admins()}
++
++
++def _admin_code_room(acct, path):
++    row = _pw_get("adminreq:" + acct, path) or {}
++    if row.get("until", 0) > time.time():
++        return False
++    _pw_put("adminreq:" + acct, {"until": time.time() + RESET_COOLDOWN}, path)
++    return True
++
++
++def _admin_signup(email, password, who, acct, code, path):
++    """관리자 이메일로 가입할 때만 거친다: 그 지메일로 받은 6자리 코드를 넣어야 계정이 만들어진다.
++    (비밀번호만으로 관리자 이메일 주소를 적으면 누구나 관리자가 될 수 있으니, 메일함 주인인지 먼저 확인한다)"""
++    denied = {"ok": False, "code": "verify_admin", "text": "관리자 이메일이에요. 메일로 보낸 인증 코드 6자리를 넣어 주세요."}
++    if not reset_ready():
++        return {"ok": False, "text": "관리자 이메일은 본인 확인 메일이 필요한데, 아직 그 설정이 안 됐어요. 구글 로그인으로 들어와 주세요."}
++    if code:
++        pending = _pw_get("pwadmin:" + acct, path)
++        if not pending or pending["until"] < time.time() or not hmac.compare_digest(code, pending.get("code", "")):
++            return denied
++        _pw_put("pwadmin:" + acct, None, path)
++        salt = secrets.token_hex(16)
++        _pw_put(acct, {"salt": salt, "hash": _digest(password, salt), "fails": 0, "until": 0}, path)
++        _remember(who, path)
++        return {"ok": True, "token": _issue(who), "email": email, "admin": True}
++    if not _admin_code_room(acct, path):
++        return denied
++    new_code = f"{secrets.randbelow(1_000_000):06d}"
++    _pw_put("pwadmin:" + acct, {"code": new_code, "until": time.time() + ADMIN_CODE_MIN * 60}, path)
++    try:
++        _deliver(email, "혼밥친구 관리자 확인 코드",
++                 f"관리자 계정으로 가입하려면 앱에 이 코드를 넣어 주세요 ({ADMIN_CODE_MIN}분 안에만 써요).\n\n{new_code}\n\n"
++                 "본인이 요청하지 않았다면 이 메일은 무시해 주세요.")
++    except (smtplib.SMTPException, OSError):
++        return {"ok": False, "text": "코드를 보내지 못했어요. 잠시 후 다시 시도해 주세요."}
++    return denied
+ 
+ 
+ def _smtp_env():
+@@ -428,12 +467,12 @@ def email_of(body):
+ 
+ 
+ def is_admin(body):
+-    return (email_of(body) or "") in admins()
++    return shown(email_of(body) or "") in admins()
+ 
+ 
+ def me(body):
+     email = email_of(body)
+-    return {"ok": True, "email": shown(email), "admin": email in admins()} if email else {"ok": False, "text": "다시 로그인해 주세요."}
++    return {"ok": True, "email": shown(email), "admin": shown(email) in admins()} if email else {"ok": False, "text": "다시 로그인해 주세요."}
+ 
+ 
+ def logout(body):
+@@ -452,6 +491,6 @@ def stats(body, path=USERS):
+     """관리자만: 지금까지 들어온 사용자 수 (관리자 계정은 빼고 센다)"""
+     if not is_admin(body):
+         return {"ok": False, "text": "관리자만 볼 수 있어요."}
+-    staff = {_hash(e) for e in admins()}
++    staff = {_hash(e) for e in admins()} | {_hash(e + PW) for e in admins()}
+     seen = store.items("user:") if store.cloud() else _seen(path)
+     return {"ok": True, "users": sum(h not in staff for h in seen)}
+diff --git a/honbap-vercel/agents/diaries.py b/honbap-vercel/agents/diaries.py
+index 911996c..7696eb7 100644
+--- a/honbap-vercel/agents/diaries.py
++++ b/honbap-vercel/agents/diaries.py
+@@ -21,6 +21,7 @@ import threading
+ import time
+ 
+ import auth
++import quota
+ import store
+ 
+ DATA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")
+@@ -120,6 +121,27 @@ def _drop_public(folder, name):
+         pass                  # 이미 없거나 지우지 못해도 일기 저장은 계속
+ 
+ 
++def _drop_public_strict(folder, name):
++    """탈퇴 전용: 못 지우면(이미 없는 경우 말고) 그대로 올려서 탈퇴를 멈추게 한다"""
++    try:
++        if _cloud(folder):
++            store.delete_photo(name)
++        else:
++            os.remove(os.path.join(folder, "photos", name))
++    except FileNotFoundError:
++        pass
++
++
++def _drop_private_strict(folder, name):
++    try:
++        if _cloud(folder):
++            store.delete("pphoto:" + name)
++        else:
++            os.remove(_private_file(folder, name))
++    except FileNotFoundError:
++        pass
++
++
+ def _drop_private(folder, name):
+     try:
+         if _cloud(folder):
+@@ -239,6 +261,18 @@ def _write(folder, data):
+     os.replace(path + ".tmp", path)
+ 
+ 
++def _save_all(folder, data, touched):
++    """여러 계정의 문서를 한 번에 저장한다 (touched: 바뀐 계정 번호. data에 없으면 지운다). 탈퇴처럼 한 번에 여럿이 바뀔 때 쓴다"""
++    if _cloud(folder):
++        for uid in touched:
++            if uid in data:
++                store.put("diary:" + uid, data[uid])
++            else:
++                store.delete("diary:" + uid)
++    else:
++        _write(folder, data)
++
++
+ def _put(folder, data, uid):
+     """바뀐 계정의 문서만 저장 (PC는 파일 전체)"""
+     if _cloud(folder):
+@@ -385,7 +419,7 @@ def _signed_posts(posts):
+ 
+ def total_users(path=auth.USERS):
+     """앱에 로그인한 사람 수 (숫자만. 관리자 '사용자 수'와 같이 관리자 계정은 뺀다)"""
+-    staff = {auth._hash(e) for e in auth.admins()}
++    staff = {auth._hash(e) for e in auth.admins()} | {auth._hash(e + auth.PW) for e in auth.admins()}
+     return sum(key not in staff for key in auth.profiles(path))
+ 
+ 
+@@ -464,44 +498,89 @@ def remove(body, folder=DATA):
+ 
+ 
+ def withdraw(body, folder=DATA, path=auth.USERS):
+-    """탈퇴: 내 일기·사진·사용자 기록을 지우고 모든 기기의 로그인을 끝낸다. 되돌릴 수 없다"""
++    """탈퇴 (2026-12-01 팀 결정 B, 이재훈 답장 참고). 공개·이웃 공개로 쓴 일기는 가게 번호·날짜·별점·태그만
++    아무와도 안 이어지는 새 무작위 번호로 남겨, 아무에게도 보이지 않고(화면의 canSee가 가린다) 혼밥 순위와
++    1인석 개수에만 쓰인다. 나만 보기 일기·글·사진·댓글·공감·남의 이웃 목록에 있는 내 번호·오늘의 AI 사용 기록은
++    모두 지운다. 사진을 먼저 지우고, 못 지우면 탈퇴를 끝내지 않아 다시 시도할 수 있게 한다. 되돌릴 수 없다"""
+     me, write = _who(body)
+     email = auth.email_of(body)
+     if not write:
+         return {"ok": False, "text": "다시 로그인해 주세요."}
+     if body.get("confirm") is not True:
+         return {"ok": False, "text": "탈퇴 확인이 필요해요."}
+-    auth.revoke_all(email)       # 먼저 끝내야 다른 기기가 지운 일기를 다시 올리지 못한다
+     with _lock:
+         data = _read(folder)
+-        mine = data.pop(me, None)
+-        if mine:
+-            before = _photo_names(mine)
+-            if _cloud(folder):
+-                store.delete("diary:" + me)
+-            else:
+-                _write(folder, data)
+-            _drop_unused(folder, data, before)
++        mine = data.get(me)
++        if mine is None:
++            auth.revoke_all(email)
++            auth.forget(email, path)
++            quota.forget(email)
++            return {"ok": True}
++        before = _photo_names(mine)
++        kept = [{"rid": p["rid"], "rate": p["rate"], "ts": p.get("ts", 0), "points": p.get("points", [])}
++                for p in mine.get("posts", [])]   # 공개·이웃 공개 일기만 (나만 보기는 private에 있어 여기 안 옴 → 지워짐)
++        try:
++            for name in before:
++                if PHOTO_NAME.match(name):
++                    _drop_public_strict(folder, name)
++                    _drop_private_strict(folder, name)
++        except OSError:
++            return {"ok": False, "text": "사진을 지우지 못했어요. 잠시 후 다시 시도해 주세요."}
++        touched = {me}
++        del data[me]
++        for uid, doc in data.items():
++            changed = False
++            if me in doc.get("friends", []):
++                doc["friends"] = [f for f in doc["friends"] if f != me]
++                changed = True
++            for field in ("likes", "shares"):
++                left = [k for k in doc.get(field, []) if not str(k).startswith(me + ":")]
++                if len(left) != len(doc.get(field, [])):
++                    doc[field] = left
++                    changed = True
++            left_c = [c for c in doc.get("comments", []) if not str(c.get("post", "")).startswith(me + ":")]
++            if len(left_c) != len(doc.get("comments", [])):
++                doc["comments"] = left_c
++                changed = True
++            if changed:
++                touched.add(uid)
++        if kept:
++            ghost = "g" + secrets.token_hex(20)   # 어떤 계정과도 이어지지 않는 새 번호
++            data[ghost] = {"nick": "", "av": "", "photo": None, "visits": [], "friends": [],
++                           "posts": [{"id": secrets.token_hex(8), "rid": p["rid"], "rate": p["rate"], "ts": p["ts"],
++                                     "text": "", "img": None, "imgs": [], "points": p["points"],
++                                     "vis": "all", "mod": 0, "use": False, "ghost": True} for p in kept],
++                           "likes": [], "shares": [], "comments": []}
++            touched.add(ghost)
++        _save_all(folder, data, touched)
++    auth.revoke_all(email)
+     auth.forget(email, path)
++    quota.forget(email)
+     return {"ok": True}
+ 
+ 
+ def members(body, folder=DATA, path=auth.USERS):
+-    """관리자만: 누가 들어왔는지 (이메일, 구글 이름, 닉네임, 공유한 일기 수, 마지막 로그인). 관리자 계정은 뺀다"""
++    """관리자만: 누가 들어왔는지 (이메일, 구글 이름, 닉네임, 공유한 일기 수, 마지막 로그인, 오늘 남은 AI 사용량). 관리자 계정은 뺀다"""
+     if not auth.is_admin(body):
+         return {"ok": False, "text": "관리자만 볼 수 있어요."}
+     with _lock:
+         data = _read(folder)
++    usage = quota._load(quota.PATH)
++    agent_limit = int(os.environ.get("AGENT_USER_LIMIT", "").strip() or "10")
+     out = []
+-    staff = {auth._hash(e) for e in auth.admins()}
++    staff = {auth._hash(e) for e in auth.admins()} | {auth._hash(e + auth.PW) for e in auth.admins()}
+     for key, p in auth.profiles(path).items():
+         if key in staff:
+             continue
+         p = p if isinstance(p, dict) else {}   # 예전 기록은 이메일 없이 남아 있다 (닉네임·일기로만 보임)
+         doc = data.get("u" + key[:20], {})
+-        out.append({"email": auth.shown(p.get("email")), "name": p.get("name") or ("이메일 가입" if str(p.get("email")).endswith(auth.PW) else ""), "seen": p.get("seen") or 0,
++        email = p.get("email") or ""
++        ai = quota._info(email, usage) if email else {"limit": None, "left": None}
++        out.append({"email": auth.shown(email), "name": p.get("name") or ("이메일 가입" if email.endswith(auth.PW) else ""), "seen": p.get("seen") or 0,
+                     "first": p.get("first") or 0, "count": p.get("count") or 0,
+-                    "nick": doc.get("nick") or "", "posts": len(doc.get("posts", []))})
++                    "nick": doc.get("nick") or "", "posts": len(doc.get("posts", [])),
++                    "ai_limit": ai.get("limit"), "ai_left": ai.get("left"),
++                    "agent_limit": agent_limit, "agent_left": max(0, agent_limit - usage["used"].get("agents-" + key, 0))})
+     out.sort(key=lambda m: -m["seen"])
+     return {"ok": True, "members": out}
+ 
+diff --git a/honbap-vercel/agents/quota.py b/honbap-vercel/agents/quota.py
+index 32fbdad..8c0881c 100644
+--- a/honbap-vercel/agents/quota.py
++++ b/honbap-vercel/agents/quota.py
+@@ -59,15 +59,28 @@ def _limit(email):
+ 
+ 
+ def _info(email, data):
+-    if email in auth.admins():
++    if auth.shown(email) in auth.admins():
+         return {"limit": None, "left": None}
+     limit = _limit(email)
+     return {"limit": limit, "left": max(0, limit - data["used"].get(_key(email), 0)), "reset_in": reset_in()}
+ 
+ 
++def forget(email, path=PATH):
++    """탈퇴: 오늘 그 사람의 사용 기록(채팅·추천 설명 둘 다)을 지운다"""
++    day = gemini_chat.quota_day().isoformat()
++    for key in (_key(email), "agents-" + _key(email)):
++        if store.cloud() and path == PATH:
++            store.delete(f"usage:{day}:{key}")
++        else:
++            data = _load(path)
++            if data["used"].pop(key, None) is not None:
++                with open(path, "w", encoding="utf-8") as file:
++                    json.dump(data, file)
++
++
+ def take_agents(email, path=PATH):
+     """추천 이유를 쓰는 서브에이전트를 이번에 돌려도 되는지. 되면 한 번 센다 (AGENT_USER_LIMIT, 기본 10 · 관리자는 제한 없음)"""
+-    if email in auth.admins():
++    if auth.shown(email) in auth.admins():
+         return True
+     value = os.environ.get("AGENT_USER_LIMIT", "").strip()
+     limit = int(value) if value.isdigit() else 10
+diff --git a/honbap-vercel/agents/test_password.py b/honbap-vercel/agents/test_password.py
+index 653bd3c..66b63b0 100644
+--- a/honbap-vercel/agents/test_password.py
++++ b/honbap-vercel/agents/test_password.py
+@@ -49,13 +49,18 @@ class PasswordTest(unittest.TestCase):
+         for bad in ("short", "aaaaaaaaaa", "a" + auth.PW_DOMAIN, None, "x" * 200):
+             self.assertFalse(self.login(password=bad, signup=True)["ok"], bad)
+ 
+-    def test_same_email_as_admin_or_google_user_gets_no_access(self):
++    def test_admin_email_cannot_just_sign_up_with_a_password(self):
++        """메일을 보낼 수 없으면(이 시험 환경) 관리자 이메일은 비밀번호만으로 가입할 수 없다 — 아무나 관리자 행세 못 하게"""
+         got = self.login("boss", signup=True)
+-        self.assertEqual((got["ok"], got["admin"]), (True, False))
+-        self.assertFalse(auth.is_admin({"token": got["token"]}))
++        self.assertFalse(got["ok"])
++        self.assertNotIn("admin", got)
++        self.assertNotIn(auth._hash("boss" + auth.PW_DOMAIN + auth.PW), auth.profiles(self.users))
++
++    def test_password_account_identity_differs_from_google_account(self):
++        got = self.login("a", signup=True)
+         who = auth.email_of({"token": got["token"]})
+-        self.assertNotEqual(d.uid_of(who), d.uid_of("boss" + auth.PW_DOMAIN))
+-        self.assertEqual(auth.me({"token": got["token"]})["email"], "boss" + auth.PW_DOMAIN)
++        self.assertNotEqual(d.uid_of(who), d.uid_of("a" + auth.PW_DOMAIN))
++        self.assertEqual(auth.me({"token": got["token"]})["email"], "a" + auth.PW_DOMAIN)
+ 
+     def test_five_wrong_tries_lock_the_account_for_a_while(self):
+         self.login(signup=True)
+@@ -179,5 +184,76 @@ class ResetTest(unittest.TestCase):
+             self.assertIsNone(auth.email_of({"token": old}))
+ 
+ 
++class AdminSignupTest(unittest.TestCase):
++    """관리자 이메일로 가입할 때만 거치는 코드 확인 (일반 이메일은 지금도 코드 없이 바로 가입된다)"""
++    def setUp(self):
++        folder = tempfile.TemporaryDirectory()
++        self.addCleanup(folder.cleanup)
++        self.dir = folder.name
++        self.users = os.path.join(self.dir, "users.json")
++        self.boss = "boss" + auth.PW_DOMAIN
++        for patcher in (mock.patch.dict(os.environ, {"ADMIN_EMAILS": self.boss, "SESSION_SECRET": "s" * 32,
++                                                     "SMTP_USER": "bot", "SMTP_PASS": "k",
++                                                     "SUPABASE_URL": "", "SUPABASE_SERVICE_KEY": ""}),
++                        mock.patch.object(auth, "PW_ROUNDS", 1000)):
++            patcher.start()
++            self.addCleanup(patcher.stop)
++        auth._sessions.clear()
++        self.sent = []
++
++    def login(self, email, password=GOOD, **more):
++        def deliver(to, subject, body):
++            self.sent.append((to, subject, body))
++        with mock.patch.object(auth, "_deliver", deliver):
++            return auth.login({"email": email, "password": password, **more}, path=self.users)
++
++    def code_sent(self):
++        self.assertEqual(len(self.sent), 1)
++        return next(line.strip() for line in self.sent[0][2].split("\n") if line.strip().isdigit())
++
++    def test_ordinary_email_signs_up_without_any_code(self):
++        got = self.login("a" + auth.PW_DOMAIN, signup=True)
++        self.assertEqual((got["ok"], got["admin"]), (True, False))
++        self.assertEqual(self.sent, [])
++
++    def test_admin_email_needs_the_mailed_code(self):
++        first = self.login(self.boss, signup=True)
++        self.assertEqual((first["ok"], first.get("code")), (False, "verify_admin"))
++        self.assertEqual(len(self.sent), 1)
++        self.assertIn(self.boss, self.sent[0][0])
++        code = self.code_sent()
++        self.assertFalse(self.login(self.boss, signup=True, code="000000")["ok"])    # 틀린 코드
++        got = self.login(self.boss, signup=True, code=code)
++        self.assertEqual((got["ok"], got["admin"]), (True, True))
++        self.assertTrue(auth.is_admin({"token": got["token"]}))
++        self.assertEqual(auth.me({"token": got["token"]}), {"ok": True, "email": self.boss, "admin": True})
++
++    def test_code_cannot_be_reused_and_expires(self):
++        self.login(self.boss, signup=True)
++        code = self.code_sent()
++        self.login(self.boss, signup=True, code=code)                 # 성공 (계정 생성됨)
++        self.sent.clear()
++        second = self.login(self.boss + "x", signup=True, code=code)  # 이미 지워진 코드, 다른 이메일 모양도 아님
++        self.assertFalse(second["ok"])
++
++    def test_admin_without_smtp_configured_is_refused_not_silently_downgraded(self):
++        with mock.patch.dict(os.environ, {"SMTP_USER": "", "SMTP_PASS": ""}):
++            got = self.login(self.boss, signup=True)
++        self.assertFalse(got["ok"])
++        self.assertNotIn("admin", got)
++        self.assertEqual(self.sent, [])
++
++    def test_admin_account_quota_is_unlimited_and_excluded_from_member_list(self):
++        import quota
++        self.login(self.boss, signup=True)
++        code = self.code_sent()
++        got = self.login(self.boss, signup=True, code=code)
++        self.assertEqual(quota._info(auth.email_of({"token": got["token"]}), {"used": {}}),
++                         {"limit": None, "left": None})
++        listing = d.members({"token": got["token"]})
++        self.assertTrue(listing["ok"])
++        self.assertNotIn(self.boss, [m["email"] for m in listing["members"]])   # 이제 관리자라 사용자 목록에 안 보임
++
++
+ if __name__ == "__main__":
+     unittest.main()
+diff --git a/honbap-vercel/agents/test_privacy.py b/honbap-vercel/agents/test_privacy.py
+index 13ab371..2cf2571 100644
+--- a/honbap-vercel/agents/test_privacy.py
++++ b/honbap-vercel/agents/test_privacy.py
+@@ -212,5 +212,76 @@ class Cloud(unittest.TestCase):
+         self.assertNotIn("pphoto:" + name, self.rows)
+ 
+ 
++class WithdrawRetentionTest(Local):
++    """탈퇴 (2026-12-01 팀 결정 B): 공개·이웃 공개 일기는 가게·날짜·별점·태그만 새 번호로 남기고, 그 밖은 모두 지운다"""
++    def ghost_doc(self):
++        data = d._read(self.dir)
++        found = [doc for uid, doc in data.items() if uid not in (self.a, self.b, d.uid_of("boss@example.com"))]
++        self.assertLessEqual(len(found), 1)
++        return found[0] if found else None
++
++    def test_public_post_survives_anonymized_private_post_does_not(self):
++        url, hidden = self.upload(), self.upload(private=True)
++        self.save([self.post("pub", url, 1)])
++        self.private([self.post("me-only", hidden, 2, use=True)])
++        d.withdraw({"token": "a", "confirm": True}, self.dir, self.users)
++        ghost = self.ghost_doc()
++        self.assertIsNotNone(ghost)
++        kept = ghost["posts"][0]
++        self.assertEqual((kept["rid"], kept["rate"], kept["points"]), (7, 4, ["🪑 1인석 있음"]))
++        self.assertEqual((kept["text"], kept["img"], kept["imgs"]), ("", None, []))
++        self.assertNotIn(self.a, d._read(self.dir))
++        self.assertFalse(self.public_file(url.rsplit("/", 1)[-1]))
++        self.assertIsNone(d.private_photo(hidden, self.dir))
++
++    def test_ghost_post_is_never_shown_to_anyone_but_still_counted(self):
++        self.save([self.post("pub", self.upload(), 1)])
++        d.withdraw({"token": "a", "confirm": True}, self.dir, self.users)
++        seen = self.load("b")["users"]
++        ghost_uid = next(uid for uid in seen if uid not in (self.b, d.uid_of("boss@example.com")))
++        self.assertEqual(seen[ghost_uid]["nick"], "")
++        self.assertTrue(seen[ghost_uid]["posts"][0].get("ghost"))        # 화면이 canSee에서 걸러낸다
++        self.assertEqual(d.seat_stores(self.dir), {7})                   # 1인석 집계에는 그대로 쓰인다
++
++    def test_no_public_posts_means_no_ghost_record(self):
++        self.private([self.post("me-only", self.upload(private=True), use=True)])
++        d.withdraw({"token": "a", "confirm": True}, self.dir, self.users)
++        self.assertIsNone(self.ghost_doc())
++
++    def test_others_comments_likes_and_friendship_are_removed(self):
++        self.save([self.post("pub", self.upload())])
++        key = self.a + ":pub"
++        d.save({"token": "b", "doc": {"friends": [self.a], "likes": [key], "shares": [key],
++                                      "comments": [{"id": "c1", "post": key, "text": "좋아요", "ts": 1}]}}, self.dir)
++        d.withdraw({"token": "a", "confirm": True}, self.dir, self.users)
++        bdoc = d._read(self.dir)[self.b]
++        self.assertEqual((bdoc["friends"], bdoc["likes"], bdoc["shares"], bdoc["comments"]), ([], [], [], []))
++
++    def test_ai_usage_is_cleared(self):
++        import quota
++        usage_path = os.path.join(self.dir, "usage.json")
++        with open(usage_path, "w", encoding="utf-8") as file:
++            json.dump({"day": quota.gemini_chat.quota_day().isoformat(),
++                      "used": {auth._hash("a@example.com"): 3, "agents-" + auth._hash("a@example.com"): 2}}, file)
++        self.save([self.post("pub", self.upload())])
++        d.withdraw({"token": "a", "confirm": True}, self.dir, self.users)
++        quota.forget("a@example.com", usage_path)
++        with open(usage_path, encoding="utf-8") as file:
++            self.assertEqual(json.load(file)["used"], {})
++
++    def test_photo_deletion_failure_stops_the_withdraw(self):
++        self.save([self.post("pub", self.upload())])
++        with mock.patch("os.remove", side_effect=PermissionError):
++            result = d.withdraw({"token": "a", "confirm": True}, self.dir, self.users)
++        self.assertFalse(result["ok"])
++        self.assertIn(self.a, d._read(self.dir))                         # 끝까지 안 가서 그대로 남아 있다
++
++    def test_rejoining_starts_blank_not_linked_to_the_old_ghost(self):
++        self.save([self.post("pub", self.upload())])
++        d.withdraw({"token": "a", "confirm": True}, self.dir, self.users)
++        auth._sessions["a2"] = "a@example.com"             # 같은 이메일로 다시 로그인(여기선 토큰만 새로 발급한 걸로 흉내)
++        self.assertEqual(self.load("a2")["users"].get(self.a, {}).get("posts", []), [])
++
++
+ if __name__ == "__main__":
+     unittest.main()

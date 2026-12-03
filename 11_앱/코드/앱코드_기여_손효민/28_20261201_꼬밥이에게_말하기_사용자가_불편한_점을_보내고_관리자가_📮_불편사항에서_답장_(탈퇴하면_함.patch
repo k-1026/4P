@@ -1,0 +1,495 @@
+커밋 d9da654 · 2026-12-01 17:21 · 손효민
+
+꼬밥이에게 말하기: 사용자가 불편한 점을 보내고 관리자가 📮 불편사항에서 답장 (탈퇴하면 함께 지움)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+---
+ honbap-live/index.html                | 166 ++++++++++++++++++++++++++++++++++++++++++++++++++------------------------
+ honbap-vercel/agents/diaries.py       |  11 +++++
+ honbap-vercel/agents/feedback.py      | 148 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ honbap-vercel/agents/phone_app.py     |   3 +-
+ honbap-vercel/agents/test_feedback.py |  76 ++++++++++++++++++++++++++++++++++
+ 5 files changed, 350 insertions(+), 54 deletions(-)
+
+diff --git a/honbap-live/index.html b/honbap-live/index.html
+index 9bf55d4..0d940e2 100644
+--- a/honbap-live/index.html
++++ b/honbap-live/index.html
+@@ -1755,6 +1755,65 @@ async function loadStats(){
+   try{const r=await post('/api/stats',{token:AUTH.token});if(r.ok)userCount=r.users}catch(e){}
+   document.querySelectorAll('[data-usercount]').forEach(el=>el.textContent=userCount??'-');
+ }
++/* ---------- 꼬밥이에게 말하기 (불편한 점 보내기 → 관리자 답장) ---------- */
++const FB_IMG=()=>(typeof BOBIMG!=='undefined'&&BOBIMG[1])||'';
++const fbTime=t=>{const d=new Date(t*1000);return `${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`};
++function fbBubble(who,text,t,me,face){
++  const img=face&&FB_IMG()?`<img src="${FB_IMG()}" alt="꼬밥이" style="width:30px;height:30px;object-fit:contain;flex:none">`:'';
++  return `<div style="display:flex;gap:8px;align-items:flex-start;margin:8px 0;${me?'flex-direction:row-reverse':''}">${img}<div style="max-width:82%"><small style="color:var(--sub);display:block;${me?'text-align:right':''}">${who} · ${fbTime(t)}</small><div style="background:${me?'var(--brand)':'var(--mint-bg,#f4f8f8)'};color:${me?'#fff':'var(--text)'};border-radius:14px;padding:8px 11px;font-size:13px;white-space:pre-wrap;word-break:break-word">${esc(text)}</div></div></div>`;
++}
++async function loadFeedbackBadge(){
++  if(!AUTH)return;
++  let r;try{r=await post('/api/feedback',{token:AUTH.token,action:'count'})}catch(e){return}
++  if(!r||!r.ok)return;
++  document.querySelectorAll('[data-fbnew]').forEach(el=>el.textContent=r.new_replies?`· 새 답장 ${r.new_replies}`:'');
++  document.querySelectorAll('[data-fbopen]').forEach(el=>el.textContent=r.open?`(${r.open})`:'');
++}
++async function feedbackSheet(){
++  sheet('🍙 꼬밥이에게 말하기','<div class="vhint" style="margin-top:0">불러오는 중…</div>');
++  let r;try{r=await post('/api/feedback',{token:AUTH&&AUTH.token,action:'mine'})}catch(e){r={ok:false,text:'서버에 연결하지 못했어요.'}}
++  if(!r.ok){$('#sheetBody').innerHTML=`<div class="vhint" style="margin-top:0">${esc(r.text||'불러오지 못했어요.')}</div>`;return}
++  const items=r.items||[];
++  $('#sheetBody').innerHTML=`<div style="display:flex;gap:10px;align-items:center">${FB_IMG()?`<img src="${FB_IMG()}" alt="꼬밥이" style="width:46px;height:46px;object-fit:contain">`:''}<div class="vhint" style="margin:0;flex:1">쓰다가 불편한 점, 틀린 가게 정보, 바라는 기능을 알려 주세요. 꼬밥이(관리자)가 읽고 여기로 답장해요.</div></div>
++    <textarea id="fbText" maxlength="1000" placeholder="예: 지도에서 가게를 누르면 화면이 멈춰요" style="width:100%;min-height:96px;margin-top:10px;border:1px solid var(--line);border-radius:12px;padding:10px;font-size:13.5px;resize:vertical"></textarea>
++    <small id="fbLen" style="color:var(--sub)">0자 · 5자 이상</small>
++    <button type="button" class="cta" id="fbSend" style="margin-top:8px">보내기</button>
++    ${items.length?'<h5 style="margin:16px 0 4px">보낸 이야기</h5>':''}
++    ${items.map(it=>`<div class="mycard" style="margin:8px 0;padding:10px 12px">${fbBubble('나',it.text,it.ts,true,false)}${(it.replies||[]).map(x=>fbBubble('꼬밥이의 답장',x.text,x.ts,false,true)).join('')}${(it.replies||[]).length?'':'<small style="color:var(--sub)">꼬밥이가 아직 읽는 중이에요 🍙</small>'}</div>`).join('')}`;
++  const t=$('#fbText'),len=()=>{$('#fbLen').textContent=`${t.value.trim().length}자 · 5자 이상`};t.oninput=len;
++  $('#fbSend').onclick=async()=>{
++    const text=t.value.trim();if(text.length<5){snack('5자 이상 적어 주세요');return}
++    $('#fbSend').disabled=true;
++    let d;try{d=await post('/api/feedback',{token:AUTH&&AUTH.token,action:'send',text})}catch(e){d={ok:false,text:'서버에 연결하지 못했어요.'}}
++    if(!d.ok){$('#fbSend').disabled=false;snack(d.text||'보내지 못했어요');return}
++    snack('꼬밥이에게 보냈어요 🍙');feedbackSheet();
++  };
++  loadFeedbackBadge();
++}
++async function feedbackAdmin(){
++  sheet('📮 불편사항','<div class="vhint" style="margin-top:0">불러오는 중…</div>');
++  let r;try{r=await post('/api/feedback',{token:AUTH&&AUTH.token,action:'list'})}catch(e){r={ok:false,text:'서버에 연결하지 못했어요.'}}
++  if(!r.ok){$('#sheetBody').innerHTML=`<div class="vhint" style="margin-top:0">${esc(r.text||'불러오지 못했어요.')}</div>`;return}
++  const items=r.items||[],open=items.filter(it=>!it.done).length;
++  $('#sheetBody').innerHTML=`<div class="vhint" style="margin-top:0">받은 이야기 <b>${items.length}</b>개 · 답을 기다리는 것 <b>${open}</b>개<br><small>답장은 사용자에게 "꼬밥이의 답장"으로 보여요.</small></div>`
++    +(items.length?items.map(it=>`<div class="mycard" style="margin:10px 0;padding:10px 12px;${it.done?'opacity:.8':''}">
++      <small style="color:var(--sub)">${esc(it.email||'')} · ${fbTime(it.ts)} ${it.done?'<span class="pill2 ok">처리됨</span>':'<span class="pill2 no">답 기다림</span>'}</small>
++      ${fbBubble('사용자',it.text,it.ts,false,false)}
++      ${(it.replies||[]).map(x=>fbBubble('꼬밥이(나)',x.text,x.ts,true,false)).join('')}
++      <textarea data-fbr="${esc(it.id)}" maxlength="1000" placeholder="답장 쓰기" style="width:100%;min-height:60px;margin-top:6px;border:1px solid var(--line);border-radius:10px;padding:8px;font-size:13px"></textarea>
++      <div style="display:flex;gap:6px;margin-top:6px"><button type="button" class="cta" data-fbsend="${esc(it.id)}" style="flex:1;padding:9px">답장 보내기</button><button type="button" class="cta ghost" data-fbdone="${esc(it.id)}" data-v="${it.done?0:1}" style="flex:1;padding:9px">${it.done?'다시 열기':'처리됨으로'}</button></div></div>`).join('')
++      :'<div class="vhint">아직 받은 이야기가 없어요 🍙</div>');
++  document.querySelectorAll('[data-fbsend]').forEach(b=>b.onclick=async()=>{
++    const id=b.dataset.fbsend,text=(document.querySelector(`[data-fbr="${id}"]`).value||'').trim();
++    if(text.length<5){snack('답장을 5자 이상 적어 주세요');return}
++    b.disabled=true;let d;try{d=await post('/api/feedback',{token:AUTH.token,action:'reply',id,text})}catch(e){d={ok:false}}
++    snack(d.ok?'답장을 보냈어요':(d.text||'보내지 못했어요'));feedbackAdmin();loadFeedbackBadge();
++  });
++  document.querySelectorAll('[data-fbdone]').forEach(b=>b.onclick=async()=>{
++    b.disabled=true;try{await post('/api/feedback',{token:AUTH.token,action:'done',id:b.dataset.fbdone,done:b.dataset.v==='1'})}catch(e){}
++    feedbackAdmin();loadFeedbackBadge();
++  });
++}
+ // 관리자만: 어느 일기에도 연결되지 않은 사진 찾기 → 확인 후 지우기 (방금 올린 1시간 안의 사진은 서버가 빼고 보여 준다)
+ async function orphanPhotos(){
+   sheet('안 쓰는 사진 정리','<div class="vhint" style="margin-top:0">찾는 중…</div>');
+@@ -1957,9 +2016,10 @@ function renderMy(){
+   $('#myAccount').innerHTML=`<div class="mc-h"><span>👤 계정</span><small>${isAdmin()?'관리자':'사용자'}</small></div>
+     <div class="vhint" style="margin-top:0">${AUTH?esc(AUTH.email):'로그인하지 않았어요'}</div>
+     ${AUTH?`<div class="ustat">오늘 남은 AI <b data-gemleft>-</b></div>`:''}
+-    ${isAdmin()?`<div class="ustat">사용자 수 <b data-usercount>${userCount??'-'}</b>명</div><button type="button" class="cta ghost" style="margin-bottom:8px" onclick="memberList()">🧑‍🤝‍🧑 사용자 목록 보기</button><button type="button" class="cta ghost" onclick="bannerSettings()">📣 광고 배너 설정</button><button type="button" class="cta ghost" style="margin-top:8px" onclick="storePhotoAdmin()">📷 가게 사진 확인</button><button type="button" class="cta ghost" style="margin-top:8px" onclick="orphanPhotos()">🧹 안 쓰는 사진 정리</button>`:''}
++    ${isAdmin()?`<div class="ustat">사용자 수 <b data-usercount>${userCount??'-'}</b>명</div><button type="button" class="cta ghost" style="margin-bottom:8px" onclick="memberList()">🧑‍🤝‍🧑 사용자 목록 보기</button><button type="button" class="cta ghost" onclick="bannerSettings()">📣 광고 배너 설정</button><button type="button" class="cta ghost" style="margin-top:8px" onclick="storePhotoAdmin()">📷 가게 사진 확인</button><button type="button" class="cta ghost" style="margin-top:8px" onclick="orphanPhotos()">🧹 안 쓰는 사진 정리</button><button type="button" class="cta ghost" style="margin-top:8px" onclick="feedbackAdmin()">📮 불편사항 <b data-fbopen></b></button>`:''}
++    ${AUTH&&!/@guest\.local$/.test(AUTH.email||'')?'<button type="button" class="cta ghost" style="margin-top:8px" onclick="feedbackSheet()">🍙 꼬밥이에게 말하기 <b data-fbnew></b></button>':''}
+     ${AUTH?'<button type="button" class="cta ghost" style="margin-top:8px" onclick="logout()">로그아웃</button><button type="button" class="help" style="display:block;margin:10px auto 0" onclick="withdraw()">회원 탈퇴</button>':''}`;
+-  loadStats();showGem();
++  loadStats();showGem();loadFeedbackBadge();
+   renderSaved();
+ }
+ 
+@@ -2840,54 +2900,54 @@ window.renderMap=renderMap=function(){
+   });
+ };
+ })();
+-</script><style id="theme-mint">
+-/* 2026-12-01 디자인: 흰 바탕 + 민트 포인트, 둥근 카드·알약 버튼 (기능은 그대로, 캐릭터는 그대로) */
+-:root{--brand:#17bfb0;--brand-dark:#0e9a8e;--brand-soft:#e3f7f5;--bg:#ffffff;--card:#fff;--line:#edf0f0;--text:#2f3437;--sub:#8a9296;--mint-bg:#f4f8f8}
+-body{background:#eef3f3;font-family:"Pretendard","Apple SD Gothic Neo","Malgun Gothic",sans-serif;letter-spacing:-.2px}
+-.phone{background:var(--bg)}
+-header{background:rgba(255,255,255,.96);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+-.ttl b{font-weight:800;color:#3a4044}
+-.beta{color:var(--brand);border-color:var(--brand);border-radius:6px}
+-.avatar{background:var(--brand)}
+-.ibtn{border-radius:12px;border-color:#e3e8e8}
+-/* 대화 */
+-.msg{border-radius:18px}
+-.msg.bot{background:var(--mint-bg);border:0;border-top-left-radius:6px}
+-.msg.me{background:var(--brand);border-top-right-radius:6px}
+-.who i{background:var(--brand-soft)}
+-/* 알약 버튼: 기본은 회색 테두리, 고르면 민트 테두리·민트 글씨 */
+-.opt,.qc,.fb{background:#fff;border:1px solid #e3e8e8;border-radius:999px;color:#4a5257}
+-.opt.on,.fb.on{background:var(--brand-soft);border:1.5px solid var(--brand);color:var(--brand-dark);font-weight:700}
+-.qc:hover{border-color:var(--brand)}
+-.next,.cta{background:var(--brand);border-radius:14px;box-shadow:0 4px 12px rgba(23,191,176,.25)}
+-.next:disabled{background:#cfe0de;box-shadow:none}
+-.cta.ghost{background:#fff;color:var(--brand-dark);border:1.5px solid var(--brand);box-shadow:none}
+-.cta:hover{filter:brightness(1.04)}
+-/* 카드: 흰 카드 + 아주 옅은 그림자 */
+-.pcard,.mycard,.post,.listrow,.saved,.ucard{background:#fff;border:1px solid var(--line);border-radius:18px;box-shadow:0 2px 12px rgba(30,60,60,.06)}
+-.mycard .listrow,.saved .listrow{box-shadow:none;background:var(--mint-bg);border-color:transparent}
+-.page-h{font-size:22px;font-weight:800;color:#3a4044;letter-spacing:-.5px}
+-.page-h b,.page-h em{color:var(--brand)}
+-.sec-h b,.sec-h h3{color:#3a4044;font-weight:800}
+-.vhint,.profile{background:var(--mint-bg);border-radius:12px}
+-.chat-in input{border-radius:999px;border:1px solid #e3e8e8;background:var(--mint-bg)}
+-.chat-in input:focus{border-color:var(--brand);background:#fff}
+-.chat-in button{background:var(--brand);border-radius:999px}
+-.msearch{border-radius:999px;background:var(--mint-bg)}
+-.msearch:focus-within{border-color:var(--brand)}
+-/* 아래 탭 */
+-nav{background:#fff;border-top:1px solid var(--line);box-shadow:0 -4px 16px rgba(30,60,60,.05)}
+-nav button{color:#a3abaf;font-weight:600}
+-nav button.on{color:var(--brand)}
+-nav button .i{display:grid;place-items:center;height:24px}
+-.writebox{background:var(--brand);color:#fff;border:0;box-shadow:0 6px 16px rgba(23,191,176,.4)}
+-/* 레벨·배지 */
+-.lvbadge,.badge{border-radius:999px}
+-.tfill{background:var(--brand)}
+-/* 첫 화면(가입·로그인) */
+-#authGate{background:linear-gradient(180deg,#ffffff 0%,#effaf8 100%)}
+-.gate-title b{color:var(--brand)}
+-.gate-in .cta.ghost{background:#fff}
+-.gate-in a{color:var(--brand-dark)}
+-</style>
+-
++</script><style id="theme-mint">
++/* 2026-12-01 디자인: 흰 바탕 + 민트 포인트, 둥근 카드·알약 버튼 (기능은 그대로, 캐릭터는 그대로) */
++:root{--brand:#17bfb0;--brand-dark:#0e9a8e;--brand-soft:#e3f7f5;--bg:#ffffff;--card:#fff;--line:#edf0f0;--text:#2f3437;--sub:#8a9296;--mint-bg:#f4f8f8}
++body{background:#eef3f3;font-family:"Pretendard","Apple SD Gothic Neo","Malgun Gothic",sans-serif;letter-spacing:-.2px}
++.phone{background:var(--bg)}
++header{background:rgba(255,255,255,.96);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
++.ttl b{font-weight:800;color:#3a4044}
++.beta{color:var(--brand);border-color:var(--brand);border-radius:6px}
++.avatar{background:var(--brand)}
++.ibtn{border-radius:12px;border-color:#e3e8e8}
++/* 대화 */
++.msg{border-radius:18px}
++.msg.bot{background:var(--mint-bg);border:0;border-top-left-radius:6px}
++.msg.me{background:var(--brand);border-top-right-radius:6px}
++.who i{background:var(--brand-soft)}
++/* 알약 버튼: 기본은 회색 테두리, 고르면 민트 테두리·민트 글씨 */
++.opt,.qc,.fb{background:#fff;border:1px solid #e3e8e8;border-radius:999px;color:#4a5257}
++.opt.on,.fb.on{background:var(--brand-soft);border:1.5px solid var(--brand);color:var(--brand-dark);font-weight:700}
++.qc:hover{border-color:var(--brand)}
++.next,.cta{background:var(--brand);border-radius:14px;box-shadow:0 4px 12px rgba(23,191,176,.25)}
++.next:disabled{background:#cfe0de;box-shadow:none}
++.cta.ghost{background:#fff;color:var(--brand-dark);border:1.5px solid var(--brand);box-shadow:none}
++.cta:hover{filter:brightness(1.04)}
++/* 카드: 흰 카드 + 아주 옅은 그림자 */
++.pcard,.mycard,.post,.listrow,.saved,.ucard{background:#fff;border:1px solid var(--line);border-radius:18px;box-shadow:0 2px 12px rgba(30,60,60,.06)}
++.mycard .listrow,.saved .listrow{box-shadow:none;background:var(--mint-bg);border-color:transparent}
++.page-h{font-size:22px;font-weight:800;color:#3a4044;letter-spacing:-.5px}
++.page-h b,.page-h em{color:var(--brand)}
++.sec-h b,.sec-h h3{color:#3a4044;font-weight:800}
++.vhint,.profile{background:var(--mint-bg);border-radius:12px}
++.chat-in input{border-radius:999px;border:1px solid #e3e8e8;background:var(--mint-bg)}
++.chat-in input:focus{border-color:var(--brand);background:#fff}
++.chat-in button{background:var(--brand);border-radius:999px}
++.msearch{border-radius:999px;background:var(--mint-bg)}
++.msearch:focus-within{border-color:var(--brand)}
++/* 아래 탭 */
++nav{background:#fff;border-top:1px solid var(--line);box-shadow:0 -4px 16px rgba(30,60,60,.05)}
++nav button{color:#a3abaf;font-weight:600}
++nav button.on{color:var(--brand)}
++nav button .i{display:grid;place-items:center;height:24px}
++.writebox{background:var(--brand);color:#fff;border:0;box-shadow:0 6px 16px rgba(23,191,176,.4)}
++/* 레벨·배지 */
++.lvbadge,.badge{border-radius:999px}
++.tfill{background:var(--brand)}
++/* 첫 화면(가입·로그인) */
++#authGate{background:linear-gradient(180deg,#ffffff 0%,#effaf8 100%)}
++.gate-title b{color:var(--brand)}
++.gate-in .cta.ghost{background:#fff}
++.gate-in a{color:var(--brand-dark)}
++</style>
++
+diff --git a/honbap-vercel/agents/diaries.py b/honbap-vercel/agents/diaries.py
+index 426afea..059775e 100644
+--- a/honbap-vercel/agents/diaries.py
++++ b/honbap-vercel/agents/diaries.py
+@@ -658,12 +658,22 @@ def remove_account(body, folder=DATA, path=auth.USERS):
+     return {"ok": True, "removed": len(found)}
+ 
+ 
++def _forget_feedback(me, folder):
++    """꼬밥이에게 보낸 요청·답장도 지운다 (서로 불러 쓰는 모듈이라 여기서 불러온다)"""
++    try:
++        import feedback
++        feedback.forget(me, folder)
++    except OSError:
++        pass
++
++
+ def _erase(email, folder, path):
+     me = uid_of(email)
+     with _lock:
+         data = _read(folder)
+         mine = data.get(me)
+         if mine is None:
++            _forget_feedback(me, folder)
+             auth.revoke_all(email)
+             auth.forget(email, path)
+             quota.forget(email)
+@@ -709,6 +719,7 @@ def _erase(email, folder, path):
+             data[TOTALS_UID] = {"totals": totals}
+             touched.add(TOTALS_UID)
+         _save_all(folder, data, touched)
++    _forget_feedback(me, folder)
+     auth.revoke_all(email)
+     auth.forget(email, path)
+     quota.forget(email)
+diff --git a/honbap-vercel/agents/feedback.py b/honbap-vercel/agents/feedback.py
+new file mode 100644
+index 0000000..37bdf0d
+--- /dev/null
++++ b/honbap-vercel/agents/feedback.py
+@@ -0,0 +1,148 @@
++"""꼬밥이에게 말하기: 사용자가 쓰다가 불편한 점을 보내고, 관리자가 마이 > 📮 불편사항에서 읽고 답장한다.
++
++POST /api/feedback {"token", "action", ...}
++  send   (로그인한 사용자) {"text"}            요청 하나 보내기. 하루 5개까지
++  mine   (로그인한 사용자)                     내가 보낸 요청과 답장. 볼 때 새 답장을 읽은 것으로 표시
++  count  (로그인한 사용자)                     새 답장 수 (관리자는 아직 답하지 않은 요청 수도)
++  list   (관리자)                              모든 요청, 새것부터
++  reply  (관리자) {"id", "text"}               답장 달기
++  done   (관리자) {"id", "done": true|false}   처리 끝 표시
++
++저장  배포: Supabase kv 의 fb:<번호> 한 줄씩  ·  PC: data/feedback.json
++탈퇴하면 그 사람의 요청과 답장은 모두 지운다 (diaries._erase 가 forget 을 부른다).
++요청에는 계정 번호와 이메일을 함께 둔다. 이메일은 관리자 목록에만 보낸다.
++"""
++import json
++import os
++import re
++import secrets
++import threading
++import time
++
++import auth
++import diaries
++import store
++
++MIN_TEXT, MAX_TEXT = 5, 1000
++DAILY = 5
++NAME = re.compile(r"^[0-9a-z]{6,24}$")
++_lock = threading.Lock()
++
++
++def _file(folder):
++    return os.path.join(folder, "feedback.json")
++
++
++def _all(folder):
++    if diaries._cloud(folder):
++        return {k: v for k, v in store.items("fb:").items() if isinstance(v, dict)}
++    try:
++        with open(_file(folder), encoding="utf-8") as file:
++            data = json.load(file)
++        return data if isinstance(data, dict) else {}
++    except (OSError, ValueError):
++        return {}
++
++
++def _put(folder, item, every=None):
++    if diaries._cloud(folder):
++        store.put("fb:" + item["id"], item)
++        return
++    every = _all(folder) if every is None else every
++    every[item["id"]] = item
++    _write(folder, every)
++
++
++def _write(folder, every):
++    os.makedirs(folder, exist_ok=True)
++    with open(_file(folder) + ".tmp", "w", encoding="utf-8") as file:
++        json.dump(every, file, ensure_ascii=False)
++    os.replace(_file(folder) + ".tmp", _file(folder))
++
++
++def _text(value):
++    text = str(value or "").strip()
++    return text[:MAX_TEXT] if len(text) >= MIN_TEXT else ""
++
++
++def _who(body):
++    email = auth.email_of(body)
++    if not email or email.endswith(auth.GUEST):
++        return None, None
++    return email, diaries.uid_of(email)
++
++
++def _new_replies(item):
++    return sum(r.get("ts", 0) > item.get("seen", 0) for r in item.get("replies", []))
++
++
++def _for_user(item):
++    return {"id": item["id"], "text": item["text"], "ts": item["ts"], "done": bool(item.get("done")),
++            "replies": [{"text": r["text"], "ts": r["ts"]} for r in item.get("replies", [])]}
++
++
++def forget(uid, folder=diaries.DATA):
++    """탈퇴: 이 계정이 보낸 요청과 답장을 모두 지운다"""
++    with _lock:
++        every = _all(folder)
++        gone = [k for k, v in every.items() if v.get("uid") == uid]
++        if diaries._cloud(folder):
++            for k in gone:
++                store.delete("fb:" + k)
++        elif gone:
++            _write(folder, {k: v for k, v in every.items() if k not in gone})
++
++
++def handle(body, folder=diaries.DATA, now=None):
++    now = time.time() if now is None else now
++    action = str(body.get("action") or "")
++    email, uid = _who(body)
++    admin = auth.is_admin(body)
++    if not uid:
++        return {"ok": False, "text": "로그인하면 꼬밥이에게 말할 수 있어요."}
++    with _lock:
++        every = _all(folder)
++        if action == "send":
++            text = _text(body.get("text"))
++            if not text:
++                return {"ok": False, "text": f"{MIN_TEXT}자 이상 적어 주세요."}
++            today = [v for v in every.values() if v.get("uid") == uid and now - v.get("ts", 0) < 86400]
++            if len(today) >= DAILY:
++                return {"ok": False, "text": f"하루에 {DAILY}개까지 보낼 수 있어요. 내일 다시 보내 주세요."}
++            item = {"id": secrets.token_hex(8), "uid": uid, "email": email, "text": text, "ts": now,
++                    "replies": [], "seen": now, "done": False}
++            _put(folder, item, every)
++            return {"ok": True, "id": item["id"]}
++        if action == "mine":
++            mine = sorted((v for v in every.values() if v.get("uid") == uid), key=lambda v: -v.get("ts", 0))
++            for item in mine:
++                if _new_replies(item):
++                    item["seen"] = now
++                    _put(folder, item, every)
++            return {"ok": True, "items": [_for_user(v) for v in mine]}
++        if action == "count":
++            out = {"ok": True, "new_replies": sum(_new_replies(v) for v in every.values() if v.get("uid") == uid)}
++            if admin:
++                out["open"] = sum(not v.get("replies") and not v.get("done") for v in every.values())
++            return out
++        if not admin:
++            return {"ok": False, "text": "관리자만 할 수 있어요."}
++        if action == "list":
++            items = sorted(every.values(), key=lambda v: -v.get("ts", 0))
++            return {"ok": True, "items": [{**_for_user(v), "email": auth.shown(v.get("email", ""))} for v in items]}
++        item = every.get(str(body.get("id") or "")) if NAME.match(str(body.get("id") or "")) else None
++        if not item:
++            return {"ok": False, "text": "없는 요청이에요."}
++        if action == "reply":
++            text = _text(body.get("text"))
++            if not text:
++                return {"ok": False, "text": f"{MIN_TEXT}자 이상 적어 주세요."}
++            item["replies"] = (item.get("replies") or [])[-19:] + [{"text": text, "ts": now}]
++            item["done"] = True
++            _put(folder, item, every)
++            return {"ok": True}
++        if action == "done":
++            item["done"] = body.get("done") is True
++            _put(folder, item, every)
++            return {"ok": True}
++        return {"ok": False, "text": "알 수 없는 요청이에요."}
+diff --git a/honbap-vercel/agents/phone_app.py b/honbap-vercel/agents/phone_app.py
+index e2ac2e0..105ed3d 100644
+--- a/honbap-vercel/agents/phone_app.py
++++ b/honbap-vercel/agents/phone_app.py
+@@ -34,6 +34,7 @@ import store_photos
+ import rank
+ import menu_agent
+ import orphan_photos
++import feedback
+ import app_data
+ import price_agent
+ import real_stores
+@@ -277,7 +278,7 @@ class Handler(BaseHTTPRequestHandler):
+                   "/api/diary/load": diaries.load, "/api/diary/save": diaries.save,
+                   "/api/diary/private": diaries.save_private, "/api/diary/photo": diaries.upload,
+                   "/api/diary/remove": diaries.remove,
+-                  "/api/me": auth.me, "/api/logout": auth.logout, "/api/stats": auth.stats, "/api/members": diaries.members, "/api/admin/remove-account": diaries.remove_account, "/api/admin/orphan-photos": orphan_photos.handle, "/api/banner-design": banner_design.handle,
++                  "/api/me": auth.me, "/api/logout": auth.logout, "/api/stats": auth.stats, "/api/members": diaries.members, "/api/admin/remove-account": diaries.remove_account, "/api/admin/orphan-photos": orphan_photos.handle, "/api/feedback": feedback.handle, "/api/banner-design": banner_design.handle,
+                   "/api/login": lambda body: auth.login(body, local=self.is_local())}
+         if self.path not in routes or not self.host_ok() or not (same or origin in DEV_ORIGINS):
+             self.send_error(403)
+diff --git a/honbap-vercel/agents/test_feedback.py b/honbap-vercel/agents/test_feedback.py
+new file mode 100644
+index 0000000..7bd0405
+--- /dev/null
++++ b/honbap-vercel/agents/test_feedback.py
+@@ -0,0 +1,76 @@
++"""꼬밥이에게 말하기 시험 (인터넷 없이): python test_feedback.py"""
++import os
++import tempfile
++import unittest
++from unittest import mock
++
++import auth
++import diaries
++import feedback
++
++
++class FeedbackTest(unittest.TestCase):
++    def setUp(self):
++        folder = tempfile.TemporaryDirectory()
++        self.addCleanup(folder.cleanup)
++        self.dir = folder.name
++        patcher = mock.patch.dict(os.environ, {"ADMIN_EMAILS": "boss@example.com", "SESSION_SECRET": "",
++                                               "SUPABASE_URL": "", "SUPABASE_SERVICE_KEY": ""})
++        patcher.start()
++        self.addCleanup(patcher.stop)
++        auth._sessions.clear()
++        auth._sessions.update(a="a@example.com", b="b@example.com", boss="boss@example.com",
++                              guest="x" + auth.GUEST)
++
++    def call(self, token, action, now=1000.0, **more):
++        return feedback.handle({"token": token, "action": action, **more}, self.dir, now=now)
++
++    def test_user_sends_admin_replies_user_sees_reply_once(self):
++        self.assertTrue(self.call("a", "send", text="지도에서 가게를 누르면 멈춰요")["ok"])
++        self.assertEqual(self.call("boss", "count")["open"], 1)
++        listed = self.call("boss", "list")["items"]
++        self.assertEqual((len(listed), listed[0]["email"]), (1, "a@example.com"))
++        self.assertTrue(self.call("boss", "reply", now=2000.0, id=listed[0]["id"], text="고쳤어요, 고마워요!")["ok"])
++        self.assertEqual(self.call("boss", "count")["open"], 0)
++        self.assertEqual(self.call("a", "count")["new_replies"], 1)
++        mine = self.call("a", "mine", now=3000.0)["items"]
++        self.assertEqual(mine[0]["replies"][0]["text"], "고쳤어요, 고마워요!")
++        self.assertNotIn("email", mine[0])
++        self.assertEqual(self.call("a", "count")["new_replies"], 0)     # 한 번 보면 새 답장 표시가 사라짐
++
++    def test_others_cannot_read_or_reply(self):
++        self.call("a", "send", text="불편한 점이 있어요")
++        self.assertEqual(self.call("b", "mine")["items"], [])
++        self.assertFalse(self.call("b", "list")["ok"])
++        item = self.call("boss", "list")["items"][0]
++        self.assertFalse(self.call("b", "reply", id=item["id"], text="제가 답할게요")["ok"])
++        self.assertNotIn("open", self.call("b", "count"))
++
++    def test_guest_short_text_and_daily_limit(self):
++        self.assertFalse(self.call("guest", "send", text="손님도 보낼래요")["ok"])
++        self.assertFalse(self.call(None, "send", text="로그인 안 함")["ok"])
++        self.assertFalse(self.call("a", "send", text="짧아")["ok"])
++        for i in range(feedback.DAILY):
++            self.assertTrue(self.call("a", "send", now=1000.0 + i, text=f"불편한 점 {i}번이에요")["ok"])
++        self.assertFalse(self.call("a", "send", now=1100.0, text="하나 더 보낼게요")["ok"])
++        self.assertTrue(self.call("a", "send", now=1000.0 + 86400 + 10, text="다음 날 다시 보내요")["ok"])
++
++    def test_text_is_cut_and_bad_id_is_refused(self):
++        self.call("a", "send", text="가" * 5000)
++        item = self.call("boss", "list")["items"][0]
++        self.assertEqual(len(item["text"]), feedback.MAX_TEXT)
++        self.assertFalse(self.call("boss", "reply", id="../x", text="이상한 번호예요")["ok"])
++        self.assertTrue(self.call("boss", "done", id=item["id"], done=True)["ok"])
++        self.assertEqual(self.call("boss", "count")["open"], 0)
++
++    def test_withdraw_removes_my_requests(self):
++        self.call("a", "send", text="탈퇴하면 지워지나요?")
++        self.call("b", "send", text="저는 남아 있어야 해요")
++        self.assertTrue(diaries.withdraw({"token": "a", "confirm": True}, self.dir,
++                                         os.path.join(self.dir, "users.json"))["ok"])
++        left = self.call("boss", "list")["items"]
++        self.assertEqual([i["email"] for i in left], ["b@example.com"])
++
++
++if __name__ == "__main__":
++    unittest.main()

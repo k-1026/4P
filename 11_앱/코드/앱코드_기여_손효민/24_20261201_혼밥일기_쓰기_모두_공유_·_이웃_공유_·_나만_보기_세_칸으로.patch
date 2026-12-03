@@ -1,0 +1,42 @@
+커밋 dbc14c5 · 2026-12-01 16:19 · 손효민
+
+혼밥일기 쓰기: 모두 공유 · 이웃 공유 · 나만 보기 세 칸으로
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+---
+ honbap-live/index.html | 11 ++++++-----
+ 1 file changed, 6 insertions(+), 5 deletions(-)
+
+diff --git a/honbap-live/index.html b/honbap-live/index.html
+index 5bbf019..416388c 100644
+--- a/honbap-live/index.html
++++ b/honbap-live/index.html
+@@ -1351,9 +1351,9 @@ function openWrite(rid,editKey){
+       <div class="phbtns"><label class="opt">📷 지금 찍기<input type="file" accept="image/*" capture="environment" id="wCam" hidden></label><label class="opt">🖼 앨범에서 고르기<input type="file" accept="image/*" multiple id="wFile" hidden></label></div>
+       <small style="color:var(--sub)" id="wImgNote"></small></div>`
+       :`<div class="vhint">이 화면에서는 사진을 올릴 권한이 없어서 일기를 쓸 수 없어요. 공유한 분께 편집 권한을 요청해 주세요.</div>`}
+-    ${W.vis==='friends'?'<div class="vhint" id="wNbOnly">이 글은 예전에 이웃 공유로 써서 내가 이웃으로 추가한 사람에게만 보여요. <button type="button" class="help" id="wMakeAll">모두에게 공개로 바꾸기</button></div>':''}
++    
+       
+-    <div><label>누가 볼까요?</label><div class="opts" id="wVis"><button type="button" class="opt" data-pub="1">🌏 모두에게 공개</button><button type="button" class="opt" data-pub="0">🔒 나만 보기</button></div><small class="vhint" id="wVisNote" style="display:block"></small><label class="consent" id="wStoreRow"><input type="checkbox" id="wStore"><span>이 사진을 <b>가게 사진</b>으로 써도 좋아요 (선택)<br><small style="color:var(--sub)">직접 찍은 사진만, 다른 손님 얼굴이 나온 사진은 안 돼요. 관리자가 확인하면 닉네임 없이 가게 화면에 보여요. 체크를 풀거나 일기를 지우거나 탈퇴하면 내려가요.</small></span></label></div>
++    <div><label>누가 볼까요?</label><div class="opts" id="wVis"><button type="button" class="opt" data-v="all">🌏 모두 공유</button><button type="button" class="opt" data-v="friends">👥 이웃 공유</button><button type="button" class="opt" data-v="me">🔒 나만 보기</button></div><small class="vhint" id="wVisNote" style="display:block"></small><label class="consent" id="wStoreRow"><input type="checkbox" id="wStore"><span>이 사진을 <b>가게 사진</b>으로 써도 좋아요 (선택)<br><small style="color:var(--sub)">직접 찍은 사진만, 다른 손님 얼굴이 나온 사진은 안 돼요. 관리자가 확인하면 닉네임 없이 가게 화면에 보여요. 체크를 풀거나 일기를 지우거나 탈퇴하면 내려가요.</small></span></label></div>
+     <div class="wnote">📌 <b>유의사항</b><br>· 사진을 <b>1장 이상</b> 첨부해야 일기를 올릴 수 있어요.<br>· 일기를 쓰면 그 가게 방문으로 기록되고 밥톨이가 달려나가요. 같은 가게는 하루 한 번만 레벨에 세고, 일기를 지우면 함께 줄어요.</div>
+     <button class="cta" id="wSave" ${photoOK?'':'disabled'}>${old?'수정 완료':'일기 올리기'}</button>
+   </div>`);
+@@ -1378,11 +1378,12 @@ function openWrite(rid,editKey){
+   $('#wHits').onclick=e=>{const b=e.target.closest('[data-rid]');if(!b)return;W.rid=+b.dataset.rid;$('#wPlace').value=byId(W.rid).name;$('#wHits').innerHTML=''};
+   const drawVis=()=>{
+     $('#wStoreRow').hidden=!(W.pub&&W.vis==='all');
+-    $('#wVis').querySelectorAll('.opt').forEach(b=>b.classList.toggle('on',(b.dataset.pub==='1')===W.pub));
+-    $('#wVisNote').innerHTML=W.pub?(W.vis==='friends'?'내가 이웃으로 추가한 사람에게만 보여요.':'글·사진·별점이 다른 혼밥러에게 보여요.')
++    $('#wVis').querySelectorAll('.opt').forEach(b=>b.classList.toggle('on',b.dataset.v===(W.pub?W.vis:'me')));
++    const nb=(S.friends||[]).filter(k=>!String(k).startsWith('ex:')).length;   // 예시 혼밥러는 빼고
++    $('#wVisNote').innerHTML=W.pub?(W.vis==='friends'?(nb?`내가 이웃으로 추가한 ${nb}명에게만 보여요.`:'내가 이웃으로 추가한 사람에게만 보여요. <b>아직 이웃이 없어서</b> 지금은 나만 보여요 (피드에서 닉네임을 눌러 이웃 추가).'):'글·사진·별점이 다른 혼밥러에게 보여요.')
+       :'글과 사진은 <b>나만</b> 볼 수 있어요. 다만 <b>별점과 혼밥 포인트(태그)는 이름 없이 모아</b> 가게 평균 별점·태그 수·추천에 써요.';
+   };
+-  $('#wVis').querySelectorAll('.opt').forEach(b=>b.onclick=()=>{W.pub=b.dataset.pub==='1';drawVis()});drawVis();
++  $('#wVis').querySelectorAll('.opt').forEach(b=>b.onclick=()=>{W.pub=b.dataset.v!=='me';W.vis=W.pub?b.dataset.v:'all';drawVis()});drawVis();
+   $('#wStore').checked=W.storeOk;$('#wStore').onchange=e=>{W.storeOk=e.target.checked};
+   const drawLen=()=>{const n=W.text.trim().length;$('#wLen').textContent=n<MIN_TEXT?`${n}자 · ${MIN_TEXT}자 이상 써야 올릴 수 있어요`:`${n}자`};
+   $('#wText').oninput=e=>{W.text=e.target.value;drawLen()};drawLen();

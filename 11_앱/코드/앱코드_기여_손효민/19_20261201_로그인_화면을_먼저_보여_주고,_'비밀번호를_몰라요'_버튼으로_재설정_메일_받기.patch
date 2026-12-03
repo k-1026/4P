@@ -1,0 +1,47 @@
+커밋 9c20d81 · 2026-12-01 14:32 · 손효민
+
+로그인 화면을 먼저 보여 주고, '비밀번호를 몰라요' 버튼으로 재설정 메일 받기
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+---
+ honbap-live/index.html | 10 +++++-----
+ 1 file changed, 5 insertions(+), 5 deletions(-)
+
+diff --git a/honbap-live/index.html b/honbap-live/index.html
+index fb996dc..e31555e 100644
+--- a/honbap-live/index.html
++++ b/honbap-live/index.html
+@@ -1443,19 +1443,19 @@ async function tryLogin(body){
+ // 지메일 주소 + 이 앱의 비밀번호로 가입·로그인 (구글 로그인과는 따로인 계정). 비밀번호는 서버에 보내기만 하고 화면·저장소에 남기지 않는다
+ // 처음 들어온 사람이 많을 것을 생각해 가입 화면을 기본으로 보여 준다
+ function pwForm(cfg){
+-  return `<div class="pwbox"><p>또는 지메일 주소로 가입하고 시작해요</p>
++  return `<div class="pwbox"><p>또는 지메일 주소로 로그인</p>
+   <input type="email" id="pwEmail" placeholder="지메일 주소 (@gmail.com)" autocomplete="username" aria-label="지메일 주소">
+   <input type="password" id="pwPass" placeholder="이 앱 비밀번호 (8자 이상, 새로 만들기)" autocomplete="new-password" aria-label="비밀번호" maxlength="128">
+   <input type="password" id="pwPass2" placeholder="비밀번호 한 번 더" autocomplete="new-password" aria-label="비밀번호 확인" maxlength="128">
+   <input type="text" id="pwCode" placeholder="메일로 받은 인증 코드 6자리" inputmode="numeric" maxlength="6" aria-label="인증 코드" hidden>
+   <button type="button" class="cta" id="pwGo">가입하고 시작하기</button>
+   <button type="button" class="help" id="pwMode">이미 가입했어요 · 로그인</button>
+-  ${cfg.reset?'<button type="button" class="help" id="pwForgot" hidden>비밀번호를 잊으셨어요?</button>':''}
+-  <small id="pwNote"><b>구글 비밀번호를 넣지 마세요.</b> 이 앱에서만 쓸 새 비밀번호를 만드는 거예요. ${cfg.reset?'비밀번호를 잊으면 위의 "비밀번호를 잊으셨어요?"로 재설정 메일을 받을 수 있어요.':'확인 메일을 보내지 않고, 잊으면 되찾을 수 없어요.'} 같은 주소라도 구글 로그인과는 따로인 계정이에요.</small></div>`;
++  ${cfg.reset?'<button type="button" class="help" id="pwForgot" hidden>비밀번호를 몰라요</button>':''}
++  <small id="pwNote"><b>구글 비밀번호를 넣지 마세요.</b> 이 앱에서만 쓸 새 비밀번호를 만드는 거예요. ${cfg.reset?'비밀번호를 모르면 "비밀번호를 몰라요"를 눌러 그 지메일로 새 비밀번호를 만드는 링크를 받을 수 있어요.':'확인 메일을 보내지 않고, 잊으면 되찾을 수 없어요.'} 같은 주소라도 구글 로그인과는 따로인 계정이에요.</small></div>`;
+ }
+ async function forgotPassword(){
+   const email=$('#pwEmail').value.trim(),say=t=>{const m=$('#gateMsg');if(m)m.textContent=t};
+-  if(!/@gmail\.com$/i.test(email)){say('먼저 위에 지메일 주소를 적어 주세요.');return}
++  if(!/@gmail\.com$/i.test(email)){say('위 칸에 가입한 지메일 주소를 적고 다시 눌러 주세요.');$('#pwEmail').focus();return}
+   $('#pwForgot').disabled=true;
+   let r;try{r=await post('/api/reset-request',{email})}catch(e){r={ok:false,text:'서버에 연결하지 못했어요.'}}
+   say(r.text);
+@@ -1497,7 +1497,7 @@ function bindPw(cfg){
+   $('#pwGo').onclick=go;
+   ['#pwEmail','#pwPass','#pwPass2','#pwCode'].forEach(id=>$(id).onkeydown=e=>{if(e.key==='Enter')go()});
+   if($('#pwForgot'))$('#pwForgot').onclick=forgotPassword;
+-  setMode(true);
++  setMode(false);   // 로그인 화면을 먼저 보여 준다 (처음이면 아래 버튼으로 가입)
+ }
+ function showResetForm(token,email){
+   gate(`<p>새 비밀번호 만들기</p><p style="font-size:13px;color:var(--sub);word-break:break-all">${esc(email)}</p>

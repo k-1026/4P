@@ -1,0 +1,23 @@
+커밋 40a6173 · 2026-12-01 16:22 · 손효민
+
+앱 아이콘: 캐릭터를 크게(64%, 원형 아이콘 54%), 모서리 투명 없애기
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+---
+ honbap-live/sw.js | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/honbap-live/sw.js b/honbap-live/sw.js
+index 4b9bf96..82c959f 100644
+--- a/honbap-live/sw.js
++++ b/honbap-live/sw.js
+@@ -1,7 +1,7 @@
+ // 혼밥친구 서비스 워커: "홈 화면에 추가"가 뜨려면 최소한 이 파일이 있어야 한다.
+ // 화면(index.html)은 가게 수가 많아 자주 바뀌므로, 통째로 캐시해 두지 않고 그때그때 네트워크로 받는다.
+ // 대신 아이콘처럼 거의 안 바뀌는 파일만 짧게 캐시해 완전히 네트워크가 끊겼을 때도 설치한 모양은 뜨게 한다.
+-const CACHE = "honbap-shell-v1";
++const CACHE = "honbap-shell-v2";   // 12-01 아이콘 캐릭터 키움
+ const SHELL = ["/icons/icon-192.png", "/icons/icon-512.png"];
+ 
+ self.addEventListener("install", (event) => {

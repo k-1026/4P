@@ -1,0 +1,94 @@
+커밋 91d7ac2 · 2026-12-02 16:23 · 손효민
+
+Revert "Merge pull request #9 from 손효민/이재훈/사진정리-표확인"
+
+This reverts commit ca5f7080ee725e5659ca6adc3e12467d007dcb27, reversing
+changes made to 315922be43a81770f582bcc7717fdd068abc26c8.
+
+---
+ honbap-vercel/agents/orphan_photos.py | 28 +++-------------------------
+ honbap-vercel/agents/test_privacy.py  | 16 ----------------
+ 2 files changed, 3 insertions(+), 41 deletions(-)
+
+diff --git a/honbap-vercel/agents/orphan_photos.py b/honbap-vercel/agents/orphan_photos.py
+index 5f90a02..f72f4db 100644
+--- a/honbap-vercel/agents/orphan_photos.py
++++ b/honbap-vercel/agents/orphan_photos.py
+@@ -34,24 +34,9 @@ def _when(text):
+         return None
+ 
+ 
+-class TableDown(Exception):
+-    """앱 일기가 표(app.diary)로 옮겨졌는데 지금 그 표를 읽지 못한다"""
+-
+-
+-def _check_table():
+-    """앱 일기를 표로 옮긴 뒤(diarymove 표시)에는 표를 꼭 읽어야 한다. 못 읽으면 표 일기의 사진이
+-    '안 쓰는 사진'으로 보여 지워질 수 있으므로 멈춘다. 5분 기억은 버리고 지금 다시 확인한다"""
+-    if not store.cloud() or not store.get(diaries.MOVED):
+-        return
+-    diaries._one["ok"] = None
+-    if not diaries._table_on():
+-        raise TableDown("일기 표를 읽지 못해 사진 정리를 멈췄어요. 잠시 뒤 다시 해 주세요.")
+-
+-
+ def find(now=None):
+-    """(안 쓰는 공개 사진 이름들, 안 쓰는 나만 보기 사진 이름들, 쓰는 사진 수). 일기 표를 못 읽으면 TableDown"""
++    """(안 쓰는 공개 사진 이름들, 안 쓰는 나만 보기 사진 이름들, 쓰는 사진 수)"""
+     now = now or datetime.now(timezone.utc)
+-    _check_table()
+     used = diaries._photo_names(*diaries._read(diaries.DATA).values())
+     public = []
+     for row in store.list_photos():
+@@ -74,10 +59,7 @@ def handle(body):
+         return {"ok": False, "text": "관리자만 할 수 있어요."}
+     if not store.cloud():
+         return {"ok": False, "text": "배포 저장소에서만 써요."}
+-    try:
+-        public, private, used = find()
+-    except TableDown as error:
+-        return {"ok": False, "text": str(error)}
++    public, private, used = find()
+     if body.get("delete") is not True:
+         return {"ok": True, "used": used, "public": public, "private": private,
+                 "public_urls": [store.photo_base() + n for n in public]}   # 공개 사진만 미리보기 (나만 보기 사진은 보내지 않음)
+@@ -101,11 +83,7 @@ def main(argv):
+     if not store.cloud():
+         print("SUPABASE 설정이 없어요 (.env).")
+         return 1
+-    try:
+-        public, private, used = find()
+-    except TableDown as error:
+-        print(error)
+-        return 1
++    public, private, used = find()
+     print(f"일기에 쓰이는 사진: {used}장")
+     print(f"안 쓰는 공개 사진: {len(public)}장")
+     for name in public:
+diff --git a/honbap-vercel/agents/test_privacy.py b/honbap-vercel/agents/test_privacy.py
+index e2fabb8..428fc88 100644
+--- a/honbap-vercel/agents/test_privacy.py
++++ b/honbap-vercel/agents/test_privacy.py
+@@ -350,22 +350,6 @@ class OrphanPhotoTest(Cloud):
+         self.assertEqual(done["deleted"], [old])
+         self.assertEqual((old in self.photos, used in self.photos, new in self.photos), (False, True, True))
+ 
+-    def test_stops_when_diaries_moved_to_table_but_table_unreadable(self):
+-        """앱 일기를 표로 옮긴 뒤 표를 못 읽으면 목록도 지우기도 하지 않는다 (표 일기 사진을 지우지 않게)"""
+-        import orphan_photos
+-        token = auth._issue("a@example.com")
+-        os.environ["ADMIN_EMAILS"] = "a@example.com"
+-        old = "a" * 32 + ".jpg"
+-        self.photos[old] = b"x"
+-        self.rows[d.MOVED] = {"at": 1}
+-        listing = [{"name": old, "id": 1, "created_at": "2026-01-01T00:00:00Z"}]
+-        with mock.patch.object(store, "list_photos", return_value=listing):
+-            got = orphan_photos.handle({"token": token})
+-            done = orphan_photos.handle({"token": token, "delete": True, "names": [old]})
+-        self.assertEqual((got["ok"], done["ok"]), (False, False))
+-        self.assertIn("일기 표", got["text"])
+-        self.assertIn(old, self.photos)
+-
+ 
+ class AdminWithdrawTest(Local):
+     """관리자는 탈퇴하지 못한다 (12-01 팀 결정). 아무것도 지우지 않고 알려 준다"""

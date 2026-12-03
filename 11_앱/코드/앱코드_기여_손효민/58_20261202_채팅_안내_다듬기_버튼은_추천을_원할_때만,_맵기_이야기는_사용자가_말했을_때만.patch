@@ -1,0 +1,44 @@
+커밋 ba78e19 · 2026-12-02 19:38 · 손효민
+
+채팅 안내 다듬기: 버튼은 추천을 원할 때만, 맵기 이야기는 사용자가 말했을 때만
+
+- 실제 시험에서 '안녕'에도 '추천받기 버튼을 누르세요'라고 했는데 그때는 버튼이 뜨지 않았다. want_recommend일 때만 버튼을 말하게.
+- '국밥 먹고 싶어'에도 '맵기·양은 반영 못해요'를 꺼냈다. 사용자가 그런 바람을 말했을 때만 말하게.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+---
+ honbap-vercel/agents/gemini_chat.py | 7 ++++---
+ honbap-vercel/agents/test_gemini.py | 1 +
+ 2 files changed, 5 insertions(+), 3 deletions(-)
+
+diff --git a/honbap-vercel/agents/gemini_chat.py b/honbap-vercel/agents/gemini_chat.py
+index 6d5c0c4..e32a592 100644
+--- a/honbap-vercel/agents/gemini_chat.py
++++ b/honbap-vercel/agents/gemini_chat.py
+@@ -25,9 +25,10 @@ CATEGORIES = list(real_stores.CATEGORIES)
+ SYSTEM = ("너는 혼밥 식당 추천 앱 '혼밥친구' 채팅의 도우미야. 사용자의 말에 한국어로 다섯 문장 안에서 쉽게 답해. "
+           "앱과 상관없는 질문에도 아는 대로 바로 답하고, 답 끝에 점심 권유를 덧붙이지 마. 모르면 모른다고 말해. 식당 이름·가격·영업시간처럼 확인할 수 없는 정보는 지어내지 마. "
+           "가게 추천은 앱의 밥톨이들이 하니까 네가 식당을 고르지 마. "
+-          "너는 이미 혼밥친구 앱 안에 있어. '앱에서 찾아보세요'·'검색해 보세요'라고 하지 말고, 추천을 원하면 아래 '추천받기' 버튼을 누르라고 해. "
+-          "앱이 추천에 반영하는 것은 아래 음식 종류·업종·예산뿐이야. 맵기·양·분위기처럼 그 밖의 바람은 '골라 드릴게요'라고 약속하지 말고, "
+-          "아직 추천에 반영하지 못한다고 솔직히 말해. "
++          "너는 이미 혼밥친구 앱 안에 있어. '앱에서 찾아보세요'·'검색해 보세요'라고 하지 마. "
++          "want_recommend가 true일 때만 '아래 추천받기 버튼을 누르면 밥톨이들이 골라 줘요'라고 한 번 말하고, 아닐 때는 버튼 이야기를 하지 마. "
++          "앱이 추천에 반영하는 것은 아래 음식 종류·업종·예산뿐이야. 사용자가 맵기·양·분위기처럼 그 밖의 바람을 직접 말했을 때만, "
++          "'골라 드릴게요'라고 약속하지 말고 아직 추천에 반영하지 못한다고 짧게 말해. 사용자가 말하지 않았으면 그런 이야기는 꺼내지 마. "
+           "반드시 JSON 객체 하나로만 답해: "
+           '{"answer": "답", "want_recommend": 가게나 점심 추천을 원하면 true, '
+           '"likes": [지금 먹고 싶거나 좋아한다고 말한 음식 종류], '
+diff --git a/honbap-vercel/agents/test_gemini.py b/honbap-vercel/agents/test_gemini.py
+index f67dc7a..fd88251 100644
+--- a/honbap-vercel/agents/test_gemini.py
++++ b/honbap-vercel/agents/test_gemini.py
+@@ -131,6 +131,7 @@ class GeminiTest(unittest.TestCase):
+     def test_no_empty_promises(self):
+         """앱이 반영하지 못하는 바람(맵기 등)은 약속하지 않고, 앱 안이니 '추천받기' 버튼을 알려 주라고 한다"""
+         self.assertIn("약속하지 말고", g.SYSTEM)
++        self.assertIn("want_recommend가 true일 때만", g.SYSTEM)                 # 버튼이 안 뜰 때는 버튼 이야기를 하지 않게
+         self.assertIn("추천받기", g.SYSTEM)
+ 
+ 

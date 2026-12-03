@@ -1,0 +1,537 @@
+커밋 b1d84c8 · 2026-12-03 11:20 · 손효민
+
+화면 다듬기(채팅·일기·댓글·잘림) + 관리자에게 말하기 사진(새 방침 뒤 켜짐)
+
+- AI 채팅: 말풍선 작게, 아래 입력칸에 가리지 않게 여백(입력칸 높이 따라감), 빠른 버튼 4칸
+- 빠르게 스크롤할 때 화면 전체가 끌려가지 않게(overscroll 막기)
+- 시트·안내 상자 좌우 여백, 가장자리 잘림 고침
+- 혼밥일기: 이름·시간 두 줄로, '✏ 수정' 알약 버튼, 댓글 줄 정리, 입력칸 16px(눌러도 확대 안 됨)
+- 관리자에게 말하기: 사진 3장까지(JPG·PNG, 1.5MB). 공개 저장함 아님, 기한 있는 주소로 나와 운영자만
+  개인정보처리방침 2026-12-04판이 적용되면(정책 버전 >= 2026-12-04) 버튼이 켜짐
+- 개인정보처리방침 12-04판 준비
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+---
+ honbap-live/index.html                | 126 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++------------
+ honbap-live/privacy.html              |  11 ++++---
+ honbap-vercel/agents/feedback.py      | 113 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++----
+ honbap-vercel/agents/phone_app.py     |   5 ++-
+ honbap-vercel/agents/test_feedback.py |  45 +++++++++++++++++++++++++++
+ 5 files changed, 269 insertions(+), 31 deletions(-)
+
+diff --git a/honbap-live/index.html b/honbap-live/index.html
+index feab33f..c629ee3 100644
+--- a/honbap-live/index.html
++++ b/honbap-live/index.html
+@@ -1374,7 +1374,7 @@ function postHTML(p){
+   return `<div class="post dk" data-k="${esc(p.key)}">
+     <div class="post-h"><button type="button" class="pav who" data-act="who" aria-label="${esc(p.nick)} 프로필 보기">${avHTML(p.photo,p.av)}</button>
+       <div><h5><span class="who" data-act="who">${esc(p.nick)}</span> ${p.lvl?`<span class="lvbadge" title="${lvName(p.lvl)}">${lvEmo(p.lvl)} Lv.${p.lvl}</span>`:''}${p.vis==='me'?'<span class="private">🔒 나만 보기</span>':p.vis==='friends'?'<span class="private nbtag">👥 이웃 공유</span>':''}${p.example?'<span class="private">예시</span>':''}</h5><small>${ago(p.ts)}${p.mine?' · 내 일기':''}</small></div>
+-      ${p.mine&&canWrite()?`<button class="menu-b" data-act="edit">수정</button>`:''}
++      ${p.mine&&canWrite()?`<button class="menu-b" data-act="edit" aria-label="일기 수정">✏ 수정</button>`:''}
+       ${canMod?`<button class="menu-b" data-act="mod">내리기</button>`:''}
+       ${!p.mine?`<button class="nbbtn ${isNb(p)?'on':''}" data-act="nb">${isNb(p)?'✓ 이웃':'+ 이웃'}</button>`:''}
+       </div>
+@@ -1390,7 +1390,7 @@ function postHTML(p){
+       <button style="margin-left:auto" data-act="save">${S.saved.includes(r.id)?'♥ 찜함':'♡ 식당 찜'}</button>
+     </div>
+     <div class="cmts" id="cm-${d}">
+-      ${cm.map(c=>`<div class="cmt"><b>${esc(c.nick)}</b>${esc(c.text)}</div>`).join('')||'<div class="cmt" style="opacity:.7">첫 댓글을 남겨보세요</div>'}
++      ${cm.map(c=>`<div class="cmt"><b>${esc(c.nick)}</b><span>${esc(c.text)}</span></div>`).join('')||'<div class="cmt cmt-empty">첫 댓글을 남겨보세요</div>'}
+       ${canWrite()?`<div class="cmt-in"><input id="ci-${d}" maxlength="200" placeholder="댓글 달기…" data-act="cmtin"><button data-act="cmtsend">등록</button></div>`:''}
+     </div></div>`;
+ }
+@@ -1707,7 +1707,7 @@ async function googleSignedIn(credential){
+    첫 화면은 회원가입·로그인 두 버튼. 회원가입은 필수 동의 3개를 먼저 받아야 구글 버튼이 켜진다.
+    로그인했는데 동의 기록이 없으면(가입하지 않은 계정) 들어가기 전에 같은 동의를 받고, 취소하면 방금 생긴 계정을 지운다.
+    서버도 동의 기록이 없으면 들이지 않는다(need_consent). */
+-let GMODE='login',GCFG=null,GSI=null,JUST_JOINED=false;
++let GMODE='login',GCFG=null,GSI=null,JUST_JOINED=false,AUTHCFG=null;
+ const CONSENTS=[
+   ['privacy','[필수] 개인정보 수집·이용','구글 이메일·이름, 닉네임, 혼밥일기·사진·찜을 로그인과 일기·추천에 써요. 탈퇴하면 바로 지워요.','#collect'],
+   ['ai','[필수] AI 추천에 보내는 내용','추천 설명과 채팅 답을 만들려고 입력한 말, 고른 조건, 가게 정보를 AI 회사에 보내요. 이름·이메일은 보내지 않아요.','#ai'],
+@@ -1873,7 +1873,7 @@ async function startAuth(){
+   if(!AUTH)gate('<p>불러오는 중…</p>');
+   let cfg;
+   try{
+-    cfg=await(await fetch(apiUrl('/api/auth-config'))).json();
++    cfg=await(await fetch(apiUrl('/api/auth-config'))).json();AUTHCFG=cfg;
+     try{await startSupabase(cfg)}catch(e){}   // 못 불러와도 이미 로그인한 사람은 아래에서 그대로 들어온다
+     if(AUTH){const me=await post('/api/me',{token:AUTH.token});
+       if(me.ok){keepAuth({...AUTH,admin:me.admin});$('#authGate')?.remove();renderMy();loadQuota();initShared();return}
+@@ -1962,6 +1962,12 @@ async function loadStats(){
+ }
+ /* ---------- 관리자에게 말하기 (불편한 점 보내기 → 관리자 답장) ---------- */
+ const FB_IMG=()=>(typeof BOBIMG!=='undefined'&&BOBIMG[1])||'';
++const FB_MAX=3;   // 관리자에게 말하기 사진 수 (서버 feedback.MAX_PHOTOS와 같다)
++// 사진은 개인정보처리방침 12-04판부터 (서버 feedback.PHOTO_POLICY와 같다). 팀이 Supabase 판을 바꾸면 저절로 켜진다
++const FB_PHOTO_FROM='2026-12-04';
++const fbPhotoOn=()=>!!AUTHCFG&&(!AUTHCFG.supabase||String(AUTHCFG.policy||'')>=FB_PHOTO_FROM);
++// 서버가 서명해 준 주소만 쓴다 (보낸 사람과 관리자만 받는다). 누르면 크게 열린다
++const fbPics=(list,left)=>(list||[]).filter(u=>/^\/api\/fbphoto\//.test(u)).length?`<div class="fb-pics${left?' l':''}">${list.filter(u=>/^\/api\/fbphoto\//.test(u)).map((u,i)=>`<a href="${esc(apiUrl(u))}" target="_blank" rel="noopener"><img src="${esc(apiUrl(u))}" alt="첨부 사진 ${i+1}" loading="lazy"></a>`).join('')}</div>`:'';
+ const fbTime=t=>{const d=new Date(t*1000);return `${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`};
+ function fbBubble(who,text,t,me,face){
+   const img=face&&FB_IMG()?`<img src="${FB_IMG()}" alt="삼김이" style="width:30px;height:30px;object-fit:contain;flex:none">`:'';
+@@ -1980,18 +1986,29 @@ async function feedbackSheet(){
+   let r;try{r=await post('/api/feedback',{token:AUTH&&AUTH.token,action:'mine'})}catch(e){r={ok:false,text:'서버에 연결하지 못했어요.'}}
+   if(!r.ok){$('#sheetBody').innerHTML=`<div class="vhint" style="margin-top:0">${esc(r.text||'불러오지 못했어요.')}</div>`;return}
+   const items=r.items||[];
+-  $('#sheetBody').innerHTML=`<div style="display:flex;gap:10px;align-items:center">${FB_IMG()?`<img src="${FB_IMG()}" alt="삼김이" style="width:46px;height:46px;object-fit:contain">`:''}<div class="vhint" style="margin:0;flex:1">쓰다가 불편한 점, 틀린 가게 정보, 바라는 기능을 알려 주세요. 관리자가 읽고 여기로 답장해요.</div></div>
+-    <textarea id="fbText" maxlength="1000" placeholder="예: 지도에서 가게를 누르면 화면이 멈춰요" style="width:100%;min-height:96px;margin-top:10px;border:1px solid var(--line);border-radius:12px;padding:10px;font-size:13.5px;resize:vertical"></textarea>
++  $('#sheetBody').innerHTML=`<div class="sbody"><div style="display:flex;gap:10px;align-items:center">${FB_IMG()?`<img src="${FB_IMG()}" alt="삼김이" style="width:46px;height:46px;object-fit:contain">`:''}<div class="vhint" style="margin:0;flex:1">쓰다가 불편한 점, 틀린 가게 정보, 바라는 기능을 알려 주세요.${fbPhotoOn()?' 화면을 찍은 사진도 함께 보낼 수 있어요.':''} 관리자가 읽고 여기로 답장해요.</div></div>
++    <textarea id="fbText" class="fb-text" maxlength="1000" placeholder="예: 지도에서 가게를 누르면 화면이 멈춰요"></textarea>
+     <small id="fbLen" style="color:var(--sub)">0자 · 5자 이상</small>
+-    <button type="button" class="cta" id="fbSend" style="margin-top:8px">보내기</button>
+-    ${items.length?'<h5 style="margin:16px 0 4px">보낸 이야기</h5>':''}
+-    ${items.map(it=>`<div class="mycard" style="margin:8px 0;padding:10px 12px">${fbBubble('나',it.text,it.ts,true,false)}${(it.replies||[]).map(x=>fbBubble('관리자의 답장',x.text,x.ts,false,true)).join('')}${(it.replies||[]).length?'':'<small style="color:var(--sub)">관리자가 아직 읽는 중이에요</small>'}</div>`).join('')}`;
++    ${fbPhotoOn()?`<div class="fb-photos" id="fbPhotos"></div>
++    <input type="file" id="fbFile" accept="image/*" multiple hidden>
++    <small class="fb-note">사진은 ${FB_MAX}장까지 · 보낸 사람과 관리자만 볼 수 있어요. 다른 사람의 얼굴·개인정보가 나오지 않게 해 주세요.</small>`:''}
++    <button type="button" class="cta" id="fbSend" style="margin-top:10px">보내기</button>
++    ${items.length?'<h5 style="margin:18px 0 4px">보낸 이야기</h5>':''}
++    ${items.map(it=>`<div class="mycard fb-item">${fbBubble('나',it.text,it.ts,true,false)}${fbPics(it.photos)}${(it.replies||[]).map(x=>fbBubble('관리자의 답장',x.text,x.ts,false,true)).join('')}${(it.replies||[]).length?'':'<small style="color:var(--sub)">관리자가 아직 읽는 중이에요</small>'}</div>`).join('')}</div>`;
+   const t=$('#fbText'),len=()=>{$('#fbLen').textContent=`${t.value.trim().length}자 · 5자 이상`};t.oninput=len;
++  const pics=[];
++  const drawPics=()=>{$('#fbPhotos').innerHTML=pics.map((u,i)=>`<span class="fb-ph"><img src="${u}" alt="보낼 사진 ${i+1}"><button type="button" data-i="${i}" aria-label="사진 ${i+1} 빼기">✕</button></span>`).join('')
++      +(pics.length<FB_MAX?`<button type="button" class="fb-add" id="fbAdd">📷<small>사진 ${pics.length}/${FB_MAX}</small></button>`:'');
++    $('#fbPhotos').querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{pics.splice(+b.dataset.i,1);drawPics()});
++    const add=$('#fbAdd');if(add)add.onclick=()=>$('#fbFile').click()};
++  if($('#fbFile'))$('#fbFile').onchange=e=>{const files=[...(e.target.files||[])].filter(f=>/^image\//.test(f.type)).slice(0,FB_MAX-pics.length);e.target.value='';
++    files.forEach(f=>resizeImg(f,u=>{if(pics.length<FB_MAX){pics.push(u);drawPics()}}))};
++  if($('#fbPhotos'))drawPics();
+   $('#fbSend').onclick=async()=>{
+     const text=t.value.trim();if(text.length<5){snack('5자 이상 적어 주세요');return}
+-    $('#fbSend').disabled=true;
+-    let d;try{d=await post('/api/feedback',{token:AUTH&&AUTH.token,action:'send',text})}catch(e){d={ok:false,text:'서버에 연결하지 못했어요.'}}
+-    if(!d.ok){$('#fbSend').disabled=false;snack(d.text||'보내지 못했어요');return}
++    $('#fbSend').disabled=true;$('#fbSend').textContent=pics.length?'사진과 함께 보내는 중…':'보내는 중…';
++    let d;try{d=await post('/api/feedback',{token:AUTH&&AUTH.token,action:'send',text,photos:pics})}catch(e){d={ok:false,text:'서버에 연결하지 못했어요.'}}
++    if(!d.ok){$('#fbSend').disabled=false;$('#fbSend').textContent='보내기';snack(d.text||'보내지 못했어요');return}
+     snack('관리자에게 보냈어요');feedbackSheet();
+   };
+   loadFeedbackBadge();
+@@ -2002,14 +2019,14 @@ async function feedbackAdmin(){
+   let r;try{r=await post('/api/feedback',{token:AUTH&&AUTH.token,action:'list'})}catch(e){r={ok:false,text:'서버에 연결하지 못했어요.'}}
+   if(!r.ok){$('#sheetBody').innerHTML=`<div class="vhint" style="margin-top:0">${esc(r.text||'불러오지 못했어요.')}</div>`;return}
+   const items=r.items||[],open=items.filter(it=>!it.done).length;
+-  $('#sheetBody').innerHTML=`<div class="vhint" style="margin-top:0">받은 이야기 <b>${items.length}</b>개 · 답을 기다리는 것 <b>${open}</b>개<br><small>답장은 사용자에게 "관리자의 답장"으로 보여요.</small></div>`
++  $('#sheetBody').innerHTML=`<div class="sbody"><div class="vhint" style="margin-top:0">받은 이야기 <b>${items.length}</b>개 · 답을 기다리는 것 <b>${open}</b>개<br><small>답장은 사용자에게 "관리자의 답장"으로 보여요.</small></div>`
+     +(items.length?items.map(it=>`<div class="mycard" style="margin:10px 0;padding:10px 12px;${it.done?'opacity:.8':''}">
+       <small style="color:var(--sub)">${esc(it.email||'')} · ${fbTime(it.ts)} ${it.done?'<span class="pill2 ok">처리됨</span>':'<span class="pill2 no">답 기다림</span>'}</small>
+-      ${fbBubble('사용자',it.text,it.ts,false,false)}
++      ${fbBubble('사용자',it.text,it.ts,false,false)}${fbPics(it.photos,true)}
+       ${(it.replies||[]).map(x=>fbBubble('나(관리자)',x.text,x.ts,true,false)).join('')}
+       <textarea data-fbr="${esc(it.id)}" maxlength="1000" placeholder="답장 쓰기" style="width:100%;min-height:60px;margin-top:6px;border:1px solid var(--line);border-radius:10px;padding:8px;font-size:13px"></textarea>
+       <div style="display:flex;gap:6px;margin-top:6px"><button type="button" class="cta" data-fbsend="${esc(it.id)}" style="flex:1;padding:9px">답장 보내기</button><button type="button" class="cta ghost" data-fbdone="${esc(it.id)}" data-v="${it.done?0:1}" style="flex:1;padding:9px">${it.done?'다시 열기':'처리됨으로'}</button></div></div>`).join('')
+-      :'<div class="vhint">아직 받은 이야기가 없어요</div>');
++      :'<div class="vhint">아직 받은 이야기가 없어요</div>')+'</div>';
+   document.querySelectorAll('[data-fbsend]').forEach(b=>b.onclick=async()=>{
+     const id=b.dataset.fbsend,text=(document.querySelector(`[data-fbr="${id}"]`).value||'').trim();
+     if(text.length<5){snack('답장을 5자 이상 적어 주세요');return}
+@@ -2028,9 +2045,9 @@ async function orphanPhotos(){
+   if(!r.ok){$('#sheetBody').innerHTML=`<div class="vhint" style="margin-top:0">${esc(r.text||'불러오지 못했어요.')}</div>`;return}
+   const pub=r.public||[],priv=r.private||[],names=[...pub,...priv];
+   const thumbs=(r.public_urls||[]).filter(okImg).map(u=>`<img src="${esc(u)}" alt="안 쓰는 사진" style="width:64px;height:64px;object-fit:cover;border-radius:8px">`).join('');
+-  $('#sheetBody').innerHTML=`<div class="vhint" style="margin-top:0">일기에 쓰이는 사진 <b>${+r.used||0}</b>장 · 어느 일기에도 없는 사진 <b>${names.length}</b>장 (공개 ${pub.length} · 나만 보기 ${priv.length})<br><small>방금 올려 아직 일기 저장 전일 수 있는 1시간 안의 사진은 빼고 보여 줘요. 나만 보기 사진은 열어 보지 않아요.</small></div>`
++  $('#sheetBody').innerHTML=`<div class="sbody"><div class="vhint" style="margin-top:0">일기에 쓰이는 사진 <b>${+r.used||0}</b>장 · 어느 일기에도 없는 사진 <b>${names.length}</b>장 (공개 ${pub.length} · 나만 보기 ${priv.length})<br><small>방금 올려 아직 일기 저장 전일 수 있는 1시간 안의 사진은 빼고 보여 줘요. 나만 보기 사진은 열어 보지 않아요.</small></div>`
+     +(thumbs?`<div style="display:flex;flex-wrap:wrap;gap:6px;margin:10px 0">${thumbs}</div>`:'')
+-    +(names.length?`<button type="button" class="cta" id="orphanGo" style="margin-top:8px">${names.length}장 지우기</button>`:'<div class="vhint">정리할 사진이 없어요 👍</div>');
++    +(names.length?`<button type="button" class="cta" id="orphanGo" style="margin-top:8px">${names.length}장 지우기</button>`:'<div class="vhint">정리할 사진이 없어요 👍</div>')+'</div>';
+   if(!names.length)return;
+   $('#orphanGo').onclick=()=>askConfirm('사진을 지울까요?',`어느 일기에도 연결되지 않은 사진 <b>${names.length}장</b>을 지워요. <b>되돌릴 수 없어요.</b>`,'지우기',async()=>{
+     let d;try{d=await post('/api/admin/orphan-photos',{token:AUTH&&AUTH.token,delete:true,names})}catch(e){d={ok:false,text:'서버에 연결하지 못했어요.'}}
+@@ -2807,7 +2824,7 @@ function handleCrew(q){
+ const inp2=$('#chatIn');
+ inp2.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){handleCrew(inp2.value);inp2.value=''}};
+ $('#sendBtn').onclick=()=>{handleCrew(inp2.value);inp2.value='';inp2.focus()};
+-$('#qchips').innerHTML=['🍽 음식 종류 바꾸기','💰 예산 바꾸기','🏅 순위 바꾸기','📍 위치 다시 가져오기'].map(q=>`<button class="qc">${q}</button>`).join('');
++$('#qchips').innerHTML=[['🍽 음식 종류','음식 종류 바꾸기'],['💰 예산','예산 바꾸기'],['🏅 순위','순위 바꾸기'],['📍 위치','위치 다시 가져오기']].map(([q,l])=>`<button class="qc" aria-label="${l}" title="${l}">${q}</button>`).join('');
+ document.querySelectorAll('#qchips .qc').forEach((b,i)=>b.onclick=()=>act(['cat','budget','rank','loc'][i]));
+ inp2.placeholder='예: 8천원 이하로 / 중식으로';
+ 
+@@ -3435,4 +3452,75 @@ body{background:#f4f1ed}
+ .mcard.ad .adtag{vertical-align:2px;margin-right:2px}
+ .rankhint{margin:8px 0 6px;font-size:12.5px;color:var(--brand-dark,#d94a0c)}
+ </style>
+-
++<style id="fix-1203">
++/* 12-03 사용자 의견 반영: 채팅 말풍선·스크롤·가장자리·혼밥일기 이름/수정/댓글·문의 사진 */
++html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
++.scroll,.sheet-b{overscroll-behavior:contain}
++.sbody{padding:0 18px}
++.sheet-b>.vhint{margin-left:18px;margin-right:18px}
++.locask{padding:0 18px}
++/* 혼밥일기 카드 머리: 이름 · 레벨 / 시간, 오른쪽 버튼 */
++.post-h .who{margin:0}
++.post-h>div{flex:1;min-width:0}
++.post-h h5{flex-wrap:wrap;gap:4px 6px;line-height:1.35}
++.post-h span.who{display:inline;font-size:14.5px;font-weight:800;color:var(--text);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
++.post-h small{display:block;margin-top:2px;font-size:12px;line-height:1.4}
++.post-h .pav{width:40px;height:40px}
++.post.dk .menu-b,.post.dk .nbbtn{flex:none;display:inline-flex;align-items:center;gap:4px;min-height:34px;padding:0 14px;border-radius:999px;font-size:13px;font-weight:700;border:1px solid var(--line);background:#fff;color:var(--text)}
++.post.dk .menu-b{margin-left:auto}.post.dk .menu-b+.menu-b,.post.dk .nbbtn+.menu-b{margin-left:6px}
++.post.dk .menu-b .ic{width:15px;height:15px;margin:0}
++.post.dk .nbbtn{color:var(--brand);border-color:var(--brand)}
++.post.dk .nbbtn.on{background:var(--brand);color:#fff}
++/* 댓글: 가장자리 여백, 이름과 글 나눔, 입력칸은 확대되지 않게 16px */
++.post.dk .cmts{margin:8px 12px 12px;padding:2px 14px 14px;border-radius:16px}
++.post.dk .cmt{display:flex;gap:8px;align-items:baseline;font-size:13.5px;line-height:1.55;padding:10px 0;border-bottom:1px solid var(--line)}
++.post.dk .cmt b{flex:none;max-width:38%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:0;font-size:13px}
++.post.dk .cmt span{flex:1;min-width:0;word-break:break-word;white-space:pre-wrap}
++.post.dk .cmt.cmt-empty{color:var(--sub);border-bottom:0}
++.post.dk .cmt-in{margin-top:12px;gap:8px;align-items:center}
++.post.dk .cmt-in input{min-width:0;height:42px;padding:0 14px;border-radius:21px;background:#fff;font-size:16px}
++.post.dk .cmt-in button{flex:none;height:42px;padding:0 16px;border-radius:21px;font-size:14px;font-weight:700}
++/* 관리자에게 말하기 사진 */
++.fb-text{display:block;width:100%;min-height:110px;margin-top:12px;border:1px solid var(--line);border-radius:14px;padding:12px;font:inherit;font-size:15px;line-height:1.6;resize:vertical}
++.fb-photos{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
++.fb-ph{position:relative;width:76px;height:76px}
++.fb-ph img{width:100%;height:100%;object-fit:cover;border-radius:12px;border:1px solid var(--line)}
++.fb-ph button{position:absolute;top:-6px;right:-6px;width:24px;height:24px;border-radius:50%;border:0;background:rgba(33,25,18,.75);color:#fff;font-size:12px;line-height:24px;cursor:pointer}
++.fb-add{width:76px;height:76px;border:1px dashed #cdbfb3;border-radius:12px;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:20px;color:var(--sub);cursor:pointer;font-family:inherit}
++.fb-add small{font-size:11px}
++.fb-note{display:block;margin-top:6px;font-size:11.5px;color:var(--sub);line-height:1.5}
++.fb-item{margin:10px 0!important;padding:12px 14px!important}
++.fb-pics{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 6px;justify-content:flex-end}
++.fb-pics.l{justify-content:flex-start}
++.fb-pics img{width:84px;height:84px;object-fit:cover;border-radius:10px;border:1px solid var(--line);display:block}
++@media (max-width:520px){
++  /* 화면 전체가 같이 끌려 내려가지 않게: 바깥 문서는 움직이지 않고 안쪽만 스크롤 */
++  html,body{height:100%;overflow:hidden;overscroll-behavior:none}
++  /* 아이폰은 16px보다 작은 입력칸을 누르면 화면을 확대한다 */
++  input,textarea,select{font-size:16px!important}
++  /* 채팅: 말풍선을 조금 작게, 아래 입력칸에 가리지 않게 (--barH는 아래 칸 높이를 재서 넣는다) */
++  .chat{padding:22px 18px;gap:16px}
++  .msg{max-width:92%;padding:13px 16px;font-size:14.5px;line-height:1.7;border-radius:18px}
++  .who{margin-bottom:-8px}
++  .scroll.home{padding-bottom:calc(var(--barH,220px) + 24px)}
++  .homebar{padding-top:10px}
++  .qchips{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:0 16px 10px;overflow:visible}
++  .qc{display:flex;align-items:center;justify-content:center;gap:3px;padding:9px 2px;font-size:12px;border-radius:14px;min-width:0;overflow:hidden;white-space:nowrap}
++  .qc .ic{width:14px;height:14px;margin:0;flex:none}
++  .chat-in{gap:8px;padding:0 16px 12px}
++  .chat-in input{height:46px;padding:0 16px}
++  .chat-in button{flex:none;padding:0 18px}
++  .post{margin-left:16px!important;margin-right:16px!important}
++  .locask .row2{gap:10px}
++}
++</style>
++<script>
++/* 아래 입력칸 + 메뉴 높이를 재서 채팅 아래 여백으로 쓴다 (기기·글자 크기마다 높이가 달라서) */
++(function(){
++  const ph=document.querySelector('.phone'),hb=document.querySelector('.homebar'),nv=document.querySelector('nav');
++  if(!ph||!hb||!nv)return;
++  const set=()=>ph.style.setProperty('--barH',(hb.offsetHeight+nv.offsetHeight)+'px');
++  if(window.ResizeObserver){const ro=new ResizeObserver(set);ro.observe(hb);ro.observe(nv)}
++  window.addEventListener('resize',set);set();
++})();
++</script>
+diff --git a/honbap-live/privacy.html b/honbap-live/privacy.html
+index 2ecdfc6..f01d93f 100644
+--- a/honbap-live/privacy.html
++++ b/honbap-live/privacy.html
+@@ -26,7 +26,7 @@ a{color:var(--clay)}
+ <body>
+ <main>
+ <h1>개인정보처리방침</h1>
+-<p class="meta">혼밥친구(앱) — 대구 동성로 혼밥 식당 추천 서비스<br>시행일: 2026-12-03</p>
++<p class="meta">혼밥친구(앱) — 대구 동성로 혼밥 식당 추천 서비스<br>시행일: 2026-12-04</p>
+ 
+ 
+ <section>
+@@ -46,7 +46,7 @@ a{color:var(--clay)}
+ <tr><td>직접 입력할 때</td><td>닉네임, 프로필 그림·사진, MBTI(앱), 좋아하는 음식(취향), 알림 설정</td></tr>
+ <tr><td>혼밥일기를 쓸 때</td><td>가게, 먹은 날, 별점, 고른 포인트(예: 1인석 있음), 글, 사진, 쓴 돈, 공개 범위</td></tr>
+ <tr><td>앱을 쓸 때</td><td>찜한 가게, 방문 기록, 이웃, 공감·댓글·공유, AI 채팅 하루 사용 횟수</td></tr>
+-<tr><td>앱에서 ‘관리자에게 말하기’를 쓸 때</td><td>보낸 글과 보낸 시각, 관리자의 답장과 답장 시각, 처리했는지 여부. 누가 보냈는지 알 수 있게 계정 이메일과 함께 둡니다.</td></tr>
++<tr><td>앱에서 ‘관리자에게 말하기’를 쓸 때</td><td>보낸 글과 보낸 시각, 직접 골라 붙인 사진(골랐을 때만, 3장까지), 관리자의 답장과 답장 시각, 처리했는지 여부. 누가 보냈는지 알 수 있게 계정 이메일과 함께 둡니다.</td></tr>
+ <tr><td>앱을 열고 누를 때 (로그인과 상관없이)</td><td>이용 통계: 화면을 연 시각, 연 가게와 누른 버튼(추천 결과, 찜, 길찾기, 광고), 들어온 사이트의 주소 이름(예: instagram.com)과 홍보 링크 꼬리표(utm), 이 브라우저에 둔 무작위 번호. 계정·이메일·이름·위치·검색어와 연결하지 않습니다.</td></tr>
+ </table>
+ <p>비밀번호는 받지 않습니다. 로그인은 구글이 확인합니다.</p>
+@@ -77,7 +77,7 @@ a{color:var(--clay)}
+ <tr><td>찜, 취향, 알림 설정</td><td>나만</td></tr>
+ <tr><td>방문 기록</td><td>나만 (다른 사람에게는 방문 횟수만 보입니다)</td></tr>
+ <tr><td>구글 이메일·이름</td><td>나, 운영자(사용자 목록)</td></tr>
+-<tr><td>‘관리자에게 말하기’로 보낸 글과 답장</td><td>나, 운영자</td></tr>
++<tr><td>‘관리자에게 말하기’로 보낸 글·사진과 답장</td><td>나, 운영자 (사진은 공개 사진 저장함에 두지 않고, 기한이 있는 주소로 나와 운영자에게만 보여 줍니다)</td></tr>
+ </table>
+ <p>로그인하지 않은 사람은 일기와 프로필을 볼 수 없습니다.</p>
+ </section>
+@@ -90,7 +90,7 @@ a{color:var(--clay)}
+ <li>탈퇴 버튼을 누르면 "정말 탈퇴할까요?"를 한 번 묻고, 확인하면 바로 지웁니다. 되돌릴 수 없습니다.</li>
+ <li>탈퇴하면 계정, 프로필, 취향, 찜, 방문 기록, 이웃(다른 사람의 이웃 목록에 있는 나 포함), 내가 쓴 공감·댓글, 내 일기에 달린 공감·댓글, <b>모든 혼밥일기</b>(모두·이웃·나만 보기)를 바로 지웁니다.</li>
+ <li>모두·이웃 공개 일기, 그리고 <b>‘별점·태그는 이름 없이 모아 쓴다’는 안내를 본 뒤 쓴 나만 보기 일기</b>에 남긴 <b>별점과 태그</b>(1인석 있음 등 8가지)는 일기를 지우거나 탈퇴할 때, 지우기 전에 가게마다 <b>합계 숫자</b>에만 더해 둡니다. 예: "이 가게 별점 합계 +4, 1인석 있음 +1, 쓴 사람 +1". 합계에는 날짜, 시각, 번호, 이름, 글이 없어 화면에서는 누구 것인지 알 수 없습니다. 이 숫자는 가게의 평균 별점, 태그 수, 1인석 정보에만 쓰고, 혼밥일기 순위에는 넣지 않습니다. 그 안내가 나오기 전에 쓴 나만 보기 일기는 숫자에도 넣지 않고 지웁니다. 같은 가게에서 한 사람은 쓴 사람 수와 1인석을 한 번만 셉니다. 관리자가 규칙에 맞지 않아 내린 일기는 숫자에 넣지 않습니다.</li>
+-<li>‘관리자에게 말하기’로 보낸 글과 받은 답장은 탈퇴할 때 함께 지웁니다.</li>
++<li>‘관리자에게 말하기’로 보낸 글·사진과 받은 답장은 탈퇴할 때 함께 지웁니다.</li>
+ <li>AI 채팅 하루 사용 횟수는 그날까지만 두고 다음 날 지웁니다.</li>
+ <li>이용 통계는 400일이 지나면 매일 자동으로 지웁니다. 계정과 연결하지 않으므로 탈퇴와 따로 지워집니다.</li>
+ <li>일기 사진 파일은 탈퇴할 때 먼저 지웁니다. 지우지 못하면 탈퇴를 끝내지 않고 다시 시도하게 합니다.</li>
+@@ -140,8 +140,9 @@ a{color:var(--clay)}
+ <section>
+ <h2>10. 바뀌면</h2>
+ <p>이 방침이 바뀌면 이 페이지에 시행일과 함께 알리고, 다음 로그인 때 가입 동의를 다시 받습니다.</p>
+-<p>가입할 때 받는 필수 동의는 세 가지입니다: 2절의 개인정보 수집·이용, 6절의 AI 추천에 보내는 내용, 9절의 만 14세 이상. 동의한 날짜와 이 방침의 판(2026-12-03)을 계정에 남기고, 탈퇴하면 함께 지웁니다.</p>
++<p>가입할 때 받는 필수 동의는 세 가지입니다: 2절의 개인정보 수집·이용, 6절의 AI 추천에 보내는 내용, 9절의 만 14세 이상. 동의한 날짜와 이 방침의 판(2026-12-04)을 계정에 남기고, 탈퇴하면 함께 지웁니다.</p>
+ <p>2026-12-02에 바뀐 점: ‘관리자에게 말하기’에서 받는 정보와 지우는 때(2·3·4·5절), 개인정보 담당과 문의처(1절), 웹의 탈퇴 방법, 이름 없이 모아 쓰는 나만 보기 일기의 기준, 백업 방식(5절), 맡기는 회사에 GitHub·jsDelivr(6절). 이전 판은 2026-12-01입니다.</p>
++<p>2026-12-04에 바뀐 점: ‘관리자에게 말하기’에 화면을 찍은 사진을 붙일 수 있게 됨(2·4·5절). 사진은 사용자가 직접 골랐을 때만 3장까지 받고, 보낸 사람과 운영자만 봅니다. 그 밖에 새로 모으는 정보는 없습니다. 이전 판은 2026-12-03입니다.</p>
+ <p>2026-12-03에 바뀐 점: 혼밥의 발견(웹)을 닫아 혼밥친구 앱만 남은 내용으로 고침(1·2·3·4·5·6·7절), 나만 보기 일기를 볼 수 있는 사람을 사실대로 적음(4절). 직접 지운 일기의 별점·태그도 이름 없이 가게 합계 숫자에 남김(5절), 찜을 계정에 저장(8절). 새로 모으는 정보는 없습니다. 이전 판은 2026-12-02입니다.</p>
+ </section>
+ </main>
+diff --git a/honbap-vercel/agents/feedback.py b/honbap-vercel/agents/feedback.py
+index 83af5f1..79b1a83 100644
+--- a/honbap-vercel/agents/feedback.py
++++ b/honbap-vercel/agents/feedback.py
+@@ -1,7 +1,7 @@
+ """관리자에게 말하기: 사용자가 쓰다가 불편한 점을 보내고, 관리자가 마이 > 📮 불편사항에서 읽고 답장한다.
+ 
+ POST /api/feedback {"token", "action", ...}
+-  send   (로그인한 사용자) {"text"}            요청 하나 보내기. 하루 5개까지
++  send   (로그인한 사용자) {"text", "photos"}  요청 하나 보내기. 하루 5개까지. 사진은 골랐을 때만 3장까지 (12-03)
+   mine   (로그인한 사용자)                     내가 보낸 요청과 답장. 볼 때 새 답장을 읽은 것으로 표시
+   count  (로그인한 사용자)                     새 답장 수 (관리자는 아직 답하지 않은 요청 수도)
+   list   (관리자)                              모든 요청, 새것부터
+@@ -9,9 +9,16 @@ POST /api/feedback {"token", "action", ...}
+   done   (관리자) {"id", "done": true|false}   처리 끝 표시
+ 
+ 저장  배포: Supabase kv 의 fb:<번호> 한 줄씩  ·  PC: data/feedback.json
+-탈퇴하면 그 사람의 요청과 답장은 모두 지운다 (diaries._erase 가 forget 을 부른다).
++탈퇴하면 그 사람의 요청과 답장, 첨부 사진은 모두 지운다 (diaries._erase 가 forget 을 부른다).
+ 요청에는 계정 번호와 이메일을 함께 둔다. 이메일은 관리자 목록에만 보낸다.
++
++첨부 사진 (12-03): 공개 사진 저장함에 두지 않는다. 배포는 kv 의 fbphoto:<이름>, PC는 data/feedback_photos/.
++화면에는 서명한 주소(/api/fbphoto/<이름>/<기한>/<서명>)만 보내고, 그 주소는 보낸 사람(mine)과 관리자(list)만 받는다.
++일기 사진 정리(orphan_photos)는 pphoto: 만 보므로 이 사진을 건드리지 않는다.
+ """
++import base64
++import binascii
++import hmac
+ import json
+ import os
+ import re
+@@ -26,6 +33,11 @@ import store
+ MIN_TEXT, MAX_TEXT = 5, 1000
+ DAILY = 5
+ NAME = re.compile(r"^[0-9a-z]{6,24}$")
++MAX_PHOTOS = 3
++PHOTO_POLICY = "2026-12-04"   # 사진을 적은 개인정보처리방침 판. Supabase 판이 이 날짜가 되어야 사진을 받는다 (판은 팀이 바꾼다)
++MAX_BODY = 4_000_000          # 사진 3장까지 (Vercel 요청 한도 4.5MB 안)
++PHOTO_NAME = re.compile(r"^[0-9a-f]{32}\.(?:jpg|png)$")
++SIGNED = re.compile(r"^/api/fbphoto/([0-9a-f]{32}\.(?:jpg|png))/(\d{1,12})/([0-9a-f]{32})$")
+ _lock = threading.Lock()
+ 
+ 
+@@ -76,16 +88,98 @@ def _new_replies(item):
+     return sum(r.get("ts", 0) > item.get("seen", 0) for r in item.get("replies", []))
+ 
+ 
+-def _for_user(item):
++def _for_user(item, now=None):
+     return {"id": item["id"], "text": item["text"], "ts": item["ts"], "done": bool(item.get("done")),
++            "photos": [_signed(name, now) for name in item.get("photos", []) if PHOTO_NAME.match(name)],
+             "replies": [{"text": r["text"], "ts": r["ts"]} for r in item.get("replies", [])]}
+ 
+ 
++# ---------- 첨부 사진 ----------
++def photos_open():
++    """사진을 받아도 되는지: 지금 방침 판이 사진을 적은 판 이상일 때. Supabase 로그인이 없는 PC 시험에서는 연다"""
++    if not auth.supabase_auth():
++        return True
++    return (auth.policy_version() or "") >= PHOTO_POLICY
++
++
++def _signed(name, now=None):
++    until = (int(now or time.time()) // diaries.SIGN_SPAN + 2) * diaries.SIGN_SPAN
++    return f"/api/fbphoto/{name}/{until}/{diaries._mac(f'fbphoto:{name}:{until}')[:32]}"
++
++
++def _photo_file(folder, name):
++    return os.path.join(folder, "feedback_photos", name + ".json")
++
++
++def _read_photos(value):
++    """화면이 보낸 사진들(data:image/...;base64,...) -> [(이름, 내용)]. 하나라도 틀리면 None"""
++    if value in (None, []):
++        return []
++    if not isinstance(value, list) or len(value) > MAX_PHOTOS:
++        return None
++    out = []
++    for item in value:
++        head, _, text = str(item or "").partition(",")
++        try:
++            raw = base64.b64decode(text, validate=True)
++        except (binascii.Error, ValueError):
++            return None
++        ext = "jpg" if raw.startswith(b"\xff\xd8\xff") else "png" if raw.startswith(b"\x89PNG\r\n\x1a\n") else None
++        if not head.startswith("data:image/") or not ext or len(raw) > diaries.MAX_PHOTO:
++            return None
++        out.append((f"{secrets.token_hex(16)}.{ext}", raw))
++    return out
++
++
++def _put_photo(folder, name, uid, raw, now):
++    row = {"uid": uid, "data": base64.b64encode(raw).decode("ascii"),
++           "mime": "image/jpeg" if name.endswith(".jpg") else "image/png", "ts": now}
++    if diaries._cloud(folder):
++        store.put("fbphoto:" + name, row)
++        return
++    os.makedirs(os.path.join(folder, "feedback_photos"), exist_ok=True)
++    with open(_photo_file(folder, name), "w", encoding="utf-8") as file:
++        json.dump(row, file)
++
++
++def _drop_photo(folder, name):
++    if not PHOTO_NAME.match(name):
++        return
++    if diaries._cloud(folder):
++        store.delete("fbphoto:" + name)
++        return
++    try:
++        os.remove(_photo_file(folder, name))
++    except FileNotFoundError:
++        pass
++
++
++def photo(path, folder=diaries.DATA, now=None):
++    """GET /api/fbphoto/<이름>/<기한>/<서명> -> (내용, 종류) 또는 None"""
++    found = SIGNED.match(path)
++    if not found or int(found[2]) < (time.time() if now is None else now):
++        return None
++    if not hmac.compare_digest(found[3], diaries._mac(f"fbphoto:{found[1]}:{found[2]}")[:32]):
++        return None
++    if diaries._cloud(folder):
++        row = store.get("fbphoto:" + found[1])
++    else:
++        try:
++            with open(_photo_file(folder, found[1]), encoding="utf-8") as file:
++                row = json.load(file)
++        except (OSError, ValueError):
++            row = None
++    return (base64.b64decode(row["data"]), row["mime"]) if isinstance(row, dict) and row.get("data") else None
++
++
+ def forget(uid, folder=diaries.DATA):
+     """탈퇴: 이 계정이 보낸 요청과 답장을 모두 지운다"""
+     with _lock:
+         every = _all(folder)
+         gone = [k for k, v in every.items() if v.get("uid") == uid]
++        for k in gone:
++            for name in every[k].get("photos", []):
++                _drop_photo(folder, name)
+         if diaries._cloud(folder):
+             for k in gone:
+                 store.delete("fb:" + k)
+@@ -109,8 +203,15 @@ def handle(body, folder=diaries.DATA, now=None):
+             today = [v for v in every.values() if v.get("uid") == uid and now - v.get("ts", 0) < 86400]
+             if len(today) >= DAILY:
+                 return {"ok": False, "text": f"하루에 {DAILY}개까지 보낼 수 있어요. 내일 다시 보내 주세요."}
++            photos = _read_photos(body.get("photos"))
++            if photos and not photos_open():
++                return {"ok": False, "text": "사진은 개인정보처리방침이 바뀐 뒤에 보낼 수 있어요. 글만 보내 주세요."}
++            if photos is None:
++                return {"ok": False, "text": f"사진은 JPG·PNG로 {MAX_PHOTOS}장까지(한 장 1.5MB 이하) 보낼 수 있어요."}
++            for name, raw in photos:
++                _put_photo(folder, name, uid, raw, now)
+             item = {"id": secrets.token_hex(8), "uid": uid, "email": email, "text": text, "ts": now,
+-                    "replies": [], "seen": now, "done": False}
++                    "replies": [], "seen": now, "done": False, "photos": [name for name, _ in photos]}
+             _put(folder, item, every)
+             return {"ok": True, "id": item["id"]}
+         if action == "mine":
+@@ -119,7 +220,7 @@ def handle(body, folder=diaries.DATA, now=None):
+                 if _new_replies(item):
+                     item["seen"] = now
+                     _put(folder, item, every)
+-            return {"ok": True, "items": [_for_user(v) for v in mine]}
++            return {"ok": True, "items": [_for_user(v, now) for v in mine]}
+         if action == "count":
+             out = {"ok": True, "new_replies": sum(_new_replies(v) for v in every.values() if v.get("uid") == uid)}
+             if admin:
+@@ -129,7 +230,7 @@ def handle(body, folder=diaries.DATA, now=None):
+             return {"ok": False, "text": "관리자만 할 수 있어요."}
+         if action == "list":
+             items = sorted(every.values(), key=lambda v: -v.get("ts", 0))
+-            return {"ok": True, "items": [{**_for_user(v), "email": auth.shown(v.get("email", ""))} for v in items]}
++            return {"ok": True, "items": [{**_for_user(v, now), "email": auth.shown(v.get("email", ""))} for v in items]}
+         item = every.get(str(body.get("id") or "")) if NAME.match(str(body.get("id") or "")) else None
+         if not item:
+             return {"ok": False, "text": "없는 요청이에요."}
+diff --git a/honbap-vercel/agents/phone_app.py b/honbap-vercel/agents/phone_app.py
+index cd1dffe..42a18a6 100644
+--- a/honbap-vercel/agents/phone_app.py
++++ b/honbap-vercel/agents/phone_app.py
+@@ -263,6 +263,8 @@ class Handler(BaseHTTPRequestHandler):
+                 self.send(200, file.read(), "image/png")
+         elif path.startswith("/api/pphoto/") and diaries.private_photo(path):
+             self.send(200, *diaries.private_photo(path))
++        elif path.startswith("/api/fbphoto/") and (fb_photo := feedback.photo(path)):   # 관리자에게 말하기 첨부 사진 (서명한 주소만)
++            self.send(200, *fb_photo)
+         elif path.startswith("/photos/") and diaries.photo(path):
+             self.send(200, *diaries.photo(path))
+         elif path == "/api/features":   # 화면이 이 서버가 무엇을 받는지 확인한다 (취향: 음식 종류 이름, 업종: 여러 개를 "한식·일식"처럼 보낼 수 있음)
+@@ -300,7 +302,8 @@ class Handler(BaseHTTPRequestHandler):
+             self.send_error(403)
+             return
+         length = int(self.headers.get("Content-Length") or 0)
+-        if length > (diaries.MAX_BODY if self.path.startswith("/api/diary/") else MAX_BODY):
++        limit = diaries.MAX_BODY if self.path.startswith("/api/diary/") else feedback.MAX_BODY if self.path == "/api/feedback" else MAX_BODY
++        if length > limit:
+             self.send_error(413)
+             return
+         try:
+diff --git a/honbap-vercel/agents/test_feedback.py b/honbap-vercel/agents/test_feedback.py
+index 0280d5f..76c3b70 100644
+--- a/honbap-vercel/agents/test_feedback.py
++++ b/honbap-vercel/agents/test_feedback.py
+@@ -71,6 +71,51 @@ class FeedbackTest(unittest.TestCase):
+         left = self.call("boss", "list")["items"]
+         self.assertEqual([i["email"] for i in left], ["b@example.com"])
+ 
++    # ---------- 첨부 사진 (12-03) ----------
++    JPG = "data:image/jpeg;base64," + __import__("base64").b64encode(bytes([0xFF, 0xD8, 0xFF, 0xE0]) + b"0" * 100).decode()
++
++    def test_photos_are_kept_private_and_shown_to_sender_and_admin(self):
++        self.assertTrue(self.call("a", "send", text="이 화면이 깨져 보여요", photos=[self.JPG, self.JPG])["ok"])
++        mine = self.call("a", "mine")["items"][0]["photos"]
++        admin = self.call("boss", "list")["items"][0]["photos"]
++        self.assertEqual((len(mine), len(admin)), (2, 2))
++        self.assertTrue(all(u.startswith("/api/fbphoto/") for u in mine))
++        got = feedback.photo(mine[0], self.dir, now=1000.0)
++        self.assertEqual(got[1], "image/jpeg")
++        self.assertTrue(got[0].startswith(bytes([0xFF, 0xD8, 0xFF])))
++        self.assertEqual(self.call("b", "mine")["items"], [])            # 다른 사람은 주소를 받지 못한다
++        self.assertFalse(os.path.exists(os.path.join(self.dir, "photos")))  # 공개 사진 저장함에 두지 않는다
++
++    def test_bad_photo_address_or_old_address_is_refused(self):
++        self.call("a", "send", text="사진 주소 시험이에요", photos=[self.JPG])
++        url = self.call("a", "mine")["items"][0]["photos"][0]
++        self.assertIsNone(feedback.photo(url[:-1] + ("0" if url[-1] != "0" else "1"), self.dir, now=1000.0))
++        self.assertIsNone(feedback.photo(url, self.dir, now=10 ** 11))   # 기한이 지난 주소
++        self.assertIsNone(feedback.photo("/api/fbphoto/../../users.json/1/2", self.dir, now=1000.0))
++
++    def test_too_many_or_not_image_photos_are_refused(self):
++        self.assertFalse(self.call("a", "send", text="사진 네 장 보낼게요", photos=[self.JPG] * 4)["ok"])
++        self.assertFalse(self.call("a", "send", text="그림이 아닌 파일이에요",
++                                   photos=["data:image/jpeg;base64,aGVsbG8="])["ok"])
++        self.assertFalse(self.call("a", "send", text="사진 칸이 이상해요", photos="nope")["ok"])
++        self.assertTrue(self.call("a", "send", text="사진 없이 보내요", photos=[])["ok"])
++        self.assertEqual(self.call("boss", "list")["items"][0]["photos"], [])
++
++    def test_photos_wait_for_the_new_policy(self):
++        with mock.patch.object(auth, "supabase_auth", return_value=("https://x", "k")),                 mock.patch.object(auth, "policy_version", return_value="2026-12-03"):
++            self.assertFalse(self.call("a", "send", text="사진 붙여서 보내요", photos=[self.JPG])["ok"])
++            self.assertTrue(self.call("a", "send", text="글만 보내면 돼요")["ok"])
++        with mock.patch.object(auth, "supabase_auth", return_value=("https://x", "k")),                 mock.patch.object(auth, "policy_version", return_value=feedback.PHOTO_POLICY):
++            self.assertTrue(self.call("a", "send", now=1001.0, text="이제 사진도 돼요", photos=[self.JPG])["ok"])
++
++    def test_withdraw_removes_my_photos(self):
++        self.call("a", "send", text="사진도 지워지나요?", photos=[self.JPG])
++        url = self.call("a", "mine")["items"][0]["photos"][0]
++        self.assertIsNotNone(feedback.photo(url, self.dir, now=1000.0))
++        diaries.withdraw({"token": "a", "confirm": True}, self.dir, os.path.join(self.dir, "users.json"))
++        self.assertIsNone(feedback.photo(url, self.dir, now=1000.0))
++        self.assertEqual(os.listdir(os.path.join(self.dir, "feedback_photos")), [])
++
+ 
+ if __name__ == "__main__":
+     unittest.main()

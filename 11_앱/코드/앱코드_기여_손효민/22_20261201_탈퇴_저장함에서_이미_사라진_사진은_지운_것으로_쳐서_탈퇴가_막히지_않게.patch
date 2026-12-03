@@ -1,0 +1,112 @@
+커밋 86535ed · 2026-12-01 15:42 · 손효민
+
+탈퇴: 저장함에서 이미 사라진 사진은 지운 것으로 쳐서 탈퇴가 막히지 않게
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+---
+ honbap-vercel/agents/diaries.py      | 20 +++++++++++++++++++-
+ honbap-vercel/agents/test_privacy.py | 33 +++++++++++++++++++++++++++++++++
+ 2 files changed, 52 insertions(+), 1 deletion(-)
+
+diff --git a/honbap-vercel/agents/diaries.py b/honbap-vercel/agents/diaries.py
+index 7e0240e..fffe238 100644
+--- a/honbap-vercel/agents/diaries.py
++++ b/honbap-vercel/agents/diaries.py
+@@ -22,6 +22,7 @@ import re
+ import secrets
+ import threading
+ import time
++import urllib.error
+ 
+ import auth
+ import quota
+@@ -124,8 +125,22 @@ def _drop_public(folder, name):
+         pass                  # 이미 없거나 지우지 못해도 일기 저장은 계속
+ 
+ 
++def _already_gone(error):
++    """저장함이 '그런 사진 없음'이라고 답했는지. Supabase는 404 또는 400 + not_found 로 알려 준다"""
++    if not isinstance(error, urllib.error.HTTPError):
++        return False
++    if error.code == 404:
++        return True
++    try:
++        text = error.read().decode("utf-8", "replace").lower()
++    except Exception:
++        return False
++    return error.code == 400 and ("not_found" in text or "not found" in text)
++
++
+ def _drop_public_strict(folder, name):
+-    """탈퇴 전용: 못 지우면(이미 없는 경우 말고) 그대로 올려서 탈퇴를 멈추게 한다"""
++    """탈퇴 전용: 못 지우면(이미 없는 경우 말고) 그대로 올려서 탈퇴를 멈추게 한다.
++    일기에는 있는데 저장함에서 이미 사라진 사진 때문에 탈퇴가 영영 막히지 않게, '없음' 답은 지운 것으로 친다"""
+     try:
+         if _cloud(folder):
+             store.delete_photo(name)
+@@ -133,6 +148,9 @@ def _drop_public_strict(folder, name):
+             os.remove(os.path.join(folder, "photos", name))
+     except FileNotFoundError:
+         pass
++    except urllib.error.HTTPError as error:
++        if not _already_gone(error):
++            raise
+ 
+ 
+ def _drop_private_strict(folder, name):
+diff --git a/honbap-vercel/agents/test_privacy.py b/honbap-vercel/agents/test_privacy.py
+index 46f306f..38fea74 100644
+--- a/honbap-vercel/agents/test_privacy.py
++++ b/honbap-vercel/agents/test_privacy.py
+@@ -1,10 +1,12 @@
+ """나만 보기·두 기기 저장·사진 삭제·로그아웃·탈퇴·추천 로그인 시험 (인터넷 없이): python test_privacy.py"""
+ import base64
+ import json
++import io
+ import os
+ import tempfile
+ import time
+ import unittest
++import urllib.error
+ import urllib.parse
+ from unittest import mock
+ 
+@@ -226,6 +228,37 @@ class Cloud(unittest.TestCase):
+         self.assertNotIn("pphoto:" + name, self.rows)
+ 
+ 
++class WithdrawMissingPhotoTest(Cloud):
++    def save_with_photo(self, email="a@example.com"):
++        token = auth._issue(email)
++        url = d.upload({"token": token, "data": JPG})["url"]
++        d.save({"token": token, "doc": {"posts": [{"id": "p1", "rid": 1, "rate": 5, "ts": 1, "mod": 1,
++                                                   "text": "국물이 진해서 정말 맛있게 먹었어요", "imgs": [url]}]}})
++        return token
++
++    def fail(self, code, text):
++        def delete_photo(name, send=None):
++            raise urllib.error.HTTPError("u", code, "x", {}, io.BytesIO(text.encode()))
++        return mock.patch.object(store, "delete_photo", delete_photo)
++
++    def test_photo_already_missing_in_the_store_does_not_block_withdraw(self):
++        cases = (("a@example.com", 404, ""),
++                 ("b@example.com", 400, '{"statusCode":"404","error":"not_found","message":"Object not found"}'))
++        for email, code, text in cases:
++            token = self.save_with_photo(email)
++            with self.fail(code, text):
++                self.assertTrue(d.withdraw({"token": token, "confirm": True})["ok"], code)
++            self.assertNotIn("diary:" + d.uid_of(email), self.rows)
++
++    def test_real_store_failure_still_stops_withdraw(self):
++        token = self.save_with_photo()
++        with self.fail(500, "server error"):
++            got = d.withdraw({"token": token, "confirm": True})
++        self.assertFalse(got["ok"])
++        self.assertIn("사진을 지우지 못했어요", got["text"])
++        self.assertIn(f"dpost:{d.uid_of('a@example.com')}:p1", self.rows)
++
++
+ class PerPostStorageTest(Cloud):
+     """2026-12-01: 일기를 계정마다 한 묶음이 아니라 한 편씩 따로 저장한다"""
+     def post(self, pid, ts, **more):

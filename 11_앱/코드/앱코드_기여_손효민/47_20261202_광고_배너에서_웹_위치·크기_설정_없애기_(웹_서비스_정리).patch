@@ -1,0 +1,150 @@
+커밋 3668ce9 · 2026-12-02 16:24 · 손효민
+
+광고 배너에서 웹 위치·크기 설정 없애기 (웹 서비스 정리)
+
+- 관리자 배너 설정에서 '웹 위치'와 크기 칸을 뺐다. 모바일 목록에 보이기만 남는다.
+- 서버(ads.py)는 예전에 저장된 web·webAfter·webSize 값을 받지도 보내지도 않는다.
+- 시험을 바뀐 규칙에 맞췄다. 전체 28개 파일 통과.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+---
+ honbap-live/index.html               | 17 +++++------------
+ honbap-vercel/agents/ads.py          |  9 +--------
+ honbap-vercel/agents/test_ad_slot.py | 12 ++++++------
+ honbap-vercel/agents/test_ads.py     |  2 +-
+ 4 files changed, 13 insertions(+), 27 deletions(-)
+
+diff --git a/honbap-live/index.html b/honbap-live/index.html
+index c4f710b..174fd2a 100644
+--- a/honbap-live/index.html
++++ b/honbap-live/index.html
+@@ -2053,9 +2053,6 @@ function resAd(res){
+   const r=res.ad&&res.ad.label==='광고'&&res.ad_check&&res.ad_check.ok?byId(res.ad.id):null;
+   return r?`<div class="resad">${adCard(r,'reco')}<small>광고는 추천 점수와 순서에 들어가지 않아요.</small></div>`:'';
+ }
+-// 웹(/discover/)에서 배너를 둘 곳. 모바일과 디자인이 달라 따로 정한다. 서버 ads.WEB_PLACES와 같은 순서
+-const WEB_PLACES=[['','웹에 안 보임'],['home_top','혼밥 지도 · 맨 위'],['home_search','혼밥 지도 · 검색 칸 아래'],['home_filter','혼밥 지도 · 단추 위'],['list','혼밥 지도 · 목록 사이'],['home_map','혼밥 지도 · 지도 아래'],['home_hall','혼밥 지도 · 명예의 전당 위'],['home_how','혼밥 지도 · 혼밥 지수 설명 위'],['home_bottom','혼밥 지도 · 맨 아래'],['diary_top','혼밥일기 · 맨 위'],['diary_list','혼밥일기 · 지난 기록 위'],['diary_bottom','혼밥일기 · 맨 아래'],['my_top','마이 · 맨 위'],['my_bottom','마이 · 맨 아래'],['foot','모든 화면 · 바닥글 위']];
+-const WEB_SIZES=[['wide','넓게'],['half','절반'],['small','작게']];
+ // 배너 모양: 디자인이 있으면 그 색과 이모지로, 없으면 점선 상자
+ const HEXC=/^#[0-9a-f]{6}$/i,IMGC=/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/;
+ function bannerHTML(b,link){
+@@ -2075,7 +2072,7 @@ function shrinkImg(src){
+   });
+ }
+ function bannerSettings(){
+-  const blank=()=>({text:'',sub:'',link:'',emoji:'',bg:'',fg:'',img:'',app:true,web:'',webAfter:4,webSize:'wide'});
++  const blank=()=>({text:'',sub:'',link:'',emoji:'',bg:'',fg:'',img:'',app:true});
+   const draft=(BANNERS.length?BANNERS:[{}]).slice(0,5).map(b=>({...blank(),...b}));
+   sheet('📣 광고 배너 설정',`<div class="wform">
+     <div class="aibox"><b>✨ 배너 디자인 만들기</b>
+@@ -2087,7 +2084,7 @@ function bannerSettings(){
+       <div id="aiOut" aria-live="polite"></div></div>
+     <div id="bnRows"></div>
+     <button type="button" class="cta ghost" id="bnAdd"></button>
+-    <small style="color:var(--sub)">문구와 혜택이 사실인지 광고주에게 확인한 뒤 저장해 주세요. 모바일은 '모바일 목록에 보이기'를 켠 배너가 차례로 가게 10곳, 20곳 다음에 보여요. 웹은 '웹 위치'에서 고른 곳에 보여요. 제목을 비우면 그 배너는 빠져요. 사진은 가운데를 정사각형으로 잘라 넣어요.</small>
++    <small style="color:var(--sub)">문구와 혜택이 사실인지 광고주에게 확인한 뒤 저장해 주세요. 모바일은 '모바일 목록에 보이기'를 켠 배너가 차례로 가게 10곳, 20곳 다음에 보여요. 제목을 비우면 그 배너는 빠져요. 사진은 가운데를 정사각형으로 잘라 넣어요.</small>
+     <button type="button" class="cta" id="bnSave">저장</button></div>`);
+   const drawRows=()=>{
+     // 넣을 자리: 지금 있는 칸 + (5개가 안 되면) 새 배너
+@@ -2102,14 +2099,10 @@ function bannerSettings(){
+       <input type="text" data-i="${i}" data-f="text" maxlength="40" placeholder="배너 제목" value="${esc(b.text)}">
+       <input type="text" data-i="${i}" data-f="sub" maxlength="30" placeholder="한 줄 설명 (선택)" value="${esc(b.sub)}">
+       <input type="text" data-i="${i}" data-f="link" maxlength="300" placeholder="누르면 열 주소 (https://, 선택)" value="${esc(b.link)}">
+-      <div class="bnweb"><label class="fb"><input type="checkbox" data-w="app" data-k="${i}" ${b.app!==false?'checked':''}> 📱 모바일 목록에 보이기</label>
+-        <label>🖥 웹 위치 <select data-w="web" data-k="${i}">${WEB_PLACES.map(([v,t])=>`<option value="${v}" ${v===b.web?'selected':''}>${t}</option>`).join('')}</select></label>
+-        <label ${b.web==='list'?'':'hidden'}>가게 <input type="number" min="1" max="100" data-w="webAfter" data-k="${i}" value="${+b.webAfter||4}">곳 다음</label>
+-        <label ${b.web?'':'hidden'}>크기 <select data-w="webSize" data-k="${i}">${WEB_SIZES.map(([v,t])=>`<option value="${v}" ${v===b.webSize?'selected':''}>${t}</option>`).join('')}</select></label></div></div>`).join('');
++      <div class="bnweb"><label class="fb"><input type="checkbox" data-w="app" data-k="${i}" ${b.app!==false?'checked':''}> 📱 모바일 목록에 보이기</label></div></div>`).join('');
+     document.querySelectorAll('#bnRows [data-w]').forEach(el=>el.onchange=()=>{
+       const b=draft[+el.dataset.k],k=el.dataset.w;
+-      b[k]=k==='app'?el.checked:k==='webAfter'?Math.min(100,Math.max(1,Math.round(+el.value)||4)):el.value;
+-      if(k==='web'||k==='webAfter')drawRows();
++      b[k]=k==='app'?el.checked:el.value;
+     });
+     document.querySelectorAll('[data-noimg]').forEach(x=>x.onclick=()=>{draft[+x.dataset.noimg].img='';drawRows()});
+     document.querySelectorAll('[data-up]').forEach(x=>x.onchange=async()=>{
+@@ -2146,7 +2139,7 @@ function bannerSettings(){
+     out.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{
+       const slot=+$('#aiSlot').value;
+       const old=draft[slot]||blank();
+-      draft[slot]={...blank(),...shaped[+b.dataset.d],app:old.app,web:old.web,webAfter:old.webAfter,webSize:old.webSize,link:url.startsWith('https://')?url:''};
++      draft[slot]={...blank(),...shaped[+b.dataset.d],app:old.app,link:url.startsWith('https://')?url:''};
+       drawRows();snack(`배너 ${slot+1}에 넣었어요. 저장을 눌러야 게시돼요`);
+       document.querySelector(`[data-pre="${slot}"]`).scrollIntoView({block:'nearest'});
+     });
+diff --git a/honbap-vercel/agents/ads.py b/honbap-vercel/agents/ads.py
+index bb86738..8ec6d33 100644
+--- a/honbap-vercel/agents/ads.py
++++ b/honbap-vercel/agents/ads.py
+@@ -14,10 +14,6 @@ PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+ MAX_BANNERS, MAX_TEXT, MAX_LINK = 5, 40, 300
+ HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
+ IMG = re.compile(r"^data:image/jpeg;base64,[A-Za-z0-9+/=]+$")
+-# 웹 화면에서 배너를 둘 수 있는 곳 (화면 /discover/의 data-slot 이름과 같다. list는 가게 webAfter곳 다음)
+-WEB_PLACES = ("home_top", "home_search", "home_filter", "list", "home_map", "home_hall", "home_how", "home_bottom",
+-              "diary_top", "diary_list", "diary_bottom", "my_top", "my_bottom", "foot")
+-WEB_SIZES = ("wide", "half", "small")
+ MAX_IMG = 40_000   # 화면이 152px로 줄여 보낸 배너 이미지
+ 
+ 
+@@ -34,14 +30,11 @@ def _banners(value):
+             continue
+         text, link = str(b.get("text") or "").strip()[:MAX_TEXT], str(b.get("link") or "").strip()[:MAX_LINK]
+         if text:
+-            after = b.get("webAfter")
+-            after = after if isinstance(after, int) and not isinstance(after, bool) and 1 <= after <= 100 else 4
+             color = lambda key: str(b.get(key) or "") if HEX.match(str(b.get(key) or "")) else ""
+             out.append({"text": text, "link": link if link.startswith("https://") else "",
+                         "sub": str(b.get("sub") or "").strip()[:30], "emoji": str(b.get("emoji") or "").strip()[:4],
+                         "bg": color("bg"), "fg": color("fg"), "img": _img(b.get("img")),
+-                        "app": b.get("app") is not False, "web": b.get("web") if b.get("web") in WEB_PLACES else "",
+-                        "webAfter": after, "webSize": b.get("webSize") if b.get("webSize") in WEB_SIZES else "wide"})
++                        "app": b.get("app") is not False})   # 12-02: 웹은 없앴다. 웹 위치·크기는 받지도 보내지도 않는다
+     return out[:MAX_BANNERS]
+ 
+ 
+diff --git a/honbap-vercel/agents/test_ad_slot.py b/honbap-vercel/agents/test_ad_slot.py
+index 4283d8f..987e893 100644
+--- a/honbap-vercel/agents/test_ad_slot.py
++++ b/honbap-vercel/agents/test_ad_slot.py
+@@ -121,11 +121,12 @@ class Whole(unittest.TestCase):
+ 
+ 
+ class Banner(unittest.TestCase):
+-    def test_web_place_is_kept_only_when_known(self):
++    def test_web_fields_are_dropped(self):
++        """12-02: 웹은 없앴다. 예전에 저장된 웹 위치·크기는 받지도 보내지도 않는다"""
+         b = ads._banners([{"text": "a", "web": "diary_top", "webAfter": 7, "webSize": "half", "app": False},
+-                          {"text": "b", "web": "<script>", "webAfter": 999, "webSize": "x"}, {"text": "c", "webAfter": True}])
+-        pick = lambda x: (x["web"], x["webAfter"], x["webSize"], x["app"])
+-        self.assertEqual(list(map(pick, b)), [("diary_top", 7, "half", False), ("", 4, "wide", True), ("", 4, "wide", True)])
++                          {"text": "b", "web": "<script>"}])
++        self.assertEqual([x["app"] for x in b], [False, True])
++        self.assertFalse(any(k in x for x in b for k in ("web", "webAfter", "webSize")))
+ 
+     def test_screen_rules(self):
+         if not os.path.exists(SCREEN):
+@@ -133,8 +134,7 @@ class Banner(unittest.TestCase):
+         with open(SCREEN, encoding="utf-8") as file:
+             html = file.read()
+         self.assertFalse("y.ad-x.ad" in html)                                        # 목록 순서를 광고로 바꾸지 않는다
+-        places = re.findall(r"\['(\w*)','[^']+'\]", re.search(r"const WEB_PLACES=(\[\[.*?\]\]);", html).group(1))
+-        self.assertEqual(places, [""] + list(ads.WEB_PLACES))
++        self.assertNotIn("WEB_PLACES", html)                                          # 12-02: 웹 배너 위치 설정은 없앴다
+ 
+ 
+ if __name__ == "__main__":
+diff --git a/honbap-vercel/agents/test_ads.py b/honbap-vercel/agents/test_ads.py
+index 2f9ab54..ff298b4 100644
+--- a/honbap-vercel/agents/test_ads.py
++++ b/honbap-vercel/agents/test_ads.py
+@@ -104,7 +104,7 @@ class AdsTest(Base):
+         ads.handle({"token": boss, "banners": [{"text": "행사", "link": "https://a.example"},
+                                                {"text": "나쁜 링크", "link": "javascript:alert(1)"},
+                                                {"text": " "}]}, self.ads)
+-        web = {"app": True, "web": "", "webAfter": 4, "webSize": "wide"}
++        web = {"app": True}
+         self.assertEqual(ads.load(self.ads), {"ads": [3], "banners": [
+             {"text": "행사", "link": "https://a.example", "sub": "", "emoji": "", "bg": "", "fg": "", "img": "", **web},
+             {"text": "나쁜 링크", "link": "", "sub": "", "emoji": "", "bg": "", "fg": "", "img": "", **web}]})
