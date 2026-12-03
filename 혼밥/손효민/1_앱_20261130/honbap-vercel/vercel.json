@@ -1,0 +1,13 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "outputDirectory": "public",
+  "regions": ["icn1"],
+  "rewrites": [
+    { "source": "/config.js", "destination": "/api/index?route=config.js" },
+    { "source": "/api/:path((?!index$).*)", "destination": "/api/index?route=:path" }
+  ],
+  "functions": {
+    "api/index.py": { "maxDuration": 60, "excludeFiles": "public/**" }
+  }
+}
