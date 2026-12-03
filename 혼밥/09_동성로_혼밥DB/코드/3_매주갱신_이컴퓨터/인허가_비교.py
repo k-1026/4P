@@ -28,7 +28,10 @@ sys.stdout.reconfigure(encoding="utf-8")
 csv.field_size_limit(10 ** 7)
 HERE = os.path.dirname(os.path.abspath(__file__))
 DBDIR = os.path.dirname(HERE)
-B = os.path.join(os.path.dirname(DBDIR), "매칭도구", "작업기록_20261125_중구동성로")
+B = next((p for p in (os.environ.get("HONBAP_RAW"),
+                   os.path.join(os.path.dirname(os.path.dirname(DBDIR)), "2_데이터수집", "매칭도구", "작업기록_20261125_중구동성로"),
+                   os.path.join(DBDIR, "수집원본", "작업기록_20261125_중구동성로")) if p and os.path.isdir(p)),
+         os.path.join(DBDIR, "수집원본", "작업기록_20261125_중구동성로"))
 LAST = os.path.join(HERE, "마지막_비교일.txt")
 
 COLS = {   # 우리 이름: 받아들이는 칸 이름들
@@ -46,6 +49,8 @@ COLS = {   # 우리 이름: 받아들이는 칸 이름들
 NEED = ("사업장명", "인허가일자", "영업상태명", "도로명주소")
 # 지금 대상에서 뺀 업종과 맞춘다(피자·치킨·술집·카페). 실제 파일의 업태 이름을 보고 다시 맞춘다.
 SKIP_KIND = re.compile(r"호프|통닭|치킨|정종|대포집|소주방|감성주점|라이브|룸살롱|단란|유흥|까페|카페|키즈|피자")
+# 업태가 '기타'·'한식'이어도 상호로 술집임이 드러나는 곳 (12-01: 오피티(OPT)홀덤펍). 클라우드 logic.ts의 SKIP_NAME과 같게
+SKIP_NAME = re.compile(r"홀덤|펍|\bpub\b|포장마차|포차(?:$|\s|\))|호프|주점|와인바|칵테일", re.I)   # '포차'는 이름 끝일 때만(노포차이나 같은 이름 제외)
 OPEN = re.compile(r"영업|정상")
 NEAR = 150   # 가장 가까운 동성로 목록 가게가 이보다 멀면 동성로 밖으로 본다(m)
 CLOSED = re.compile(r"폐업|취소|말소")
@@ -151,7 +156,7 @@ def main():
     ap.add_argument("--file", required=True)
     ap.add_argument("--since", default="")
     ap.add_argument("--out", default="")
-    ap.add_argument("--db", default=os.path.join(DBDIR, "혼밥_동성로.db"))
+    ap.add_argument("--db", default=os.path.join(os.path.dirname(DBDIR), "data", "혼밥_동성로.db"))
     ap.add_argument("--list", default="", help="시험용: 목록 CSV를 직접 줌(비우면 make_packs로 만듦)")
     a = ap.parse_args()
     today = datetime.date.today()
@@ -194,7 +199,7 @@ def main():
         if not OPEN.search(state) or day(r["인허가일자"]) < since:
             continue
         seen["기간 안 새 인허가"] += 1
-        if SKIP_KIND.search(kind):
+        if SKIP_KIND.search(kind) or SKIP_NAME.search(r["사업장명"]):
             seen["뺀 업태(술집·치킨·카페 등)"] += 1
             continue
         old = [x for x in by_addr.get(k, []) + db_addr.get(k, []) if same_name(x["상호"], r["사업장명"])]
