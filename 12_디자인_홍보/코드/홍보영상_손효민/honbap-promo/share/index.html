@@ -1,0 +1,73 @@
+<title>혼밥친구 홍보영상</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;700&display=swap">
+<style>
+  /* 레이아웃: 세로 영상 하나를 가운데 두고, 아래에 짧은 정보 */
+  :root {
+    --bg: #faf6f2; --card: #ffffff; --fg: #2a211c; --sub: #8a7b70; --brand: #f4601a; --brand-soft: #fdeee4; --line: #efe6de;
+    --display: "Jua", "Noto Sans KR", "Malgun Gothic", sans-serif;
+    --body: "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --bg: #1d1714; --card: #2a221d; --fg: #f3ebe4; --sub: #b3a497; --brand: #f08a4b; --brand-soft: #3a2a20; --line: #3a2f28; color-scheme: dark }
+  }
+  :root[data-theme="dark"] { --bg: #1d1714; --card: #2a221d; --fg: #f3ebe4; --sub: #b3a497; --brand: #f08a4b; --brand-soft: #3a2a20; --line: #3a2f28; color-scheme: dark }
+  body { background: var(--bg); color: var(--fg); font-family: var(--body); margin: 0; }
+  main {
+    max-width: 460px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px;
+    padding-block: 28px 48px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  h1 { font-family: var(--display); font-weight: 400; font-size: 2rem; margin: 0; text-wrap: balance; }
+  h1 span { color: var(--brand); }
+  .lead { margin: 0; color: var(--sub); line-height: 1.6; }
+  video { width: 100%; max-width: 100%; aspect-ratio: 9 / 16; border-radius: 20px; background: #000; display: block; }
+  .facts { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+  .facts li { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 6px 12px; font-size: 0.85rem; }
+  .dlmsg { margin: -8px 0 0; min-height: 1.2em; font-size: 0.85rem; color: var(--sub); text-align: center; }
+  .dl[disabled] { opacity: .6; cursor: progress; }
+  .dl { border: 0; cursor: pointer; font-family: inherit; width: 100%; }
+  .dl { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; border-radius: 14px; background: var(--brand); color: #fff; font-weight: 700; font-size: 1.05rem; text-decoration: none; }
+  .dl:hover { filter: brightness(1.05); }
+  .dl:focus-visible { outline: 3px solid var(--fg); outline-offset: 3px; }
+  .note { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; font-size: 0.9rem; line-height: 1.6; color: var(--sub); margin: 0; }
+</style>
+
+<main>
+  <h1>혼밥<span>친구</span> 홍보영상</h1>
+  <p class="lead">밥톨이들이 AI 추천, 지도, 혼밥일기, 마이 레벨을 소개하는 인스타 릴스용 영상이에요.</p>
+  <video id="promo" src="honbap_promo.mp4" controls playsinline preload="metadata"></video>
+  <button class="dl" id="dl" type="button" hidden>영상 내려받기 (MP4, 10.6MB)</button>
+  <p class="dlmsg" id="dlmsg" role="status"></p>
+  <ul class="facts">
+    <li>세로 1080×1920</li>
+    <li>53초</li>
+    <li>목소리 하나 + 자막</li>
+  </ul>
+
+  <p class="note">재생 버튼을 누르면 소리와 함께 나와요. 영상 속 가게 이름·점수·일기 글은 영상용 예시예요.</p>
+</main>
+<script>
+  // 내려받기: 뷰어의 downloads 기능으로만 저장된다 (없으면 버튼을 숨김)
+  (async () => {
+    const btn = document.getElementById("dl"), msg = document.getElementById("dlmsg");
+    const dl = await claude.use("downloads");
+    if (!dl) return;
+    btn.hidden = false;
+    btn.addEventListener("click", async () => {
+      btn.disabled = true; msg.textContent = "영상을 준비하고 있어요…";
+      try {
+        const blob = await (await fetch("honbap_promo.mp4")).blob();
+        msg.textContent = "";
+        await dl.save({ filename: "혼밥친구_홍보영상_53초.mp4", data: blob });
+        msg.textContent = "저장했어요.";
+      } catch (e) {
+        const c = e && e.code;
+        msg.textContent = c === "declined" ? "" : c === "rate_limited" ? "잠시 뒤에 다시 눌러 주세요." :
+          c === "host_unavailable" ? "이 앱에서는 저장할 수 없어요. 브라우저나 컴퓨터에서 열어 주세요." : "지금은 내려받을 수 없어요.";
+        if (c === "host_unavailable" || c === "unavailable") btn.hidden = true;
+      } finally { btn.disabled = false; }
+    });
+  })();
+</script>

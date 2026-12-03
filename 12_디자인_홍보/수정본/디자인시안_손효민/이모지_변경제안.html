@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>이모지 변경 제안</title>
+<style>
+:root{--bg:#faf6f2;--card:#fff;--line:#efe6de;--text:#2a211c;--sub:#8a7b70;--brand:#b8430f;--soft:#fdeee4;--ok:#2f9e5b;--no:#c8402a}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1e1a17;--card:#28231f;--line:#3b342e;--text:#f1ebe4;--sub:#b3a89d;--soft:#3a2a20}}
+:root[data-theme="dark"]{--bg:#1e1a17;--card:#28231f;--line:#3b342e;--text:#f1ebe4;--sub:#b3a89d;--soft:#3a2a20}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.55 "Pretendard","Apple SD Gothic Neo","Malgun Gothic",sans-serif;padding:16px}
+main{max-width:880px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+h1{font-size:21px;margin:0}h2{font-size:15.5px;margin:0 0 4px}
+.sub{color:var(--sub);font-size:12.5px;margin:2px 0 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px}
+.rule{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px;margin-top:8px}
+.rule div{background:var(--soft);border-radius:12px;padding:10px;font-size:12.5px}
+.rule b{display:block;font-size:13px;margin-bottom:2px}
+table{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}
+th,td{border-bottom:1px solid var(--line);padding:7px 4px;text-align:left;vertical-align:middle}
+th{color:var(--sub);font-weight:600;font-size:12px}
+td.e{font-size:20px;white-space:nowrap;width:1%}
+td.n{color:var(--sub);white-space:nowrap;width:1%;font-size:12px}
+.to{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.to svg{width:20px;height:20px;flex:none;color:var(--brand)}
+.pill{display:inline-block;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:700}
+.del{background:#fbe9e7;color:var(--no)}.keep{background:#e6f4ec;color:var(--ok)}.chr{background:var(--soft);color:var(--brand)}
+.demo{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}
+.demo>div{border:1px solid var(--line);border-radius:14px;padding:10px;background:var(--bg)}
+.demo h3{font-size:12px;color:var(--sub);margin:0 0 6px;font-weight:600}
+.nav{display:flex;justify-content:space-around;background:var(--card);border-radius:12px;padding:8px 0}
+.nav span{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;color:var(--sub)}
+.nav span.on{color:var(--brand);font-weight:700}
+.nav svg{width:22px;height:22px}
+.nav i{font-style:normal;font-size:20px;line-height:22px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:5px 10px;font-size:12px}
+.chip svg{width:15px;height:15px;color:var(--sub)}
+.wrap{overflow-x:auto}
+@media (max-width:560px){.demo{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+<div>
+  <h1>이모지 변경 제안</h1>
+  <p class="sub">지금 화면 코드에 쓰인 이모지 97종 · 306곳 (가게 목록 데이터의 업종 아이콘은 빼고 셈). 바꾸지 않고 제안만 정리했어요.</p>
+</div>
+
+<section class="card">
+  <h2>원칙 4가지 — "AI가 만든 앱" 느낌이 나는 이유와 고치는 법</h2>
+  <div class="rule">
+    <div><b>① 버튼·메뉴는 선 아이콘 한 벌로</b>같은 굵기(1.8px)·둥근 끝의 선 아이콘으로 통일. 이모지는 기기마다 모양·색이 달라 들쭉날쭉해 보여요.</div>
+    <div><b>② 말 끝 장식 이모지는 지우기</b>"저장했어요 🎉", "다 보여드렸어요 🙌"처럼 문장 끝 이모지가 AI 느낌의 가장 큰 원인이에요. 글자만 남겨요.</div>
+    <div><b>③ 음식·레벨은 우리 캐릭터 그림으로</b>🍙🍲🍜 대신 이미 있는 삼김이·국빱이 그림을 써요. 앱만의 얼굴이 생겨요.</div>
+    <div><b>④ 기호는 남기기</b>★ 별점, ✓ 체크, ✕ 닫기처럼 글자 같은 기호는 그대로 두되, 크기·색만 맞춰요.</div>
+  </div>
+</section>
+
+<section class="card">
+  <h2>미리 보기</h2>
+  <div class="demo">
+    <div><h3>지금</h3>
+      <div class="nav"><span class="on"><i>🤖</i>AI 추천</span><span><i>🗺</i>지도</span><span><i>📔</i>혼밥일기</span><span><i>👤</i>마이</span></div>
+      <div class="chips"><span class="chip">🪑 1인석 있음</span><span class="chip">⚡ 빨리 나옴</span><span class="chip">🤫 조용함</span><span class="chip">🔌 콘센트</span></div>
+      <p style="font-size:12.5px;margin:8px 0 0">모두에게 일기를 공유했어요 🎉</p>
+    </div>
+    <div><h3>제안</h3>
+      <div class="nav" id="navNew"></div>
+      <div class="chips" id="chipNew"></div>
+      <p style="font-size:12.5px;margin:8px 0 0">모두에게 일기를 공유했어요</p>
+    </div>
+  </div>
+</section>
+
+<section class="card"><h2>1. 아래 탭·위쪽 머리글</h2><p class="sub">가장 눈에 많이 띄는 곳이라 효과가 제일 커요.</p><div class="wrap"><table id="t1"></table></div></section>
+<section class="card"><h2>2. 버튼·행동 (공감·댓글·공유·찜·사진·글쓰기)</h2><div class="wrap"><table id="t2"></table></div></section>
+<section class="card"><h2>3. 혼밥 포인트 태그·추천 조건 칩</h2><p class="sub">태그 앞 아이콘은 작게(15px), 회색으로. 색은 글자에만.</p><div class="wrap"><table id="t3"></table></div></section>
+<section class="card"><h2>4. 공개 범위·일기 칸·배지</h2><div class="wrap"><table id="t4"></table></div></section>
+<section class="card"><h2>5. 음식·레벨·프로필</h2><div class="wrap"><table id="t5"></table></div></section>
+<section class="card"><h2>6. 안내 문장 끝 장식 — 지우기</h2><p class="sub">"AI 티"가 가장 많이 나는 곳이에요. 대부분 글자만 남기면 돼요.</p><div class="wrap"><table id="t6"></table></div></section>
+<section class="card"><h2>7. 관리자 메뉴</h2><div class="wrap"><table id="t7"></table></div></section>
+<section class="card"><h2>8. 그대로 두는 기호</h2><div class="wrap"><table id="t8"></table></div></section>
+</main>
+<script>
+// 선 아이콘 (자체 제작, 24x24 · 선 1.8 · 둥근 끝)
+const P={
+ chat:'<path d="M4 5h16v11H9l-5 4z"/>',
+ map:'<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>',
+ book:'<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11"/>',
+ user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>',
+ pin:'<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>',
+ heart:'<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',
+ bubble:'<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>',
+ share:'<path d="M7 17 17 7M9 7h8v8"/>',
+ bookmark:'<path d="M6 4h12v17l-6-4-6 4z"/>',
+ camera:'<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+ image:'<rect x="4" y="5" width="16" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m20 16-4.5-4.5L6 19"/>',
+ pen:'<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m14 6 4 4"/>',
+ lock:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+ users:'<circle cx="9" cy="8" r="3.5"/><path d="M3 20c1-3.5 3.3-5 6-5s5 1.5 6 5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 15c1.6.6 2.6 2.2 3 5"/>',
+ globe:'<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.5 3.5 5.5 3.5 8.5s-1 6-3.5 8.5c-2.5-2.5-3.5-5.5-3.5-8.5s1-6 3.5-8.5z"/>',
+ clock:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/>',
+ flame:'<path d="M12 21c-4 0-6.5-2.6-6.5-6 0-3.5 3-5.5 3.5-9 2 1.5 3 3 3 5 1-1 1.5-2 1.5-3.5 2.5 2 4.5 4.7 4.5 7.5 0 3.4-2.5 6-6 6z"/>',
+ chair:'<path d="M7 11V5h10v6M5 11h14v3H5zM7 14v6M17 14v6"/>',
+ zap:'<path d="M13 3 5 14h6l-1 7 8-11h-6z"/>',
+ quiet:'<path d="M4 10v4h4l5 4V6L8 10z"/><path d="m17 9 4 6M21 9l-4 6"/>',
+ plug:'<path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/>',
+ kiosk:'<rect x="5" y="3" width="14" height="13" rx="2"/><path d="M9 20h6M12 16v4"/>',
+ eye:'<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>',
+ smile:'<circle cx="12" cy="12" r="8.5"/><path d="M8.5 14a4.5 4.5 0 0 0 7 0M9 9.5h.01M15 9.5h.01"/>',
+ bowl:'<path d="M3.5 11h17a8.5 8.5 0 0 1-17 0zM8 20h8"/><path d="M9 7c0-1.5 1-2 1-3.5M13 7c0-1.5 1-2 1-3.5"/>',
+ wallet:'<rect x="3.5" y="6" width="17" height="13" rx="2"/><path d="M16 12.5h4.5M3.5 9.5h17"/>',
+ rank:'<path d="M6 20V13M12 20V5M18 20v-9"/>',
+ refresh:'<path d="M20 11a8 8 0 0 0-14.3-4.6L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.6L20 16M20 20v-4h-4"/>',
+ search:'<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.4-4.4"/>',
+ calendar:'<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/>',
+ grid:'<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
+ copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
+ nav:'<path d="m3 11 18-8-8 18-2-8z"/>',
+ megaphone:'<path d="M4 10v4h3l9 5V5L7 10z"/><path d="M19 9.5a3.5 3.5 0 0 1 0 5"/>',
+ inbox:'<path d="M4 13 7 5h10l3 8v6H4z"/><path d="M4 13h5l1 2h4l1-2h5"/>',
+ trash:'<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/>',
+ shield:'<path d="M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6z"/>',
+ info:'<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8h.01"/>',
+ walk:'<circle cx="13" cy="4.5" r="1.8"/><path d="m10 21 2-6 3 3v3M8 12l3-5 4 3 3 1M11 7l-1 5 2 3"/>',
+ thermo:'<path d="M10 14V5a2 2 0 0 1 4 0v9a4 4 0 1 1-4 0z"/>',
+ check:'<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+ settings:'<circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/>',
+ send:'<path d="M21 3 3 10.5l7 2.5 2.5 7z"/><path d="m10 13 4-4"/>',
+ city:'<path d="M4 21V9l5-3v15M9 21V4l7 3v14M16 21v-9l4 2v7M3 21h18"/>',
+ target:'<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4"/>',
+ coins:'<ellipse cx="9" cy="7" rx="5" ry="2.5"/><path d="M4 7v4c0 1.4 2.2 2.5 5 2.5s5-1.1 5-2.5V7M10 15.4c.6 1.2 2.5 2.1 5 2.1 2.8 0 5-1.1 5-2.5v-4c0-1.4-2.2-2.5-5-2.5"/>'
+};
+const I=(k,label)=>k?`<span class="to"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${P[k]}</svg>${label||''}</span>`:'';
+const DEL='<span class="pill del">지우기</span>', KEEP='<span class="pill keep">그대로</span>', CHR='<span class="pill chr">캐릭터 그림</span>';
+const T={
+ t1:[['🤖','아래 탭 "AI 추천"','3','',CHR+' 삼김이 (이미 탭에 쓰는 중, 글자의 🤖만 정리)'],
+     ['🗺','아래 탭 "지도", 지도 제목','3','map','지도'],
+     ['📔','아래 탭 "혼밥일기", 제목','5','book','혼밥일기'],
+     ['👤','아래 탭 "마이", 머리글','4','user','마이'],
+     ['📍','위치 버튼, "내 동네" 칸','22','pin','위치'],
+     ['▾ ▴','위치·더보기 펼치기','4','',KEEP+' 기호 (또는 꺾쇠 아이콘)']],
+ t2:[['♡ ♥','공감·찜','16','heart','빈 하트 / 채운 하트'],
+     ['💬','댓글','7','bubble','말풍선'],
+     ['↗','공유','3','share','공유 화살표'],
+     ['📤','다른 곳에 공유','1','share',''],
+     ['📋','내용 복사','2','copy','복사'],
+     ['📷','사진 찍기·사진 수','9','camera','카메라'],
+     ['🖼','앨범에서 고르기','2','image','앨범'],
+     ['✏️ ✍️','일기 쓰기·수정','7','pen','연필'],
+     ['🧭','길찾기','2','nav','길찾기'],
+     ['🔍','가게 검색','1','search','검색'],
+     ['🔁 🔄','다시 상의하기·다른 곳','3','refresh','새로고침'],
+     ['📝','내 일기 관리','1','book','']],
+ t3:[['🪑','1인석','7','chair','1인석'],
+     ['⚡','빨리 나옴','3','zap','빨리'],
+     ['🤫','조용함','3','quiet','조용'],
+     ['🔌','콘센트','3','plug','콘센트'],
+     ['🖥','키오스크','4','kiosk','키오스크'],
+     ['👀','눈치 안 보임','2','eye','눈치 X'],
+     ['😊','사장님 친절','2','smile','친절'],
+     ['🍚','양 넉넉','9','bowl','양 넉넉 (그 밖의 🍚는 지우기)'],
+     ['🍲 🍜 🥩 🍔 🍝','음식 종류 칩','9','',DEL+' 글자만: 국물 · 면 · 고기 · 간편식 · 양식'],
+     ['💰 💸','예산 바꾸기·더 싼 곳','2','coins','예산'],
+     ['🏅','순위 바꾸기','2','rank','순위'],
+     ['🎯','오늘 뭐 먹지?','1','',DEL],
+     ['🍽','음식 종류·취향 바꾸기','8','bowl','(레벨 이름의 🍽는 5번 참고)'],
+     ['🚶 🌡️','걸어서 걸리는 시간·날씨 안내','2','walk','걷기 · 온도계 '+I('thermo')],
+     ['🏙','동성로 가운데 기준','1','city','도시']],
+ t4:[['🌏','모두 공유','2','globe','모두'],
+     ['👥','이웃 공유·이웃 칸','8','users','이웃'],
+     ['🔒','나만 보기','5','lock','나만'],
+     ['🕒','최신순','1','clock','최신'],
+     ['🔥','인기순·인기 일기','2','flame','인기'],
+     ['✨','방금 올라온·레벨업 장식','11','',DEL+' "방금 올라온"은 글자만 · 레벨업 축하의 ✨🎉는 캐릭터 그림으로'],
+     ['🗓','타임라인 보기','1','calendar','달력'],
+     ['🃏','카드로 보기','1','grid','카드'],
+     ['📌','유의사항','2','info','안내'],
+     ['🙋','혼밥 좋아요 수','1','users','']],
+ t5:[['🍙 🍲 🍜 🍳 🍱 🍣 🥩 🦀 🦞 🍽','레벨 10단계 표시','10','',CHR+' 삼김이~앙성재 그림 (이미 있음)'],
+     ['🙂 😎 🐱 🐶 🦊 🐻 🐰 🌱 🧑‍💼','프로필 사진 대신 고르는 얼굴','15','',CHR+' 레벨 캐릭터 10명 중 고르기 · 기본은 닉네임 첫 글자'],
+     ['🏃 🏁 💨','레벨 달리기 그림','3','',KEEP+' (캐릭터 애니메이션 안의 작은 장식)'],
+     ['🎨','"대표메뉴 그림이에요"','1','image','그림'],
+     ['🛠','관리자 모드 표시','1','settings','관리자']],
+ t6:[['🎉','"일기를 공유했어요 🎉" 등','5','',DEL],
+     ['👍','"취향 저장 완료! 👍"','2','',DEL],
+     ['🙌','"다 보여드렸어요 🙌"','1','',DEL],
+     ['😢','"아직 없어요 😢"','1','',DEL],
+     ['👋','"반가워요! 이름을 정해 주세요"','1','',DEL],
+     ['👇','"달력에서 날짜를 눌러 보세요 👇"','1','',DEL],
+     ['🍙','"반가워요! 🍙"','1','',DEL],
+     ['⏳ ⚠️','불러오는 중·오류 안내','3','',DEL+' 글자만 (오류는 빨간 글자로)'],
+     ['✅','"오늘 방문 기록 완료"','4','check','체크'],
+     ['🍚','"저는 혼밥친구예요 🍚"','1','',DEL]],
+ t7:[['📣','광고 배너 설정','5','megaphone','광고'],
+     ['📮','불편사항','2','inbox','받은 함'],
+     ['🧹','안 쓰는 사진 정리','1','trash','정리'],
+     ['🧑‍🤝‍🧑','사용자 목록','1','users','사용자'],
+     ['🛡','관리자 삭제','1','shield','관리자'],
+     ['🔎','검증 결과','1','check',''],
+     ['📱','모바일 목록에 보이기','1','',DEL]],
+ t8:[['★ ☆','별점','12','',KEEP+' 노란 별 유지'],
+     ['✓','이웃 맺음 표시','4','',KEEP],
+     ['✕','닫기·지우기','6','',KEEP+' (크기만 맞추기)'],
+     ['→ ← ◀ ▶','다음·이전·달 넘기기','32','',KEEP+' 기호 · 달력 화살표만 꺾쇠 아이콘 추천']]
+};
+for(const [id,rows] of Object.entries(T)){
+  document.getElementById(id).innerHTML='<tr><th>지금</th><th>어디에</th><th>곳</th><th>제안</th></tr>'+rows.map(([e,w,n,k,l])=>`<tr><td class="e">${e}</td><td>${w}</td><td class="n">${n}</td><td>${k?I(k,l):l}</td></tr>`).join('');
+}
+document.getElementById('navNew').innerHTML=[['chat','AI 추천',1],['map','지도'],['book','혼밥일기'],['user','마이']].map(([k,l,on])=>`<span class="${on?'on':''}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${P[k]}</svg>${l}</span>`).join('');
+document.getElementById('chipNew').innerHTML=[['chair','1인석 있음'],['zap','빨리 나옴'],['quiet','조용함'],['plug','콘센트']].map(([k,l])=>`<span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${P[k]}</svg>${l}</span>`).join('');
+</script>
+</body>
+</html>

@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>추천 시뮬레이션</title>
+<style>
+:root{--bg:#faf7f2;--card:#fff;--text:#2b2520;--sub:#7a6f66;--line:#ece4d9;--brand:#c8501e;--soft:#fdeee5;
+  --ok:#2e8b57;--okbg:#e6f4ec;--no:#c0392b;--nobg:#fbe9e7;--mid:#8a7f75;--midbg:#f1ede8;
+  --c1:#c8501e;--c2:#e0a030;--c3:#3a8fb7;--c4:#7a5cc4;--c5:#4caf7a}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1c1916;--card:#26221e;--text:#f1ebe4;--sub:#b3a89d;--line:#3a342e;--soft:#3a2a20;--okbg:#1f3a2b;--nobg:#3d2220;--midbg:#2f2a25}}
+:root[data-theme="dark"]{--bg:#1c1916;--card:#26221e;--text:#f1ebe4;--sub:#b3a89d;--line:#3a342e;--soft:#3a2a20;--okbg:#1f3a2b;--nobg:#3d2220;--midbg:#2f2a25}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.55 -apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;padding:16px}
+main{max-width:860px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+h1{font-size:20px;margin:0}h2{font-size:15px;margin:0 0 10px}
+.sub{color:var(--sub);font-size:12.5px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+.cond{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{background:var(--midbg);border-radius:999px;padding:3px 10px;font-size:12px}
+.agents{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}
+.agent{border:1px solid var(--line);border-radius:12px;padding:10px}
+.agent b{font-size:13.5px}.agent p{margin:6px 0 0;font-size:12.5px;color:var(--sub)}
+.agent .say{color:var(--text);background:var(--soft);border-radius:8px;padding:6px 8px;margin-top:8px}
+.legend{display:flex;flex-wrap:wrap;gap:10px;font-size:12px;margin-bottom:10px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+.row{display:grid;grid-template-columns:minmax(90px,150px) 1fr 44px;gap:8px;align-items:center;margin:7px 0}
+.row .nm{font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .nm.top{font-weight:700;color:var(--brand)}
+.bar{display:flex;height:16px;border-radius:5px;overflow:hidden;background:var(--midbg)}
+.bar span{height:100%}
+.row .tot{text-align:right;font-weight:700;font-size:13px}
+.row small{grid-column:2/4;color:var(--sub);font-size:11px;margin-top:-4px}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th,td{border-bottom:1px solid var(--line);padding:5px 4px;text-align:left}
+th{color:var(--sub);font-weight:600}
+.pill{display:inline-block;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:700}
+.pill.ok{background:var(--okbg);color:var(--ok)}.pill.no{background:var(--nobg);color:var(--no)}.pill.mid{background:var(--midbg);color:var(--mid)}.pill.pro{background:var(--soft);color:var(--brand)}
+.tablewrap{overflow-x:auto}
+.step{margin:10px 0 4px;font-weight:700;font-size:13px}
+.msg{display:flex;gap:8px;margin:5px 0;font-size:12.5px}
+.msg .who{flex:none;width:64px;color:var(--sub)}
+.final{border:2px solid var(--brand);background:var(--soft)}
+.final ol{margin:6px 0 0;padding-left:20px}.final li{margin:6px 0}
+.final li small{display:block;color:var(--sub)}
+.note{font-size:12px;color:var(--sub);border-left:3px solid var(--line);padding-left:8px;margin-top:8px}
+</style>
+</head>
+<body>
+<main>
+<div>
+  <h1>🍚 추천 시뮬레이션 (실제 사이트, 2026-12-01 16:29)</h1>
+  <div class="cond">
+    <span class="chip">📍 위치 없이 동성로 가운데</span><span class="chip">💰 예산 12,000원</span>
+    <span class="chip">😋 좋아함: 국밥·탕, 라멘·우동</span><span class="chip">🙅 별로: 초밥·회</span>
+    <span class="chip">🌡️ 체감 18.1도 (선선)</span><span class="chip">⏱️ 밥톨이 한마디 2.5초 · AI 1번 호출</span>
+  </div>
+</div>
+
+<section class="card">
+  <h2>1. 밥톨이들 (에이전트)</h2>
+  <div class="agents" id="agents"></div>
+</section>
+
+<section class="card">
+  <h2>2. 점수 합치기 — 가게마다 (점수 × 가중치)</h2>
+  <div class="legend" id="legend"></div>
+  <div id="bars"></div>
+  <div class="note">가중치는 사용자가 정한 중요 순위(취향 &gt; 가격 &gt; 혼밥 &gt; 날씨 &gt; 거리)로 나눴어요. 상위 10곳만 그렸어요.</div>
+</section>
+
+<section class="card">
+  <h2>3. 탈락 확인 (혼밥 · 거리 · 가격) — 20곳 모두 통과</h2>
+  <div class="tablewrap"><table id="drops"><thead><tr><th>가게</th><th>혼밥 좋아요</th><th>도보</th><th>1인 가격</th><th>결과</th></tr></thead><tbody></tbody></table></div>
+</section>
+
+<section class="card">
+  <h2>4. 조율자가 이끄는 대화</h2>
+  <div id="talk"></div>
+</section>
+
+<section class="card final">
+  <h2>5. 조율자의 최종 답</h2>
+  <ol>
+    <li><b>미진분식 2호점</b> · 도보 약 3분 · 5,000원 · <b>8.8점</b><small>좋아하신 라멘·우동(우동)을 팔아요. 가장 싼 후보보다 1,000원 비싸요.</small></li>
+    <li><b>백홍식당</b> · 도보 약 3분 · 11,900원 · <b>8.13점</b><small>멘타이코크림우동 등 라멘·우동. 혼밥 밥톨이가 1순위 대신 민 곳이에요 (사용자가 "그대로 둘게요" 선택).</small></li>
+    <li><b>핀투대박양념오뎅</b> · 도보 약 2분 · 4,000원 · <b>7.8점</b><small>가장 싼 편. 취향 정보가 부족해 확실도 낮음으로 알려 줬어요.</small></li>
+  </ol>
+  <p style="margin:10px 0 0"><b>✨ 반짝이 (조율)</b> 추천 가게들의 순위와 밥톨이들의 의견이 조금씩 다르니, 마음에 드는 곳을 골라보세요.</p>
+  <p style="margin:8px 0 0"><span class="pill ok">검증 9/9 통과</span> 점수 범위 · 점수 누락 · 탈락 가게 · 예산 · 근거 숫자 · 총점 계산 · 확실도 고지 · 추천 수 · 광고 분리</p>
+</section>
+</main>
+<script>
+const W={혼밥:20,거리:6.67,가격:26.67,취향:33.33,날씨:13.33};
+const COLOR={취향:'var(--c1)',가격:'var(--c2)',혼밥:'var(--c3)',날씨:'var(--c4)',거리:'var(--c5)'};
+const ORDER=['취향','가격','혼밥','날씨','거리'];
+const R=[["미진분식 2호점",8.8,6,9,10,9,10],["백홍식당",8.13,8,9,7,9,8],["핀투대박양념오뎅",7.8,7,10,10,6,8],["윤소인남산고담백장어죽",7.73,3,10,9,9,8],["중앙떡볶이",7.73,7,9,10,6,8],["라멘81번옥",7.67,4,10,8,9,8],["그린비",7.6,5,10,7,9,8],["이삭토스트대구 동성로점",7.53,6,9,10,6,8],["신지로",7.47,6,9,6,9,8],["꼬지짱",7.33,5,9,10,6,8]];
+const KEYS=['혼밥','거리','가격','취향','날씨'];
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+document.getElementById('legend').innerHTML=ORDER.map((k,i)=>`<span><i style="background:${COLOR[k]}"></i>${i+1}위 ${k} ${Math.round(W[k])}%</span>`).join('');
+document.getElementById('bars').innerHTML=R.map((r,i)=>{
+  const sc=Object.fromEntries(KEYS.map((k,j)=>[k,r[j+2]]));
+  const segs=ORDER.map(k=>`<span title="${k} ${sc[k]}점 × ${Math.round(W[k])}%" style="width:${sc[k]*W[k]/10}%;background:${COLOR[k]}"></span>`).join('');
+  return `<div class="row"><div class="nm ${i<3?'top':''}">${i<3?['🥇','🥈','🥉'][i]+' ':''}${esc(r[0])}</div><div class="bar">${segs}</div><div class="tot">${r[1]}</div><small>${ORDER.map(k=>`${k} ${sc[k]}`).join(' · ')}</small></div>`}).join('');
+const AG=[
+ ['🪑 혼밥','\'혼밥하기 좋아요\' 수로 줄 세우기, 1인석 확인되면 +2','반론: 백홍식당(726명, 3위)이 더 혼밥하기 좋아요','\'혼밥하기 좋아요\' 726명으로 후보 중 세 번째라 혼자 먹기 편해요. → 백홍식당'],
+ ['🚶 거리','동성로 가운데에서 1km 안 20곳 찾기 (도보 2~3분)','판단 안 함: 두 곳 거리 차이가 작아요','도보 약 2분으로 걸어가기 가장 편해요. → 핀투대박양념오뎅'],
+ ['💰 가격','12,000원 넘는 곳 빼기, 1인 4,000~12,000원 비교','반대: 백홍식당이 6,900원 비싸요','1인 5,000원으로 부담 없어요. → 미진분식 2호점'],
+ ['📒 취향','좋아함 국밥·탕·라멘·우동 / 별로 초밥·회','판단 안 함: 두 곳 다 9점','좋아하시는 라멘·우동을 파는 곳이에요. → 미진분식 2호점'],
+ ['🌡️ 날씨','체감 18.1도, 선선 → 김밥·샌드위치·구이 추천','반대: 미진분식이 날씨 추천 메뉴(김밥) +2','오늘 날씨 추천 메뉴인 김밥이 있어요. → 미진분식 2호점'],
+ ['📋 메뉴','20곳 메뉴 49개 정리, 2인분 메뉴는 빼기','—','—'],
+ ['🔎 검증','최종 답을 규칙으로 점검 (점수는 못 바꿈)','승인 9/9','—']];
+document.getElementById('agents').innerHTML=AG.map(a=>`<div class="agent"><b>${a[0]}</b><p>${esc(a[1])}</p><p>상의: ${esc(a[2])}</p>${a[3]!=='—'?`<div class="say">💬 ${esc(a[3])}</div>`:''}</div>`).join('');
+const D=[["삼락원","76명","약 2분","10,000원"],["장도뚝배기 동성로점","1,125명","약 2분","10,900원"],["압구정떡볶이","37명","약 2분","4,000원"],["핀투대박양념오뎅","486명","약 2분","4,000원"],["윤소인남산고담백장어죽","61명","약 2분","6,000원"],["라멘81번옥","79명","약 2분","9,000원"],["그린비","100명","약 2분","10,000원"],["신라식당한일점","10명","약 2분","12,000원"],["꼬지짱","181명","약 3분","4,000원"],["춘천닭갈비1985","10명","약 3분","8,000원"],["미진분식 2호점","465명","약 3분","5,000원"],["한옥집김치찜","61명","약 3분","10,000원"],["찐하오마라탕","63명","약 3분","7,000원"],["신지로","324명","약 3분","12,000원"],["백홍식당","726명","약 3분","11,900원"],["중앙떡볶이","714명","약 3분","5,000원"],["버거킹대구 중앙로점","1,166명","약 3분","10,700원"],["야끼리아","54명","약 3분","9,000원"],["청춘타코야끼","16명","약 3분","6,000원"],["이삭토스트대구 동성로점","440명","약 3분","4,000원"]];
+document.querySelector('#drops tbody').innerHTML=D.map(d=>`<tr><td>${esc(d[0])}</td><td>${d[1]}</td><td>${d[2]}</td><td>${d[3]}</td><td><span class="pill ok">통과</span></td></tr>`).join('');
+const T=[
+ ['① 시작',[['🧭 조율자','중요 순위: 1위 취향(33%) · 2위 가격(27%) · 3위 혼밥(20%) · 4위 날씨(13%) · 5위 거리(7%). 부족한 것 없이 준비됐어요.']]],
+ ['② 후보 선정',[['💰 가격','1인 12,000원을 넘는 가게는 빼고 찾아 주세요.'],['🚶 거리','1km 안 후보 20곳을 찾았어요.'],['📋 메뉴','20곳 메뉴 49개 정리, 2인분 메뉴는 뺐어요.']]],
+ ['③ 탈락 확인',[['🧭 조율자','혼밥·거리·가격 탈락 조건 확인 → 20곳 모두 통과']]],
+ ['④ 1차 점수',[['🧭 조율자','1위 미진분식 2호점 8.8 · 2위 백홍식당 8.13 · 3위 핀투대박양념오뎅 7.8']]],
+ ['⑤ 상의 (반론 1회)',[['🪑 혼밥','<span class="pill pro">반론</span> 백홍식당이 혼밥 점수 8점으로 더 높아요.'],['🚶 거리','<span class="pill mid">판단 안 함</span> 거리 차이가 작아요.'],['💰 가격','<span class="pill no">반대</span> 백홍식당이 6,900원 비싸요.'],['📒 취향','<span class="pill mid">판단 안 함</span> 둘 다 9점이에요.'],['🌡️ 날씨','<span class="pill no">반대</span> 미진분식이 날씨 추천 메뉴(김밥)가 있어요.'],['🧭 조율자','동의 0 · 반대 2 · 판단 안 함 2 → <b>사용자에게 물어봐요</b>: "백홍식당에 갈까요?"'],['🙋 사용자','"아니요, 그대로 둘게요" (점수는 바꾸지 않아요)']]],
+ ['⑥ 최종 추천',[['🧭 조율자','오늘은 미진분식 2호점을 추천해요. 2순위는 백홍식당이에요.']]],
+ ['⑦ 검증',[['🔎 검증','<span class="pill ok">승인</span> 규칙 9가지 모두 통과']]]];
+document.getElementById('talk').innerHTML=T.map(([s,ms])=>`<div class="step">${s}</div>`+ms.map(([w,t])=>`<div class="msg"><span class="who">${w}</span><span>${t}</span></div>`).join('')).join('');
+</script>
+</body>
+</html>

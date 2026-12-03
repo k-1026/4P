@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><title>밥톨이 도감 5명씩</title>
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{width:1080px;height:1350px;overflow:hidden;background:#fbf4ea;font-family:"Malgun Gothic","Apple SD Gothic Neo",sans-serif;color:#3a2a1c}
+.post{width:1080px;height:1350px;position:relative;display:flex;flex-direction:column;align-items:center;padding-top:34px;background:#fbf4ea}
+.hd{height:96px;text-align:center}
+.pill{display:inline-block;background:#fff;color:#e8650f;font-weight:800;font-size:38px;border-radius:40px;padding:10px 34px}
+.rows{width:1010px;display:flex;flex-direction:column;gap:10px}
+.row{display:flex;align-items:center;gap:26px;height:222px;border-radius:40px;padding:0 36px 0 22px}
+.row img{width:190px;height:190px;flex:none;object-fit:contain}
+.yl{background:#fff2c9}.or{background:#ffe3c2}.pk{background:#fde4df}.gr{background:#e6efdc}
+.lv{font-size:27px;font-weight:800;color:#e8650f}
+h2{font-size:62px;line-height:1.1;margin:0;display:flex;align-items:baseline;gap:16px}
+h2 small{font-size:30px;color:#8a7560;font-weight:700}
+.row p{font-size:32px;font-weight:700;line-height:1.3;margin-top:4px;word-break:keep-all}
+.un{font-size:26px;color:#c4550a;font-weight:800;margin-top:4px}
+.brand{position:absolute;bottom:20px;left:0;right:0;text-align:center;font-size:28px;font-weight:800;color:#8a7560;letter-spacing:1px}.brand b{color:#e8650f}
+</style></head><body><div id="root"></div>
+<script>
+const D='../캐릭터_png/';
+const C=[
+['Lv01_꼬밥이_삼각김밥.png','삼김이','삼각김밥','혼밥 새싹','혼밥하기 편한 곳을 살펴봐요','처음부터 함께해요'],
+['Lv02_뽀글이_국밥.png','국빱이','국밥','혼밥 입문자','오늘 날씨에 맞는 메뉴를 챙겨요','혼밥일기 1번째에 만나요'],
+['Lv03_호로리_라멘.png','라멩이','라멘','혼밥 러너','걸어서 얼마나 걸리는지 따져 줘요','혼밥일기 3번째에 만나요'],
+['Lv04_몽실이_오므라이스.png','오물이','오므라이스','혼밥 단골','오늘의 메뉴 후보를 골라 줘요','혼밥일기 6번째에 만나요'],
+['Lv05_도담이_정식도시락.png','정돈이','정식 도시락','혼밥 고수','내 음식 취향을 정리해 줘요','혼밥일기 10번째에 만나요'],
+['Lv06_초롱이_초밥.png','스심이','초밥','혼밥 미식가','가격이 부담 없는지 살펴봐요','혼밥일기 15번째에 만나요'],
+['Lv07_통통이_한우스테이크.png','하눙이','한우 스테이크','혼밥 마스터','큰 날 먹는 육즙 가득 마스터','혼밥일기 25번째에 만나요'],
+['Lv08_꼬물이_대게.png','영덕이','대게','혼밥 그랜드마스터','집게 번쩍! 특별한 날의 주인공','혼밥일기 45번째에 만나요'],
+['Lv09_빨강이_랍스터.png','락스타','랍스터','혼밥 레전드','빨갛게 빛나는 무대의 스타','혼밥일기 70번째에 만나요'],
+['Lv10_반짝이_파인다이닝코스.png','앙성재','파인다이닝 코스','혼밥의 신','밥톨이들의 의견을 모아 최종 추천해요','혼밥일기 100번째에 만나요']];
+const brand='<div class="brand">혼밥<b>친구</b> · 밥톨이들</div>';
+const page=(a,cls,title)=>`<div class="post"><div class="hd"><span class="pill">${title}</span></div><div class="rows">${a.map((i,k)=>`<div class="row ${cls[k]}"><img src="${D+encodeURI(C[i][0])}" alt=""><div><div class="lv">Lv.${i+1} · ${C[i][3]}</div><h2>${C[i][1]}<small>${C[i][2]}</small></h2><p>${C[i][4]}</p><div class="un">${C[i][5]}</div></div></div>`).join('')}</div>${brand}</div>`;
+const n=new URLSearchParams(location.search).get('n')||'a';
+document.getElementById('root').innerHTML = n==='a'
+ ? page([0,1,2,3,4],['yl','or','pk','gr','yl'],'밥톨이 도감 ① Lv.1~5')
+ : page([5,6,7,8,9],['or','pk','gr','yl','or'],'밥톨이 도감 ② Lv.6~10');
+</script></body></html>

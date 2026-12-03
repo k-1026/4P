@@ -1,0 +1,17 @@
+<!doctype html><meta charset="utf-8"><title>sender5</title>
+<body style="font-family:sans-serif">담는 중...
+<script>
+(async()=>{
+  const q=new URLSearchParams(location.search);
+  const k=q.get('k'), from=+q.get('from')||1, to=+q.get('to');
+  const parts=[];
+  for(let i=from;i<=to;i++){
+    const blob=await (await fetch(k+i+'.jpg')).blob();
+    const b64=await new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result.split(',')[1]);f.readAsDataURL(blob)});
+    parts.push(k+i+'.jpg:'+b64);
+  }
+  const s=parts.join(';');
+  document.body.textContent='len '+s.length;
+  location.href='https://www.instagram.com/hon_bab.daegu/#hbpack='+s;
+})();
+</script>

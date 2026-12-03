@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><title>밥톨이 스토리 7장</title>
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{width:1080px;height:1920px;overflow:hidden;background:#fbf4ea;font-family:"Malgun Gothic","Apple SD Gothic Neo",sans-serif;color:#3a2a1c}
+.s{display:none;width:1080px;height:1920px;position:relative;flex-direction:column;align-items:center;padding:230px 60px 200px}
+.s.on{display:flex}
+.or{background:#ffe3c2}.yl{background:#fff2c9}.pk{background:#fde4df}.gr{background:#e6efdc}.cr{background:#fbf4ea}.dk{background:#4a2f1d;color:#fff4e2}
+.pill{background:#fff;color:#e8650f;font-weight:800;font-size:36px;border-radius:50px;padding:10px 34px}
+h1{font-size:88px;font-weight:800;line-height:1.2;text-align:center;margin:22px 0 10px}
+.sub{font-size:40px;color:#8a7560;font-weight:700;text-align:center}
+.brand{position:absolute;bottom:120px;left:0;right:0;text-align:center;font-size:32px;font-weight:800;color:#8a7560}.brand b{color:#e8650f}
+img{object-fit:contain}
+#s1 .brand,#s2 .brand{display:none}#s1 h1,#s2 h1{font-size:76px;margin:16px 0 4px}#s1,#s2{padding-top:200px}
+#s8,#s9{padding-top:190px}#s8 h1,#s9 h1{font-size:74px;margin:16px 0 6px}#s8 .rows,#s9 .rows{gap:14px;margin-top:24px}#s8 .row,#s9 .row{height:238px;padding:0 34px 0 14px}#s8 .row img,#s9 .row img{width:200px;height:200px}#s8 .row b,#s9 .row b{font-size:54px}#s8 .row b i,#s9 .row b i{font-size:34px}#s8 .row small,#s9 .row small{font-size:32px;margin-top:6px}#s8 .row small.u,#s9 .row small.u{color:#e8650f;font-size:30px}
+/* rows */
+.rows{width:960px;margin-top:26px;display:flex;flex-direction:column;gap:10px}
+.row{display:flex;align-items:center;gap:26px;background:#fff;border-radius:40px;height:160px;padding:0 34px 0 18px;box-shadow:0 4px 14px rgba(80,50,20,.07)}
+.row img{width:130px;height:130px;flex:none}
+.row b{font-size:46px;display:block;line-height:1.1}.row b i{font-style:normal;color:#e8650f;font-size:38px;margin-left:10px}
+.row small{font-size:30px;color:#6b5a48;font-weight:700;display:block;margin-top:6px;line-height:1.3;word-break:keep-all}
+/* grid */
+.grid{width:960px;margin-top:40px;display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.cell{background:#fff;border-radius:40px;height:220px;display:flex;align-items:center;gap:16px;padding:0 20px 0 10px;box-shadow:0 4px 14px rgba(80,50,20,.07)}
+.cell img{width:150px;height:150px;flex:none}.cell b{font-size:42px;display:block}.cell small{font-size:30px;color:#e8650f;font-weight:800;display:block;margin-top:2px;line-height:1.25}
+.note{font-size:34px;color:#6b5a48;font-weight:700;text-align:center;margin-top:34px;line-height:1.45;word-break:keep-all}
+/* cards */
+.card{width:960px;background:#fff;border-radius:44px;padding:40px 46px;margin-top:26px;box-shadow:0 4px 14px rgba(80,50,20,.07)}
+.card h2{font-size:48px;margin-bottom:12px;display:flex;align-items:center;gap:14px}
+.card h2 span{background:#e8650f;color:#fff;border-radius:50%;width:60px;height:60px;display:grid;place-items:center;font-size:34px;flex:none}
+.card p{font-size:38px;line-height:1.5;color:#4b3a2a;font-weight:700;word-break:keep-all}
+.card em{font-style:normal;color:#e8650f}
+.mascot{width:280px;height:280px;margin-top:10px}
+.steps{width:960px;margin-top:34px;display:flex;flex-direction:column;gap:16px}
+.st{display:flex;align-items:center;gap:26px;background:#fff;border-radius:36px;height:150px;padding:0 36px}
+.st span{background:#e8650f;color:#fff;border-radius:50%;width:76px;height:76px;display:grid;place-items:center;font-size:42px;font-weight:800;flex:none}
+.st b{font-size:46px}.st small{font-size:30px;color:#8a7560;font-weight:700;display:block}
+.chip{display:inline-block;background:#fff2c9;border-radius:30px;padding:6px 22px;font-size:34px;font-weight:800;margin:6px 6px 0 0;color:#8a5a00}
+</style></head><body><div id="root"></div>
+<script>
+const D='../캐릭터_png/';
+const C=[
+['Lv01_꼬밥이_삼각김밥.png','삼김이','삼각김밥'],['Lv02_뽀글이_국밥.png','국빱이','국밥'],['Lv03_호로리_라멘.png','라멩이','라멘'],
+['Lv04_몽실이_오므라이스.png','오물이','오므라이스'],['Lv05_도담이_정식도시락.png','정돈이','정식 도시락'],['Lv06_초롱이_초밥.png','스심이','초밥'],
+['Lv07_통통이_한우스테이크.png','하눙이','한우 스테이크'],['Lv08_꼬물이_대게.png','영덕이','대게'],['Lv09_빨강이_랍스터.png','락스타','랍스터'],
+['Lv10_반짝이_파인다이닝코스.png','앙성재','파인다이닝 코스']];
+const im=(i,c='')=>`<img class="${c}" src="${D+encodeURI(C[i][0])}" alt="">`;
+const brand='<div class="brand">혼밥<b>친구</b> · 밥톨이들</div>';
+const AT=[0,1,3,6,10,15,25,45,70,100];
+const S=[];
+// 1 상의 멤버 7
+const crew=[[9,'조율','밥톨이들의 의견을 모아 최종 추천을 해요'],[0,'혼밥','혼자 가기 좋은 정도를 점수로 매겨요'],[2,'거리','내 위치 1km 안, 걸어서 걸리는 시간을 따져요'],[5,'가격','1인 가격을 비교하고 예산을 넘으면 빼요'],[4,'취향','좋아하는 음식·별로인 음식을 살펴요'],[1,'날씨','내 위치의 지금 날씨를 챙겨요'],[3,'메뉴','1인분으로 시킬 수 있는 메뉴를 정리해요']];
+S[1]=`<div class="s cr" id="s1"><span class="pill">캐릭터 소개 ①</span><h1>점심을 같이 정하는<br>밥톨이 7명</h1><div class="rows">${crew.map(c=>`<div class="row">${im(c[0])}<div><b>${C[c[0]][1]}<i>${c[1]}</i></b><small>${c[2]}</small></div></div>`).join('')}</div>${brand}</div>`;
+// 2 레벨
+S[2]=`<div class="s yl" id="s2"><span class="pill">캐릭터 소개 ②</span><h1>혼밥일기를 쓰면<br>새 친구를 만나요</h1><div class="grid">${C.map((c,i)=>`<div class="cell">${im(i)}<div><b>${c[1]}</b><small>Lv.${i+1}<br>${i===0?'처음부터 함께':'일기 '+AT[i]+'번째'}</small></div></div>`).join('')}</div><div class="note">사진 1장 이상 · 같은 가게는 하루 한 번만 세요</div>${brand}</div>`;
+// 3 AI 추천
+S[3]=`<div class="s or" id="s3"><span class="pill">앱 기능 ① AI 추천</span><h1>밥톨이들이<br>같이 골라 줘요</h1>
+<div class="card"><h2><span>1</span>먼저 물어봐요</h2><p>좋아하는 음식 · <em>예산</em> · 중요하게 보는 순서<br>(혼밥·거리·가격·취향·날씨)</p></div>
+<div class="card"><h2><span>2</span>위치를 허용하면</h2><p>내 위치 <em>1km 안</em> 가게<br>걸어서 걸리는 시간 · 지금 날씨<br><small style="font-size:30px;color:#8a7560">허용하지 않으면 동성로 가운데 기준</small></p></div>
+<div class="card"><h2><span>3</span>말로 물어봐도 돼요</h2><p>예) <em>“비 오는데 따뜻한 거 1만원 이하”</em></p></div>${im(0,'mascot')}${brand}</div>`;
+// 4 상의 과정
+const steps=[['첫 의견','밥톨이들이 먼저 말해요'],['후보 고르기','가까운 가게를 모아요'],['탈락 확인','조건에 안 맞으면 빼요'],['1차 점수','기준별로 점수를 매겨요'],['상의','서로 의견이 다르면 반론 1회'],['최종 추천','앙성재가 정리해요'],['검증','마지막으로 다시 확인해요']];
+S[4]=`<div class="s gr" id="s4"><span class="pill">앱 기능 ② 상의 과정</span><h1>추천은 이렇게<br>7단계로 나와요</h1><div class="steps">${steps.map((s,i)=>`<div class="st"><span>${i+1}</span><div><b>${s[0]}</b><small>${s[1]}</small></div></div>`).join('')}</div>${brand}</div>`;
+// 5 지도
+S[5]=`<div class="s pk" id="s5"><span class="pill">앱 기능 ③ 지도</span><h1>내 주변<br>혼밥 지도</h1>
+<div class="card"><h2><span>1</span>지도에서 바로 보기</h2><p>내 주변 혼밥 가게를 지도에서 확인해요</p></div>
+<div class="card"><h2><span>2</span>찾아보기</h2><p><em>가게 이름 · 메뉴 · 업종</em>으로 검색하고<br>업종별로 걸러 볼 수 있어요</p></div>
+<div class="card"><h2><span>3</span>가게 카드</h2><p>마음에 드는 곳은 <em>♥ 찜</em>해 두면<br>마이에서 다시 볼 수 있어요</p></div>${im(1,'mascot')}${brand}</div>`;
+// 6 혼밥일기
+S[6]=`<div class="s yl" id="s6"><span class="pill">앱 기능 ④ 혼밥일기</span><h1>혼밥러들이<br>진짜 다녀온 곳</h1>
+<div class="card"><h2><span>1</span>사진과 함께 기록</h2><p>혼밥일기는 <em>사진 1장 이상</em>으로 써요</p></div>
+<div class="card"><h2><span>2</span>공개 범위 선택</h2><p><em>나만 보기</em> · <em>이웃 공유</em> · 전체 공개 중에<br>고를 수 있어요</p></div>
+<div class="card"><h2><span>3</span>쓸수록 레벨 업</h2><p>같은 가게는 하루 한 번만 세고<br>새 밥톨이를 만나요</p></div>${im(0,'mascot')}${brand}</div>`;
+// 7 마이
+S[7]=`<div class="s or" id="s7"><span class="pill">앱 기능 ⑤ 마이</span><h1>나만의<br>밥톨이 도감</h1>
+<div class="card"><h2><span>1</span>캐릭터 도감</h2><p>지금 몇 레벨인지, 다음 친구까지<br>몇 번 남았는지 볼 수 있어요</p></div>
+<div class="card"><h2><span>2</span>찜한 혼밥 맛집</h2><p><em>♥</em> 눌러 둔 가게를 모아 봐요</p></div>
+<div class="card"><h2><span>3</span>나의 기록</h2><p>다녀온 곳 · 혼밥일기 · 이웃 수를<br>한눈에 확인해요</p></div>${im(9,'mascot')}${brand}</div>`;
+// 8,9 캐릭터 5명씩
+const A=[[0,'Lv.1 · 혼밥 새싹','혼자 가기 좋은 정도를 점수로 매겨요','처음부터 함께해요'],[1,'Lv.2 · 혼밥 입문자','내 위치의 지금 날씨를 챙겨요','혼밥일기 1번째에 만나요'],[2,'Lv.3 · 혼밥 러너','걸어서 걸리는 시간을 따져요','혼밥일기 3번째에 만나요'],[3,'Lv.4 · 혼밥 단골','1인분으로 시킬 수 있는 메뉴를 정리해요','혼밥일기 6번째에 만나요'],[4,'Lv.5 · 혼밥 고수','좋아하는 음식·별로인 음식을 살펴요','혼밥일기 10번째에 만나요']];
+const B=[[5,'Lv.6 · 혼밥 미식가','1인 가격을 비교하고 예산을 넘으면 빼요','혼밥일기 15번째에 만나요'],[6,'Lv.7 · 혼밥 마스터','큰 날 먹는 육즙 가득 마스터','혼밥일기 25번째에 만나요'],[7,'Lv.8 · 혼밥 그랜드마스터','집게 번쩍! 특별한 날의 주인공','혼밥일기 45번째에 만나요'],[8,'Lv.9 · 혼밥 레전드','빨갛게 빛나는 무대의 스타','혼밥일기 70번째에 만나요'],[9,'Lv.10 · 혼밥의 신','밥톨이들의 의견을 모아 최종 추천을 해요','혼밥일기 100번째에 만나요']];
+const five=(a)=>`<div class="rows">${a.map(c=>`<div class="row">${im(c[0])}<div><b>${C[c[0]][1]}<i>${c[1]}</i></b><small>${c[2]}</small><small class="u">${c[3]}</small></div></div>`).join('')}</div>`;
+S[8]=`<div class="s yl" id="s8"><span class="pill">캐릭터 소개 ①</span><h1>처음 만나는<br>밥톨이 5명</h1>${five(A)}</div>`;
+S[9]=`<div class="s or" id="s9"><span class="pill">캐릭터 소개 ②</span><h1>혼밥일기로 만나는<br>밥톨이 5명</h1>${five(B)}</div>`;
+document.getElementById('root').innerHTML=S.slice(1).join('');
+const n=new URLSearchParams(location.search).get('n')||'1';
+document.getElementById('s'+n).classList.add('on');
+</script></body></html>

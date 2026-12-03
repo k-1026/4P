@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><title>대표 썸네일 v2</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1080px;height:1350px;overflow:hidden;font-family:"Noto Sans KR","Malgun Gothic",sans-serif;color:#2f2118;-webkit-font-smoothing:antialiased}
+/* 피드 4:5(1080x1350). 프로필 격자는 가운데 810x1080(x135~945, y135~1215)만 보임 */
+.c{width:1080px;height:1350px;position:relative;overflow:hidden}
+.a{background:radial-gradient(circle at 50% 30%,#fff8ee 0%,#ffeed9 70%,#ffe6c8 100%)}
+.b{background:radial-gradient(circle at 50% 30%,#fffaf0 0%,#fff1d2 70%,#ffe9bd 100%)}
+.in{position:absolute;left:135px;top:135px;width:810px;height:1080px;display:flex;flex-direction:column;align-items:center}
+.a .label{margin-top:175px}.b .label{margin-top:140px}
+.label{font-size:28px;font-weight:700;letter-spacing:6px;color:#e8650f}
+.label:before,.label:after{content:"";display:inline-block;width:56px;height:2px;background:#e8650f;vertical-align:middle;margin:0 20px 6px}
+h1{margin-top:34px;font-size:116px;font-weight:800;letter-spacing:-3px;line-height:1.1}
+.sub{margin-top:18px;font-size:38px;font-weight:500;color:#8b7260;letter-spacing:-.5px}
+.card{margin-top:64px;width:750px;background:#fff;border-radius:60px;box-shadow:0 30px 70px rgba(150,95,30,.14),0 4px 12px rgba(150,95,30,.06)}
+.mg{display:grid;grid-template-columns:repeat(5,1fr);gap:18px 0;padding:44px 22px}
+.mg img{width:130px;height:130px;object-fit:contain;display:block;margin:0 auto}
+.hint{position:absolute;bottom:34px;left:0;right:0;text-align:center;font-size:28px;font-weight:500;color:#a28b77;letter-spacing:1px}
+/* b */
+.list{display:grid;grid-template-columns:1fr 1fr;padding:30px 48px}
+.it{display:flex;align-items:center;gap:22px;height:118px;border-bottom:2px solid #f6ebdc}
+.it:nth-last-child(-n+2){border-bottom:none}
+.it i{font-style:normal;font-size:30px;font-weight:800;color:#e8650f;width:44px}
+.it b{font-size:40px;font-weight:700}
+.mas{position:absolute;right:-6px;top:-118px;width:190px;height:190px;object-fit:contain;filter:drop-shadow(0 12px 14px rgba(120,70,20,.18))}
+.card.rel{position:relative;margin-top:104px}
+.guide{position:absolute;left:135px;top:135px;width:810px;height:1080px;border:3px dashed rgba(220,0,0,.7);display:none}
+.g .guide{display:block}
+</style></head><body><div id="r"></div>
+<script>
+const D='../캐릭터_png/';
+const F=['Lv01_꼬밥이_삼각김밥.png','Lv02_뽀글이_국밥.png','Lv03_호로리_라멘.png','Lv04_몽실이_오므라이스.png','Lv05_도담이_정식도시락.png','Lv06_초롱이_초밥.png','Lv07_통통이_한우스테이크.png','Lv08_꼬물이_대게.png','Lv09_빨강이_랍스터.png','Lv10_반짝이_파인다이닝코스.png'];
+const im=(i,c='')=>`<img class="${c}" src="${D+encodeURI(F[i])}" alt="">`;
+const q=new URLSearchParams(location.search);const n=q.get('n')||'a';
+const L=['밥톨이 7명','AI 추천','상의 과정','지도','혼밥일기','마이'];
+const html = n==='a'
+ ? `<div class="c a"><div class="in"><div class="label">혼밥친구</div><h1>밥톨이 도감</h1><div class="sub">혼밥을 같이 먹는 친구 10마리</div><div class="card"><div class="mg">${F.map((_,i)=>im(i)).join('')}</div></div></div><div class="hint">옆으로 넘겨 보세요 →</div><div class="guide"></div></div>`
+ : `<div class="c b"><div class="in"><div class="label">혼밥친구</div><h1>이렇게 써요</h1><div class="sub">앱 기능 가이드</div><div class="card rel">${im(0,'mas')}<div class="list">${L.map((t,i)=>`<div class="it"><i>0${i+1}</i><b>${t}</b></div>`).join('')}</div></div></div><div class="hint">옆으로 넘겨 보세요 →</div><div class="guide"></div></div>`;
+document.getElementById('r').innerHTML=html;
+if(q.get('g'))document.body.classList.add('g');
+</script></body></html>

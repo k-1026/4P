@@ -1,0 +1,13 @@
+<!doctype html><meta charset="utf-8"><title>sender3</title>
+<body style="font-family:sans-serif">담는 중...
+<script>
+(async()=>{
+  const q=new URLSearchParams(location.search);
+  const n=q.get('one');
+  const to=q.get('to')||'/hon_bab.daegu/';
+  const blob=await (await fetch(n+'.png')).blob();
+  const b64=await new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result.split(',')[1]);f.readAsDataURL(blob)});
+  document.body.textContent=n+' '+b64.length;
+  location.href='https://www.instagram.com'+to+'#hbfile='+n+'.png&d='+b64;
+})();
+</script>

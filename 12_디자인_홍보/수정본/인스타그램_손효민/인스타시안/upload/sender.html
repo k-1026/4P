@@ -1,0 +1,15 @@
+<!doctype html><meta charset="utf-8"><title>sender</title>
+<body style="font-family:sans-serif">보내는 중...
+<script>
+(async()=>{
+  const names=['p00','p01','p02','p03','p04','p05','p06','p07','p08','p09','p10'];
+  const only=new URLSearchParams(location.search).get('only');
+  const list=only?only.split(','):names;
+  for(const n of list){
+    const buf=await (await fetch(n+'.png')).arrayBuffer();
+    window.opener.postMessage({kind:'honbapfile',name:n+'.png',buf},'*',[buf]);
+  }
+  window.opener.postMessage({kind:'honbapdone',count:list.length},'*');
+  document.body.textContent='완료';
+})();
+</script>
