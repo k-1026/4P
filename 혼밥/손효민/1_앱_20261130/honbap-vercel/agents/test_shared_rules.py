@@ -436,5 +436,22 @@ class DiaryKindTest(unittest.TestCase):
         self.assertEqual(seen["가 식당"], "돈까스")
 
 
+class FlatShareTest(unittest.TestCase):
+    """기준 (2026-12-03, 점수 2단계): 이번 후보 모두에게 같은 점수를 준 에이전트는 몫이 0.
+    예산 '상관없음'이면 가격이 모두 5점이라, 가격을 1위로 골라도 그 몫은 나머지에 나눈다"""
+    PLACE = {"lat": 35.869317, "lng": 128.597574, "accuracy_m": 20}
+
+    def test_budget_any_leaves_price_out(self):
+        result = phone_app.recommend({"location": self.PLACE, "budget_any": True, "order": list("VBDNW")})
+        self.assertTrue(result["ranking"])
+        self.assertNotIn("가격", result["weights"])
+        self.assertTrue(all("가격" not in r["scores"] for r in result["ranking"]))
+        self.assertAlmostEqual(sum(result["weights"].values()), 100)
+
+    def test_a_budget_keeps_price_in(self):
+        result = phone_app.recommend({"location": self.PLACE, "budget": 10000, "order": list("VBDNW")})
+        self.assertIn("가격", result["weights"])
+
+
 if __name__ == "__main__":
     unittest.main()

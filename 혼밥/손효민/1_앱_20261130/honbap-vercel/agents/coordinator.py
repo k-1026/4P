@@ -396,15 +396,27 @@ def run(ctx=None, stores=None, agents=None, missing=None, assume_missing=False, 
 
     # ④ 1차 점수
     section("④ 1차 점수")
+    scorers = [a for a in ready if a["name"] in weights_for(ready, ctx["order"])]
+    scored = [(store, {a["name"]: a["module"].score(a["state"], store, ctx) for a in scorers}) for store in survivors]
+    # 12-03 점수 2단계: 이번 후보 모두에게 같은 점수를 준 에이전트는 순위를 가르지 못한다 (예: 예산 '상관없음'이면
+    # 가격이 모두 5점). 그 몫은 취향 정보가 없을 때처럼 나머지에 비율대로 나눈다. 순위는 그대로이고 점수 차이만 커진다.
+    flat = [a for a in scorers if len(scored) > 1 and len({s[a["name"]]["score"] for _, s in scored}) == 1]
+    if len(flat) == len(scorers):   # 모두가 같은 점수면 나눌 곳이 없으니 그대로 둔다
+        flat = []
+    for a in flat:
+        a["weightless"] = True
     weights = weights_for(ready, ctx["order"])
     base = weights_for(ready)  # 순위가 없을 때의 값
-    scorers = [a for a in ready if a["name"] in weights]
+    scorers = [a for a in scorers if a["name"] in weights]
     rows = []
-    for store in survivors:
-        scores = {a["name"]: a["module"].score(a["state"], store, ctx) for a in scorers}
+    for store, scores in scored:
+        scores = {name: s for name, s in scores.items() if name in weights}
         total = sum(scores[name]["score"] * weights[name] / 100 for name in scores)
         rows.append({"store": store, "scores": scores, "total": round(total, 2)})
     rows.sort(key=lambda row: -row["total"])
+    if flat:
+        same = ", ".join(f"{a['name']}(모두 {scored[0][1][a['name']]['score']:g}점)" for a in flat)
+        say("조율자", f"이번 후보 모두에게 같은 점수를 준 에이전트가 있어요: {same}. 순위를 가르지 못해서 그 몫은 나머지에 나눴어요.")
     say("조율자", f"점수를 합쳐 볼게요. 가중치(총합 {TOTAL_POINTS}) {points_label(weights)}."
                  + (" 거리까지 정해 주신 순위대로 나눴어요." if "D" in (ctx["order"] or []) else
                     " 거리는 정해 둔 몫이고, 나머지는 정해 주신 순위대로 나눴어요."

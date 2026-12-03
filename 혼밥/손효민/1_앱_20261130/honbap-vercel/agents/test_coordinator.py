@@ -282,6 +282,48 @@ class CoordinatorTest(unittest.TestCase):
 
 
 
+class FlatScoreTest(unittest.TestCase):
+    """12-03 점수 2단계: 이번 후보 모두에게 같은 점수를 준 에이전트는 몫이 0이고, 그 몫은 나머지에 비율대로 나눈다
+    (예: 예산 '상관없음'이면 가격이 모두 5점). 순위는 그 에이전트가 없을 때와 같다"""
+    ORDER = ["V", "D", "N", "B", "W"]   # 가격 5 · 거리 4 · 취향 3 · 혼밥 2 · 날씨 1
+
+    def setUp(self):
+        self.stores = app_data.stores(app_data.validate(EXPORT))
+
+    def agents(self, price=None):
+        agents = [{"name": "거리", "weight": 20, "module": fake("거리", {"A 국밥집": 10, "B 라멘집": 6})},
+                  {"name": "취향", "weight": 15, "module": fake("취향", {"A 국밥집": 4, "B 라멘집": 8})}]
+        if price is not None:
+            agents.append({"name": "가격", "weight": 20, "module": fake("가격", price)})
+        return agents
+
+    def run_with(self, agents):
+        return coordinator.run({"now": NOW, "order": self.ORDER}, self.stores, agents, [])
+
+    def test_same_score_for_everyone_gives_its_share_away(self):
+        result = self.run_with(self.agents(price={}))           # 가격: 모두 5점
+        self.assertEqual(set(result["weights"]), {"거리", "취향"})
+        self.assertAlmostEqual(result["weights"]["거리"] / result["weights"]["취향"], 4 / 3)   # 순위 비율 그대로
+        self.assertTrue(all(set(r["scores"]) == {"거리", "취향"} for r in result["ranking"]))
+        self.assertIn("같은 점수를 준 에이전트가 있어요: 가격(모두 5점)", result["text"])
+        self.assertEqual(result["verify"]["violations"], [])
+
+    def test_ranking_is_the_same_as_without_that_agent(self):
+        flat, without = self.run_with(self.agents(price={})), self.run_with(self.agents())
+        self.assertEqual(flat["weights"], without["weights"])
+        self.assertEqual([(r["store"]["name"], r["total"]) for r in flat["ranking"]],
+                         [(r["store"]["name"], r["total"]) for r in without["ranking"]])
+
+    def test_an_agent_that_tells_stores_apart_keeps_its_share(self):
+        result = self.run_with(self.agents(price={"A 국밥집": 9}))
+        self.assertIn("가격", result["weights"])
+        self.assertNotIn("같은 점수를 준 에이전트", result["text"])
+
+    def test_nothing_is_removed_when_every_agent_is_flat(self):
+        agents = [{"name": n, "weight": 20, "module": fake(n, {})} for n in ("거리", "취향")]
+        self.assertEqual(set(self.run_with(agents)["weights"]), {"거리", "취향"})
+
+
 class RankTest(unittest.TestCase):
     """사용자가 정한 중요 순위로 비율이 정해지는지"""
     AGENTS = [{"name": n, "weight": w, "module": types.SimpleNamespace(score=None)}
