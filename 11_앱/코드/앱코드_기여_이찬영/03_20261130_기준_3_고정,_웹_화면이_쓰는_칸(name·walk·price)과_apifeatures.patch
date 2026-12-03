@@ -1,0 +1,129 @@
+커밋 53aab8f · 2026-11-30 22:15 · 이찬영
+
+기준 3 고정, 웹 화면이 쓰는 칸(name·walk·price)과 /api/features 추가, 거리 시험의 한글 깨짐 고침
+
+- 안 가 본 가게는 직접 고른 음식 취향으로만 점수를 준다 (시험으로 고정, 점수 코드 변경 없음)
+- test_distance_parity: node가 한글을 조각 경계에서 깨뜨리던 것을 setEncoding으로 고침
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+---
+ honbap-vercel/agents/coordinator.py          |  3 ++-
+ honbap-vercel/agents/phone_app.py            |  6 ++++++
+ honbap-vercel/agents/test_distance_parity.py |  1 +
+ honbap-vercel/agents/test_shared_rules.py    | 26 ++++++++++++++++++++++++++
+ honbap-vercel/agents/test_web_compat.py      | 15 +++++++++++++++
+ 5 files changed, 50 insertions(+), 1 deletion(-)
+
+diff --git a/honbap-vercel/agents/coordinator.py b/honbap-vercel/agents/coordinator.py
+index 2e1ec70..58610ca 100644
+--- a/honbap-vercel/agents/coordinator.py
++++ b/honbap-vercel/agents/coordinator.py
+@@ -503,7 +503,8 @@ def run(ctx=None, stores=None, agents=None, missing=None, assume_missing=False,
+         head = f"{rank}: {label(row['store'], walk, price)} - {row['total']:g}점"
+         lines.append(head)
+         lines += [f"  {note}" for note in notes]
+-        final.append({"place": place, "head": head, "notes": notes})
++        final.append({"place": place, "head": head, "notes": notes,   # name·walk·price: 웹 화면이 가게를 찾고 보여 줄 때 쓴다
++                      "name": row["store"]["name"], "walk": walk, "price": price})
+ 
+     extra = []
+     if chosen == "pick":
+diff --git a/honbap-vercel/agents/phone_app.py b/honbap-vercel/agents/phone_app.py
+index 9b6502e..94f6bcf 100644
+--- a/honbap-vercel/agents/phone_app.py
++++ b/honbap-vercel/agents/phone_app.py
+@@ -129,6 +129,10 @@ def recommend(body, now=None):
+     }
+ 
+ 
++def features():
++    return {"ok": True, "pref": [kind for kind, _ in taste_agent.PREF_WORDS], "pref_likes": 3}
++
++
+ def config_js():
+     """브라우저가 읽는 카카오맵 JavaScript 키 (환경 변수 KAKAO_JS_KEY)"""
+     return f"window.KAKAO_JS_KEY = {json.dumps(os.environ.get('KAKAO_JS_KEY', ''))};\n"
+@@ -186,6 +190,8 @@ class Handler(BaseHTTPRequestHandler):
+                 self.send(200, file.read(), "text/html; charset=utf-8")
+         elif path.startswith("/photos/") and diaries.photo(path):
+             self.send(200, *diaries.photo(path))
++        elif path == "/api/features":   # 화면이 이 서버가 무엇을 받는지 확인한다 (취향: 음식 종류 이름)
++            self.send(200, features())
+         elif path == "/api/ads":
+             self.send(200, ads.read())
+         elif path == "/api/auth-config":
+diff --git a/honbap-vercel/agents/test_distance_parity.py b/honbap-vercel/agents/test_distance_parity.py
+index 219c1d8..d40011f 100644
+--- a/honbap-vercel/agents/test_distance_parity.py
++++ b/honbap-vercel/agents/test_distance_parity.py
+@@ -11,6 +11,7 @@ import distance_rules
+ JS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "distance_agent.js")
+ SCRIPT = r"""
+ const DA = require(process.argv[1]);
++process.stdin.setEncoding('utf8');   // 한글이 조각 경계에서 잘려 깨지지 않게
+ let s = ''; process.stdin.on('data', c => s += c); process.stdin.on('end', () => {
+   const out = JSON.parse(s).map(q => {
+     const report = DA.buildReport(q.places, q.origin, q.options);
+diff --git a/honbap-vercel/agents/test_shared_rules.py b/honbap-vercel/agents/test_shared_rules.py
+index 4dd96fd..2cea678 100644
+--- a/honbap-vercel/agents/test_shared_rules.py
++++ b/honbap-vercel/agents/test_shared_rules.py
+@@ -23,5 +23,31 @@ class VisitedStoreTest(unittest.TestCase):
+         self.assertEqual((visited(5, 1)["확실도"], visited(5, 2)["확실도"]), ("중간", "높음"))
+ 
+ 
++def unvisited(menu, likes=(), dislikes=(), **state):
++    state = {"가게별": {}, "종류별": {}, "최근": [], "설문분류": True, "기록수": 0, **state}
++    return taste_agent.score(state, {"name": "새 가게", "menu": menu}, {"pref": {"likes": list(likes), "dislikes": list(dislikes)}})["score"]
++
++
++class UnvisitedStoreTest(unittest.TestCase):
++    """기준 3 (2026-11-30): 안 가 본 가게는 직접 고른 음식 취향으로만 점수를 준다"""
++
++    def test_only_the_picked_taste_counts(self):
++        self.assertEqual(unvisited("돼지국밥", likes=["국밥·탕"]), 9)
++        self.assertEqual(unvisited("돼지국밥", dislikes=["국밥·탕"]), 3)
++        self.assertEqual(unvisited("돼지국밥", likes=["중식"], dislikes=["돈까스"]), 6)
++
++    def test_stars_of_other_stores_do_not_count(self):
++        for stars in (1, 5):
++            other = {"가게별": {"다른 국밥집": {"평균별점": stars, "횟수": 5}},
++                     "종류별": {"국밥·탕": {"평균별점": stars, "횟수": 5}}, "기록수": 5}
++            self.assertEqual(unvisited("돼지국밥", **other), 6, stars)
++
++    def test_without_any_taste_the_share_is_given_to_the_others(self):
++        none = {"likes": [], "dislikes": []}
++        self.assertTrue(taste_agent.weightless({"기록수": 0}, {"pref": none}))
++        self.assertFalse(taste_agent.weightless({"기록수": 1}, {"pref": none}))
++        self.assertFalse(taste_agent.weightless({"기록수": 0}, {"pref": {"likes": [], "dislikes": ["중식"]}}))
++
++
+ if __name__ == "__main__":
+     unittest.main()
+diff --git a/honbap-vercel/agents/test_web_compat.py b/honbap-vercel/agents/test_web_compat.py
+index d952d00..1235e03 100644
+--- a/honbap-vercel/agents/test_web_compat.py
++++ b/honbap-vercel/agents/test_web_compat.py
+@@ -46,6 +46,21 @@ class WebCompatTest(unittest.TestCase):
+         none = phone_app.recommend({"area_only": True, "budget_any": True})
+         self.assertEqual((sent["ranking"], sent["location"]), (none["ranking"], none["location"]))
+ 
++    def test_final_names_the_store(self):   # 웹 화면은 이름으로 가게를 찾는다
++        result = self.ask(order=ORDER)
++        names = {s["name"] for s in real_stores.agent_stores(HERE)}
++        self.assertTrue(result["final"])
++        for f in result["final"]:
++            self.assertIn(f["name"], names)
++            self.assertIn(f["name"], f["head"])
++            self.assertTrue({"walk", "price"} <= set(f))
++
++    def test_features_lists_every_kind(self):
++        info = phone_app.features()
++        self.assertEqual(len(info["pref"]), 15)
++        self.assertEqual(phone_app.taste_agent.clean_pref({"likes": info["pref"][:3], "dislikes": info["pref"][3:]}),
++                         {"likes": info["pref"][:3], "dislikes": info["pref"][3:]})
++
+     def test_without_location_it_still_asks(self):   # 모바일 화면의 동작은 그대로
+         for body in ({}, {"area_only": False}, {"area_only": "true"}, {"area_only": 1}):
+             result = phone_app.recommend(body)

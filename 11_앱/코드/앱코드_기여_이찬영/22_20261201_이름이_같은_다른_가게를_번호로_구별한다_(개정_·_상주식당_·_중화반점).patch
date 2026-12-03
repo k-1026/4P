@@ -1,0 +1,762 @@
+커밋 0b46f16 · 2026-12-01 00:31 · 이찬영
+
+이름이 같은 다른 가게를 번호로 구별한다 (개정 · 상주식당 · 중화반점)
+
+별점, 1인석, 최근에 먹은 종류, 동점 · 반론 고르기, 검증, 광고, 길찾기가 가게를 이름으로 찾던 것을 번호로 바꾼다.
+화면에는 이름이 같은 가게에 주소를 붙인다. 같은 요청 1,000개 중 2개만 바뀌고, 둘 다 그 가게의 일기가 있던 요청이다.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+---
+ honbap-live/index.html                    |  48 +++++++++--------
+ honbap-vercel/agents/ad_slot.py           |   8 +--
+ honbap-vercel/agents/app_data.py          |   2 +-
+ honbap-vercel/agents/coordinator.py       |  41 +++++++++++----
+ honbap-vercel/agents/phone_app.py         |   6 +--
+ honbap-vercel/agents/price_agent.py       |   2 +-
+ honbap-vercel/agents/solo_agent.py        |   9 ++--
+ honbap-vercel/agents/taste.py             |  25 +++++----
+ honbap-vercel/agents/taste_agent.py       |   3 +-
+ honbap-vercel/agents/test_ad_slot.py      |   6 +--
+ honbap-vercel/agents/test_coordinator.py  |   2 +-
+ honbap-vercel/agents/test_persuade.py     |   2 +-
+ honbap-vercel/agents/test_same_name.py    | 198 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ honbap-vercel/agents/test_shared_rules.py |   6 +--
+ honbap-vercel/agents/verify_agent.py      |   6 ++-
+ 15 files changed, 298 insertions(+), 66 deletions(-)
+
+diff --git a/honbap-live/index.html b/honbap-live/index.html
+index 761d655..a38df7b 100644
+--- a/honbap-live/index.html
++++ b/honbap-live/index.html
+@@ -461,6 +461,9 @@ const won = n=>n.toLocaleString()+'원';
+ const walk = d=>Math.max(1,Math.ceil(d/67));
+ const here = ()=>R.filter(r=>r.area===S.area);
+ const byId = id=>R.find(r=>r.id===id);
++// 이름이 같은 다른 가게가 있으면 주소를 붙여 구별한다 (개정 · 상주식당 · 중화반점)
++const TWINS=new Set(R.filter((r,i)=>R.some((x,j)=>j!==i&&x.name===r.name)).map(r=>r.id));
++const branch=id=>TWINS.has(id)?` <small class="branch">${esc(String(byId(id).addr||'').replace(/^.*?중구\s*/,''))}</small>`:'';
+ // 실제 데이터로 바꾸기 전(예시 가게)의 기록은 이제 없는 가게라 정리한다
+ if(!AREAS[S.area])S.area=0;
+ ['posts','saved','visits'].forEach(k=>{if(Array.isArray(S[k]))S[k]=S[k].filter(x=>byId(typeof x==='object'?x.rid:x))});
+@@ -700,7 +703,7 @@ function sheet(title,body){$('#sheetTitle').textContent=title;$('#sheetBody').in
+ function closeSheet(){$('#dim').classList.remove('on');$('#sheet').classList.remove('on')}
+ $('#dim').onclick=closeSheet;
+ document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
+-function row(r){const w=WAIT[r.wait];return `<div class="listrow" onclick="detail(${r.id})"><span class="ico">${r.ic}</span><div><h5>${esc(r.name)} ${r.rate!=null?`<span style="color:var(--amber);font-size:12px">★${r.rate}</span>`:r.cnt?`<span style="color:var(--brand);font-size:11px">🙋 혼밥 좋아요 ${r.cnt}</span>`:''}</h5><small>${r.verified?'✅ ':''}${esc(r.cat)} · ${esc(r.menu)}</small></div><div class="r"><b style="color:var(--brand)">${r.price?won(r.price):'가격 확인 필요'}</b>${r.priceNote&&r.price?`<small>${esc(r.priceNote)}</small>`:''}<br>${w?`<span style="color:${w[2]}">${w[0]}</span> · `:''}${r.dist}m</div></div>`}
++function row(r){const w=WAIT[r.wait];return `<div class="listrow" onclick="detail(${r.id})"><span class="ico">${r.ic}</span><div><h5>${esc(r.name)}${branch(r.id)} ${r.rate!=null?`<span style="color:var(--amber);font-size:12px">★${r.rate}</span>`:r.cnt?`<span style="color:var(--brand);font-size:11px">🙋 혼밥 좋아요 ${r.cnt}</span>`:''}</h5><small>${r.verified?'✅ ':''}${esc(r.cat)} · ${esc(r.menu)}</small></div><div class="r"><b style="color:var(--brand)">${r.price?won(r.price):'가격 확인 필요'}</b>${r.priceNote&&r.price?`<small>${esc(r.priceNote)}</small>`:''}<br>${w?`<span style="color:${w[2]}">${w[0]}</span> · `:''}${r.dist}m</div></div>`}
+ // 상세 화면의 거리: 내 위치를 알고 동네(3km 안)에 있으면 내 위치에서, 아니면 동네 가운데에서 잰 직선거리
+ function distText(r){
+   const g=window.crewGps,a=AREAS[r.area];
+@@ -868,7 +871,7 @@ function userCard(uid,fromList){
+     <div class="uc-sub">혼밥 방문 <b>${visits}</b>번${addedMe?' · 나를 이웃으로 추가했어요':''}</div>
+     <button type="button" class="nbbtn ${nb?'on':''}" id="ucNb">${nb?'✓ 이웃':'+ 이웃'}</button>
+     <div class="uc-posts"><h6>📔 혼밥일기 ${posts.length}개</h6>${posts.slice(0,20).map(p=>{const r=byId(p.rid),img=postImgs(p)[0];
+-      return `<button type="button" class="uc-post" data-rid="${+p.rid}">${img?`<img src="${esc(img)}" alt="">`:''}<span><b>${r.ic} ${esc(r.name)}</b> ${'★'.repeat(p.rate)}<p>${esc(p.text)}</p></span></button>`}).join('')||'<div class="vhint" style="margin-top:0">볼 수 있는 일기가 아직 없어요.</div>'}</div></div>`);
++      return `<button type="button" class="uc-post" data-rid="${+p.rid}">${img?`<img src="${esc(img)}" alt="">`:''}<span><b>${r.ic} ${esc(r.name)}${branch(r.id)}</b> ${'★'.repeat(p.rate)}<p>${esc(p.text)}</p></span></button>`}).join('')||'<div class="vhint" style="margin-top:0">볼 수 있는 일기가 아직 없어요.</div>'}</div></div>`);
+   $('#ucNb').onclick=()=>{toggleNb({uid,nick,mine:false});userCard(uid,fromList)};
+   if(fromList)$('#ucBack').onclick=neighborList;
+   document.querySelectorAll('#sheetBody .uc-post').forEach(b=>b.onclick=()=>detail(+b.dataset.rid));
+@@ -1057,7 +1060,7 @@ function postHTML(p){
+       ${canMod?`<button class="menu-b" data-act="mod">내리기</button>`:''}
+       ${!p.mine?`<button class="nbbtn ${isNb(p)?'on':''}" data-act="nb">${isNb(p)?'✓ 이웃':'+ 이웃'}</button>`:''}
+       </div>
+-    <div class="place" data-act="place"><span style="font-size:18px">${r.ic}</span><b>${r.name}</b><small style="color:var(--sub)">${AREAS[r.area].name}</small><span class="st">${'★'.repeat(p.rate)}${'☆'.repeat(5-p.rate)}</span></div>
++    <div class="place" data-act="place"><span style="font-size:18px">${r.ic}</span><b>${r.name}${branch(r.id)}</b><small style="color:var(--sub)">${AREAS[r.area].name}</small><span class="st">${'★'.repeat(p.rate)}${'☆'.repeat(5-p.rate)}</span></div>
+     <p>${esc(p.text)}</p>${img}
+     ${p.points&&p.points.length?`<div class="ptags">${p.points.map(t=>`<span class="ptag">${esc(t)}</span>`).join('')}</div>`:''}
+     <div class="acts">
+@@ -1212,7 +1215,7 @@ function openWrite(rid,editKey){
+     const q=norm2(e.target.value);
+     if(!q){$('#wHits').innerHTML='';return}
+     const hits=R.filter(r=>norm2(r.name).includes(q)).sort((x,y)=>norm2(x.name).indexOf(q)-norm2(y.name).indexOf(q));
+-    $('#wHits').innerHTML=hits.length?hits.map(r=>`<button type="button" class="whit" data-rid="${r.id}">${r.ic} ${esc(r.name)}</button>`).join('')
++    $('#wHits').innerHTML=hits.length?hits.map(r=>`<button type="button" class="whit" data-rid="${r.id}">${r.ic} ${esc(r.name)}${branch(r.id)}</button>`).join('')
+       :'<div class="whit none">검색된 가게가 없어요</div>';
+   };
+   $('#wHits').onclick=e=>{const b=e.target.closest('[data-rid]');if(!b)return;W.rid=+b.dataset.rid;$('#wPlace').value=byId(W.rid).name;$('#wHits').innerHTML=''};
+@@ -1396,7 +1399,7 @@ async function setAd(id,on){
+ }
+ // 광고 칸 한 장 (지도 목록 위, 추천 결과 아래). 누르면 가게 정보
+ function adCard(r){
+-  return `<button type="button" class="adcard" onclick="detail(${+r.id})"><em class="adtag">광고</em><span class="ico">${r.ic}</span><span class="adc"><b>${esc(r.name)}</b><small>${esc(r.menu)}${r.price?' · '+won(r.price):''}</small></span><span class="go">›</span></button>`;
++  return `<button type="button" class="adcard" onclick="detail(${+r.id})"><em class="adtag">광고</em><span class="ico">${r.ic}</span><span class="adc"><b>${esc(r.name)}${branch(r.id)}</b><small>${esc(r.menu)}${r.price?' · '+won(r.price):''}</small></span><span class="go">›</span></button>`;
+ }
+ // 추천 결과 아래 광고 칸: 서버가 검증 R9까지 마친 것만 온다
+ function resAd(res){
+@@ -1516,7 +1519,7 @@ function renderSaved(){
+   $('#savedCnt').textContent=list.length?`${list.length}곳`:'';
+   const more=list.length-SAVED_PEEK;
+   if(more<=0)savedOpen=false;
+-  $('#savedList').innerHTML=list.length?(savedOpen?list:list.slice(0,SAVED_PEEK)).map(r=>`<div class="sv" onclick="detail(${r.id})"><span class="ico">${r.ic}</span><div><h5>${esc(r.name)}</h5><small>${esc(r.cat)}</small></div><button type="button" class="svx" aria-label="${esc(r.name)} 찜 취소" title="찜 취소" onclick="event.stopPropagation();toggleSave(${r.id})">♥</button></div>`).join('')
++  $('#savedList').innerHTML=list.length?(savedOpen?list:list.slice(0,SAVED_PEEK)).map(r=>`<div class="sv" onclick="detail(${r.id})"><span class="ico">${r.ic}</span><div><h5>${esc(r.name)}${branch(r.id)}</h5><small>${esc(r.cat)}</small></div><button type="button" class="svx" aria-label="${esc(r.name)} 찜 취소" title="찜 취소" onclick="event.stopPropagation();toggleSave(${r.id})">♥</button></div>`).join('')
+     +(more>0?`<button type="button" class="svmore" aria-expanded="${savedOpen}" onclick="savedOpen=!savedOpen;renderSaved()">${savedOpen?'접기 ▴':`더보기 (${more}곳 더) ▾`}</button>`:'')
+     :'<div class="vhint" style="margin-top:0">아직 찜한 식당이 없어요. AI 추천 카드나 식당 상세에서 ♡를 눌러 저장해 보세요.</div>';
+ }
+@@ -1548,7 +1551,7 @@ function renderMy(){
+     <div class="tmeta">${need?`<span>${inLv} / ${need}</span><span>다음 <b>${lvEmo(l+1)} Lv.${l+1}</b>까지 ${need-inLv}번</span>`:'<span>가장 높은 레벨이에요!</span>'}</div>
+     <div class="lvfoods">${LVE.map(([e,n],i)=>`<span class="${i<l?'got':''}${i===l-1?' now':''}" title="Lv.${i+1} ${n}">${e}</span>`).join('<i>›</i>')}</div>
+     <div class="vstat">총 방문 <b>${n}</b>번 · 가본 가게 <b>${uniq}</b>곳</div>
+-    ${recent.length?`<div class="vlist">${recent.map(v=>{const r=byId(v.rid);return r?`<div onclick="detail(${r.id})">${r.ic} ${r.name}<small>${ago(v.ts)}</small></div>`:''}).join('')}</div>`:''}
++    ${recent.length?`<div class="vlist">${recent.map(v=>{const r=byId(v.rid);return r?`<div onclick="detail(${r.id})">${r.ic} ${r.name}${branch(r.id)}<small>${ago(v.ts)}</small></div>`:''}).join('')}</div>`:''}
+       ${`<div class="vhint"><b>혼밥일기를 쓰면</b> 밥톨이가 앞으로 달려가요! 🏃<br><span class="note">📌 유의사항: 일기에는 <b>사진을 1장 이상</b> 꼭 첨부해야 해요. 같은 가게는 하루 한 번만 레벨에 세고, 일기를 지우면 함께 줄어요.</span></div>`}`;
+   $('#myAccount').innerHTML=`<div class="mc-h"><span>👤 계정</span><small>${isAdmin()?'관리자':'사용자'}</small></div>
+     <div class="vhint" style="margin-top:0">${AUTH?esc(AUTH.email):'로그인하지 않았어요'}</div>
+@@ -1888,9 +1891,9 @@ function hideLoading(){
+ // 결과 카드 맨 위: 밥톨이 모두가 모여서 알림
+ const crewDone=()=>`<div class="crewdone"><div>${RUNNERS.map((k,i)=>`<img src="${BOBIMG[CREW[k][0]]}" alt="${crewName(k)}" style="animation-delay:${(i*0.07).toFixed(2)}s">`).join('')}</div><b>🎉 결과가 나왔어요!</b></div>`;
+ // 순위의 가게를 누르면 카카오맵 길찾기로 (내 위치를 알면 도보 길, 모르면 도착지만)
+-function routeLink(head){
+-  const r=R.filter(x=>x.lat&&head.includes(x.name)).sort((a,b)=>b.name.length-a.name.length)[0];
+-  if(!r)return '';
++function routeLink(f){   // f: 최종 답의 한 곳. 이름이 같은 다른 가게가 있어 번호로 찾는다
++  const r=byId(f.id);
++  if(!r||!r.lat)return '';
+   const at=(name,lat,lng)=>`${encodeURIComponent(name.replace(/[,\/]/g,' '))},${lat},${lng}`;
+   const to=at(r.name,r.lat,r.lng);
+   return gps&&!areaOnly?`('내 위치',gps.lat,gps.lng)}/${to}`:``;
+@@ -1933,25 +1936,26 @@ function askStore(res){
+   if(res.choice.tie){askTie(res);return}
+   const mine=runId;
+   const pickName=res.choice.store,keepName=res.choice.current;
+-  const row=n=>(res.ranking||[]).find(r=>r.name===n)||{scores:{}};
+-  const p=row(pickName),k=row(keepName);
++  const pickId=res.choice.store_id,keepId=res.choice.current_id;
++  const row=i=>(res.ranking||[]).find(r=>r.id===i)||{scores:{}};
++  const p=row(pickId),k=row(keepId);
+   const talk=(res.log||[]).filter(l=>l.text.startsWith('사용자님'));   // 에이전트가 사용자에게 한 설명
+   const role=a=>(CREW[a]||[1,a])[1].split(' · ')[1]||a;
+   const face=a=>`<img src="${BOBIMG[(CREW[a]||[1])[0]]}" alt="">`;
+   const items=Object.keys(p.scores).filter(a=>k.scores[a]!=null&&(!res.weights||a in res.weights));
+   const better=items.filter(a=>p.scores[a]>k.scores[a]),worse=items.filter(a=>p.scores[a]<k.scores[a]);
+-  const names=(res.ranking||[]).map(r=>r.name);
+-  const rankNow=n=>names.indexOf(n)+1;
+-  const bar=(name,total,cls)=>`<div class="tbar ${cls}"><div><span><em class="rk">${rankNow(name)}위</em> ${esc(name)}</span><b>${total}점</b></div><i style="width:${Math.min(100,total*10)}%"></i></div>`;
++  const order=(res.ranking||[]).map(r=>r.id);
++  const rankNow=i=>order.indexOf(i)+1;
++  const bar=(id,name,total,cls)=>`<div class="tbar ${cls}"><div><span><em class="rk">${rankNow(id)}위</em> ${esc(name)}${branch(id)}</span><b>${total}점</b></div><i style="width:${Math.min(100,total*10)}%"></i></div>`;
+   const list=(title,keys,mineOf,otherOf)=>keys.length?`<div class="plus">${title}: ${keys.map(a=>`<span>${face(a)}${esc(role(a))} ${mineOf[a]}점<small> (상대 ${otherOf[a]})</small></span>`).join('')}</div>`:'';
+   const m=crewSay('조율자',`<b class="ask">${esc(pickName)}에 갈까요?</b>
+     <div class="sec">지금 점수 <small>(고르셔도 점수는 바뀌지 않아요)</small></div>
+-    ${k.total!=null?bar(keepName,k.total,'keep'):''}${p.total!=null?bar(pickName,p.total,'pick1'):''}
++    ${k.total!=null?bar(keepId,keepName,k.total,'keep'):''}${p.total!=null?bar(pickId,pickName,p.total,'pick1'):''}
+     ${list(`<b>${esc(pickName)}</b>${hasBatchim(pickName)?'이':'가'} 더 좋은 점`,better,p.scores,k.scores)}
+     ${list(`<b>${esc(keepName)}</b>${hasBatchim(keepName)?'이':'가'} 더 좋은 점`,worse,k.scores,p.scores)}
+     <div class="choose">
+-      <button type="button" class="pick yes" data-i="0"><b>네, 여기로 갈게요</b><small>${esc(pickName)}</small></button>
+-      <button type="button" class="pick" data-i="1"><b>아니요</b><small>${esc(keepName)} 그대로</small></button>
++      <button type="button" class="pick yes" data-i="0"><b>네, 여기로 갈게요</b><small>${esc(pickName)}${branch(pickId)}</small></button>
++      <button type="button" class="pick" data-i="1"><b>아니요</b><small>${esc(keepName)}${branch(keepId)} 그대로</small></button>
+     </div>
+     <details class="vsmore"><summary>밥톨이들 설명 보기</summary>${talk.map(l=>`<p>${face(l.agent)}${esc(l.text.replace(/^사용자님,\s*/,''))}</p>`).join('')}</details>`);
+   m.classList.add('wide');
+@@ -1974,10 +1978,10 @@ function askStore(res){
+ function askTie(res){
+   const mine=runId;
+   const role=a=>(CREW[a]||[1,a])[1].split(' · ')[1]||a;
+-  const row=n=>(res.ranking||[]).find(r=>r.name===n)||{scores:{}};
++  const row=i=>(res.ranking||[]).find(r=>r.id===i)||{scores:{}};
+   const items=res.choice.options.map((o,i)=>{
+-    const r=row(o.label),detail=Object.entries(r.scores).map(([a,v])=>`${esc(role(a))} ${v}`).join(' · ');
+-    return `<button type="button" class="tie-pick" data-i="${i}"><b>${esc(o.label)}</b><em>${esc(o.detail)}</em><small>${detail}</small></button>`}).join('');
++    const r=row(o.id),detail=Object.entries(r.scores).map(([a,v])=>`${esc(role(a))} ${v}`).join(' · ');
++    return `<button type="button" class="tie-pick" data-i="${i}"><b>${esc(o.label)}${branch(o.id)}</b><em>${esc(o.detail)}</em><small>${detail}</small></button>`}).join('');
+   const m=crewSay('조율자',`<b class="ask">${esc(res.choice.question)}</b>
+     <div class="sec">모두 ${res.choice.total}점이에요 <small>(고르셔도 점수는 바뀌지 않아요)</small></div>
+     <div class="tie-list">${items}</div>
+@@ -2011,7 +2015,7 @@ function final(res){
+   lastRun={taste:tastePick,said};redo=false;
+   tastePick=null;said={likes:[],dislikes:[]};   // 취향은 이번 추천에 쓰고 버린다. 다음 추천 때 다시 물음
+   const last=res.log.filter(l=>l.step[0]==='⑥').pop();
+-  const m=crewSay('조율자',`<div class="crewfinal">${crewDone()}<b>🍽 반짝이의 최종 답</b>${fromArea(res)?`<p class="areanote">${areaNote} <button type="button" class="crewbtn" data-a="loc">📍 위치 켜기</button></p>`:''}${(res.final||[]).map(f=>`<h4>${routeLink(f.head)?`<a class="routelink" href="${routeLink(f.head)}" target="_blank" rel="noopener">${esc(areaHead(res,f.head))}<em>🧭 길찾기 ›</em></a>`:esc(areaHead(res,f.head))}<span class="ai-badge">AI 추천</span></h4>${f.notes.map(n=>`<p>${esc(n)}</p>`).join('')}`).join('')}`+
++  const m=crewSay('조율자',`<div class="crewfinal">${crewDone()}<b>🍽 반짝이의 최종 답</b>${fromArea(res)?`<p class="areanote">${areaNote} <button type="button" class="crewbtn" data-a="loc">📍 위치 켜기</button></p>`:''}${(res.final||[]).map(f=>`<h4>${routeLink(f)?`<a class="routelink" href="${routeLink(f)}" target="_blank" rel="noopener">${esc(areaHead(res,f.head))}${branch(f.id)}<em>🧭 길찾기 ›</em></a>`:esc(areaHead(res,f.head))}<span class="ai-badge">AI 추천</span></h4>${f.notes.map(n=>`<p>${esc(n)}</p>`).join('')}`).join('')}`+
+     `<div class="crewnote">${(res.notes||[]).map(n=>'· '+esc(n)).join('<br>')}<br>· 가게는 <b>혼밥DB 동성로 최종본</b>의 실제 가게예요 (1인분 가능 · 혼밥 좋아요 5명 이상).</div>`+
+     (last?`<p style="margin-top:8px;color:var(--text)"><b>${esc(last.text)}</b></p>`:'')+verifyBox(res.verify)+resAd(res)+
+     `<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="crewbtn" data-a="again">🔁 다시 상의하기</button><button class="crewbtn" data-a="loc">📍 위치 다시 가져오기</button></div></div>`);
+diff --git a/honbap-vercel/agents/ad_slot.py b/honbap-vercel/agents/ad_slot.py
+index a9f7e0a..d57581d 100644
+--- a/honbap-vercel/agents/ad_slot.py
++++ b/honbap-vercel/agents/ad_slot.py
+@@ -24,9 +24,9 @@ def _fits(store, ctx):
+ 
+ 
+ def fitting(ids, stores, taken, ctx):
+-    """광고 가게 중 조건에 맞고 추천되지 않은 곳. taken은 추천된 가게 이름"""
++    """광고 가게 중 조건에 맞고 추천되지 않은 곳. taken은 추천된 가게 번호"""
+     ids = set(ids)
+-    return [s for s in stores if s["id"] in ids and s["name"] not in taken and _fits(s, ctx)]
++    return [s for s in stores if s["id"] in ids and s["id"] not in taken and _fits(s, ctx)]
+ 
+ 
+ def turn(ids, now):
+@@ -43,7 +43,7 @@ def check(before, after, ad, stores, ctx, ids):
+         bad.append("[광고] 표시가 없음")
+     if ad.get("id") not in ids or store is None:
+         return bad + ["관리자가 등록한 광고 가게가 아님"]
+-    if ad.get("name") in {f.get("name") for f in after.get("final") or []}:
++    if ad.get("id") in {f.get("id") for f in after.get("final") or []}:
+         bad.append("추천된 가게가 광고에도 있음")
+     if ad.get("name") != store["name"] or ad.get("price") != price_agent.person_price(store):
+         bad.append("광고의 이름이나 가격이 가게 자료와 다름")
+@@ -69,7 +69,7 @@ def _attach(result, stores, ctx, ids, now):
+     if not result.get("ok") or not result.get("final"):
+         return result
+     before = copy.deepcopy({k: result.get(k) for k in KEPT})
+-    found = {s["id"]: s for s in fitting(ids, stores, {f.get("name") for f in result["final"]}, ctx)}
++    found = {s["id"]: s for s in fitting(ids, stores, {f.get("id") for f in result["final"]}, ctx)}
+     mine = turn(list(found), now)
+     if mine is None:
+         return result
+diff --git a/honbap-vercel/agents/app_data.py b/honbap-vercel/agents/app_data.py
+index 5155a8b..45fef97 100644
+--- a/honbap-vercel/agents/app_data.py
++++ b/honbap-vercel/agents/app_data.py
+@@ -141,6 +141,6 @@ def diary(data):
+         except (TypeError, ValueError, OverflowError, OSError):
+             when = None
+         points = [t.split(" ", 1)[1] if " " in t else t for t in p["points"]]  # '⚡ 빨리 나옴' -> '빨리 나옴'
+-        result.append({"날짜": when, "가게": names.get(p["rid"], ""), "별점": p["rate"],
++        result.append({"날짜": when, "가게": names.get(p["rid"], ""), "번호": p["rid"], "별점": p["rate"],
+                        "혼밥포인트": points, "후기": p["text"]})
+     return result
+diff --git a/honbap-vercel/agents/coordinator.py b/honbap-vercel/agents/coordinator.py
+index fa8d752..2d0ae6e 100644
+--- a/honbap-vercel/agents/coordinator.py
++++ b/honbap-vercel/agents/coordinator.py
+@@ -187,6 +187,23 @@ def objection(scorers, rows, weights):
+     return {"agent": a, "proposed": row["store"], "current": top["store"], "message": message}
+ 
+ 
++def key_of(store):
++    """답에 쓰는 가게 표시: 번호. 번호가 없는 자료는 이름 (이름이 같은 다른 가게가 있어 번호가 먼저다)"""
++    return store["name"] if store.get("id") is None else store["id"]
++
++
++def answer_of(ctx, rows, stores):
++    """사용자의 답 'pick:번호' -> ("pick", 가게). 지금 묻는 가게(stores)에 대한 답이 아니면 (None, None).
++    예전 화면이 이름으로 보낸 답은 그 이름이 후보에 하나뿐일 때만 받는다"""
++    word, _, key = str(ctx.get("choice") or "").partition(":")
++    if word not in ("pick", "keep") or not key:
++        return None, None
++    found = [s for s in stores if str(key_of(s)) == key]
++    if not found and sum(row["store"]["name"] == key for row in rows) == 1:
++        found = [s for s in stores if s["name"] == key]
++    return (word, found[0]) if len(found) == 1 else (None, None)
++
++
+ def ask_user(rows, proposal, answers, weights, say):
+     """에이전트는 정하지 않는다. 반론한 에이전트가 사용자에게 장점을 말하고, 다른 에이전트는 그대로 두자고
+     설득한 뒤, 반론 가게로 갈지 사용자에게 묻는다. 점수는 누구도 바꾸지 않는다. (사용자에게 보여 줄 질문, 말한 목록)"""
+@@ -221,11 +238,13 @@ def ask_user(rows, proposal, answers, weights, say):
+                  f"{top['scores'][n].get('why', '')}".strip(), "설득")
+     say("조율자", f"{new_name}에 갈까요? 점수는 바꾸지 않아요 "
+                  f"(지금 1순위 {old_name} {top['total']:g}점, {new_name} {pick['total']:g}점).")
++    key = key_of(pick["store"])
+     return {"question": f"{new_name}에 갈까요?", "store": new_name, "current": old_name,
++            "store_id": pick["store"].get("id"), "current_id": top["store"].get("id"),
+             "options": [
+-                {"value": f"pick:{new_name}", "label": "네, 여기로 갈게요",
++                {"value": f"pick:{key}", "label": "네, 여기로 갈게요",
+                  "detail": f"{new_name} {pick['total']:g}점을 오늘의 선택으로"},
+-                {"value": f"keep:{new_name}", "label": "아니요, 그대로 둘게요",
++                {"value": f"keep:{key}", "label": "아니요, 그대로 둘게요",
+                  "detail": f"1순위 {old_name} {top['total']:g}점 유지"}]}, talk
+ 
+ 
+@@ -368,7 +387,7 @@ def run(ctx=None, stores=None, agents=None, missing=None, assume_missing=False,
+                 if not ok:
+                     reasons.append(f"{a['name']}: {why}")
+         (dropped if reasons else survivors).append((store, reasons))
+-        table.append({"store": store["name"], "facts": facts, "dropped": reasons})
++        table.append({"id": store.get("id"), "store": store["name"], "facts": facts, "dropped": reasons})
+         shown = " · ".join(f"{EMOJI.get(n, '')} {f}" for n, f in facts.items())
+         result = "탈락 (" + " / ".join(reasons) + ")" if reasons else "통과"
+         lines.append(f"{store['name']}: {shown} → {result}" if shown else f"{store['name']} → {result}")
+@@ -444,15 +463,14 @@ def run(ctx=None, stores=None, agents=None, missing=None, assume_missing=False,
+             change = answer.get("확실도_낮춤")  # 예: {"가게": "A 국밥집", "확실도": "중간"} — 점수는 그대로
+             if change:
+                 for row in rows:
+-                    if row["store"]["name"] == change["가게"] and other["name"] in row["scores"]:
++                    if (row["store"].get("id"), row["store"]["name"]) == (change.get("번호"), change["가게"]) and other["name"] in row["scores"]:
+                         row["scores"][other["name"]]["확실도"] = change["확실도"]
+                         row.setdefault("낮아진확실도", []).append((other["name"], change))
+         votes = [d["stance"] for d in debate[1:]]
+         say("조율자", f"동의 {votes.count('동의')} · 반대 {votes.count('반대')} · 판단 안 함 {votes.count('판단 안 함')}.")
+         choice, _ = ask_user(rows, proposal, [(d["agent"], d["stance"]) for d in debate[1:]], weights, say)
+-        # 사용자의 답: 'pick:가게' 또는 'keep:가게'. 지금 묻는 가게에 대한 답일 때만 반영한다
+-        if ctx.get("choice") in [o["value"] for o in choice["options"]]:
+-            chosen = ctx["choice"].split(":", 1)[0]
++        chosen, _ = answer_of(ctx, rows, [proposed])   # 지금 묻는 가게에 대한 답일 때만 반영한다
++        if chosen:
+             if chosen == "pick":    # 순서만 바꾼다. 점수는 그대로
+                 rows.sort(key=lambda row: (row["store"] is not proposal["proposed"], -row["total"]))
+                 say("조율자", f"고르신 대로 오늘은 {choice['store']}에 가요. 점수는 그대로예요.")
+@@ -460,11 +478,12 @@ def run(ctx=None, stores=None, agents=None, missing=None, assume_missing=False,
+                 say("조율자", f"고르신 대로 점수는 그대로 둘게요. 1순위는 {josa(choice['current'], '이에요', '예요')}.")
+     elif tie:
+         choice = {"tie": True, "question": f"{len(tied)}곳이 동점이에요. 어디로 갈까요?", "total": top["total"],
+-                  "options": [{"value": f"pick:{row['store']['name']}", "label": row["store"]["name"],
++                  "options": [{"value": f"pick:{key_of(row['store'])}", "id": row["store"].get("id"), "label": row["store"]["name"],
+                                "detail": f"{row['total']:g}점"} for row in tied]}
+-        picked = next((row for row in tied if ctx.get("choice") == f"pick:{row['store']['name']}"), None)
++        word, store = answer_of(ctx, rows, [row["store"] for row in tied])
++        picked = next((row for row in tied if row["store"] is store), None) if word == "pick" else None
+         if picked:   # 순서만 바꾼다. 점수는 그대로
+-            chosen, choice["store"] = "pick", picked["store"]["name"]
++            chosen, choice["store"], choice["store_id"] = "pick", picked["store"]["name"], picked["store"].get("id")
+             rows.sort(key=lambda row: (row is not picked, -row["total"]))
+             say("조율자", f"고르신 대로 오늘은 {choice['store']}에 가요. 점수는 그대로예요.")
+     else:
+@@ -502,7 +521,7 @@ def run(ctx=None, stores=None, agents=None, missing=None, assume_missing=False,
+         lines.append(head)
+         lines += [f"  {note}" for note in notes]
+         final.append({"place": place, "head": head, "notes": notes,   # name·walk·price: 웹 화면이 가게를 찾고 보여 줄 때 쓴다
+-                      "name": row["store"]["name"], "walk": walk, "price": price})
++                      "id": row["store"].get("id"), "name": row["store"]["name"], "walk": walk, "price": price})
+ 
+     extra = []
+     if chosen == "pick":
+diff --git a/honbap-vercel/agents/phone_app.py b/honbap-vercel/agents/phone_app.py
+index d33bbb3..a4482bc 100644
+--- a/honbap-vercel/agents/phone_app.py
++++ b/honbap-vercel/agents/phone_app.py
+@@ -96,8 +96,8 @@ def recommend(body, now=None):
+         stores, moved = real_stores.agent_stores(origin), True
+     diary = app_data.diary({"posts": clean_posts(body.get("posts")),
+                             "restaurants": [{"id": s["id"], "name": s["name"]} for s in stores]})
+-    kinds = {s["name"]: taste_agent.main_kind(s) or "기타" for s in stores}  # 취향 설문과 같은 15가지
+-    profile = {**taste.build_profile(diary, kinds, now.date()), "설문분류": True}
++    kinds = {key: taste_agent.main_kind(s) or "기타" for s in stores for key in (s["name"], s["id"])}  # 취향 설문과 같은 15가지
++    profile = {**taste.build_profile(diary, kinds, now.date()), "설문분류": True, "번호로": True}
+     picked = clean_categories(body.get("category"))
+     wanted = "·".join(picked) or None   # 화면·에이전트 말에 쓰는 이름
+     if wanted:  # 고른 음식 종류의 가게만 후보로 (일기를 읽은 뒤에 거른다)
+@@ -124,7 +124,7 @@ def recommend(body, now=None):
+         "ok": result["ok"], "text": result["text"], "log": result["log"], "final": result.get("final", []),
+         "notes": result.get("notes", []), "table": result.get("table", []), "lacking": result.get("lacking", []),
+         "weights": result.get("weights", {}), "failed": result.get("failed", []),
+-        "ranking": [{"name": r["store"]["name"], "total": r["total"],
++        "ranking": [{"id": r["store"].get("id"), "name": r["store"]["name"], "total": r["total"],
+                      "scores": {n: r["scores"][n]["score"] for n in names if n in r["scores"]}}
+                     for r in result.get("ranking", [])],
+         "choice": result.get("choice"), "chosen": result.get("chosen"), "verify": result.get("verify"),
+diff --git a/honbap-vercel/agents/price_agent.py b/honbap-vercel/agents/price_agent.py
+index d813530..3af34f4 100644
+--- a/honbap-vercel/agents/price_agent.py
++++ b/honbap-vercel/agents/price_agent.py
+@@ -190,7 +190,7 @@ def rebut(state, sender, proposed, current, ctx):
+     stale = [s for s in (proposed, current) if s.get("seen") and not _fresh(s, ctx)]
+     if stale:  # 반론은 점수를 바꾸지 않고, 내 정보의 확실도만 낮춘다
+         answer["확실도"] = "중간"
+-        answer["확실도_낮춤"] = {"가게": stale[0]["name"], "확실도": "중간",
++        answer["확실도_낮춤"] = {"가게": stale[0]["name"], "번호": stale[0].get("id"), "확실도": "중간",
+                             "이유": f"가격을 확인한 날이 {str(stale[0]['seen'])[:10]}"}
+     return answer
+ 
+diff --git a/honbap-vercel/agents/solo_agent.py b/honbap-vercel/agents/solo_agent.py
+index e558e96..2f0fb5e 100644
+--- a/honbap-vercel/agents/solo_agent.py
++++ b/honbap-vercel/agents/solo_agent.py
+@@ -17,8 +17,11 @@ JOIN_RANKS = 10  # 함께 반론할 가게는 2~10순위에서 찾는다
+ 
+ 
+ def prepare(ctx):
+-    seen = {e.get("가게") for e in ctx.get("diary") or [] if "1인석 있음" in (e.get("혼밥포인트") or [])}
+-    return {"counts": [], "diary_seat": seen, "shared_seat": set(ctx.get("shared_seats") or ()),
++    noted = [e for e in ctx.get("diary") or [] if "1인석 있음" in (e.get("혼밥포인트") or [])]
++    seen = {e.get("가게") for e in noted}   # 말할 때 쓰는 이름
++    return {"counts": [], "diary_seat": seen, "diary_ids": {e["번호"] for e in noted if e.get("번호") is not None},
++            "diary_names": {e.get("가게") for e in noted if e.get("번호") is None},   # 번호가 없는 옛 일기만 이름으로
++            "shared_seat": set(ctx.get("shared_seats") or ()),
+             "data": ctx.get("solo_data") or {}}
+ 
+ 
+@@ -41,7 +44,7 @@ def candidates(state, stores, ctx):
+ def has_seat(state, store):
+     extra = state["data"].get(store.get("id")) or {}
+     return bool(store.get("solo_seat") == "있음" or store.get("seat") or extra.get("seat")
+-                or store.get("name") in state["diary_seat"]
++                or store.get("id") in state.get("diary_ids", ()) or store.get("name") in state.get("diary_names", ())
+                 or store.get("id") in state.get("shared_seat", ()))
+ 
+ 
+diff --git a/honbap-vercel/agents/taste.py b/honbap-vercel/agents/taste.py
+index eb34e92..216c72e 100644
+--- a/honbap-vercel/agents/taste.py
++++ b/honbap-vercel/agents/taste.py
+@@ -157,8 +157,9 @@ def read_entry(entry):
+ 
+ # 3. 취향 요약표 만들기 (매일 최신화할 때 쓴다)
+ def build_profile(diary, stores, today):
+-    """stores: 가게 이름 -> 음식 종류. 지금은 가게정보.csv, 메뉴 에이전트가 생기면 거기서 받는다."""
++    """stores: 가게 이름(앱은 가게 번호도) -> 음식 종류. 지금은 가게정보.csv, 메뉴 에이전트가 생기면 거기서 받는다."""
+     kinds, shops, points, recent = {}, {}, {}, []
++    by_id = {}   # 가게 번호 -> 같은 표 (이름이 같은 다른 가게를 구별한다)
+     bad_count, unknown = {}, []
+     used = skipped = 0
+     entries = []
+@@ -172,7 +173,8 @@ def build_profile(diary, stores, today):
+         if when > today:  # 미래 날짜는 쓰지 않는다
+             continue
+         used += 1
+-        kind = stores.get(name, "기타")
++        number = entry.get("번호")
++        kind = stores.get(number) or stores.get(name, "기타")
+         if name not in stores and name not in unknown:
+             unknown.append(name)  # 음식 종류를 모르는 가게 (메뉴 에이전트에게 물어볼 목록)
+         review = analyze_review(entry.get("후기"))
+@@ -186,12 +188,15 @@ def build_profile(diary, stores, today):
+         k["횟수"] += 1
+         k["별점합"] += kind_value
+ 
+-        s = shops.setdefault(name, {"종류": kind, "횟수": 0, "별점합": 0})
+-        s["횟수"] += 1
+-        s["별점합"] += value
+-        s.update({"마지막날": when.isoformat(), "마지막별점": stars,
+-                  "마지막후기": entry.get("후기", ""), "좋은말": good, "나쁜말": bad,
+-                  "서비스불만": review["서비스불만"]})
++        for table, key in ((shops, name), (by_id, number)):
++            if key is None:
++                continue
++            s = table.setdefault(key, {"종류": kind, "횟수": 0, "별점합": 0})
++            s["횟수"] += 1
++            s["별점합"] += value
++            s.update({"마지막날": when.isoformat(), "마지막별점": stars,
++                      "마지막후기": entry.get("후기", ""), "좋은말": good, "나쁜말": bad,
++                      "서비스불만": review["서비스불만"]})
+ 
+         for point in entry.get("혼밥포인트", []):
+             points[point] = points.get(point, 0) + 1
+@@ -202,7 +207,7 @@ def build_profile(diary, stores, today):
+         if days in REPEAT_PENALTY:
+             recent.append({"며칠전": days, "가게": name, "종류": kind})
+ 
+-    for table in (kinds, shops):
++    for table in (kinds, shops, by_id):
+         for item in table.values():
+             item["평균별점"] = round(item.pop("별점합") / item["횟수"], 1)
+ 
+@@ -214,7 +219,7 @@ def build_profile(diary, stores, today):
+     often = [point for point, count in sorted(points.items(), key=lambda p: -p[1])
+              if count >= 3 and count * 2 >= used]
+     return {"버전": VERSION, "만든날": today.isoformat(), "기록수": used, "읽지못한일기": skipped,
+-            "종류를모르는가게": unknown, "종류별": kinds, "가게별": shops,
++            "종류를모르는가게": unknown, "종류별": kinds, "가게별": shops, "번호별": by_id,
+             "좋아하는종류": liked, "덜좋아하는종류": disliked, "최근": recent,
+             "자주고른포인트": {point: points[point] for point in often},
+             "자주나온불만": [word for word, count in bad_count.items() if count >= 2]}
+diff --git a/honbap-vercel/agents/taste_agent.py b/honbap-vercel/agents/taste_agent.py
+index 6cd7851..e3ab9c7 100644
+--- a/honbap-vercel/agents/taste_agent.py
++++ b/honbap-vercel/agents/taste_agent.py
+@@ -100,7 +100,8 @@ def opinion(state, ctx):
+ 
+ def _judge(state, store, ctx):
+     """(점수, 확실도, 이유)"""
+-    pref, shop = _pref(ctx), state["가게별"].get(store["name"])
++    pref = _pref(ctx)   # 앱의 일기는 가게 번호로 찾는다 (이름이 같은 다른 가게가 있다)
++    shop = state["번호별"].get(store["id"]) if state.get("번호로") else state["가게별"].get(store["name"])
+     if shop:
+         stars, count = shop["평균별점"], shop["횟수"]
+         base = NORMAL + (stars - 3) * (2 if count > 1 else 1)
+diff --git a/honbap-vercel/agents/test_ad_slot.py b/honbap-vercel/agents/test_ad_slot.py
+index bb3bbc5..4283d8f 100644
+--- a/honbap-vercel/agents/test_ad_slot.py
++++ b/honbap-vercel/agents/test_ad_slot.py
+@@ -16,13 +16,13 @@ NOW = datetime(2026, 11, 30, 12, 0)
+ HERE = {"lat": 35.869317, "lng": 128.597574}
+ STORES = [{"id": i, "name": f"가게{i}", "menu": "국밥", "price": p, "category": c}
+           for i, (p, c) in enumerate(((7000, "한식"), (9000, "한식"), (12000, "일식"), (20000, "한식"), (None, "한식")), 1)]
+-RESULT = {"ok": True, "final": [{"name": "가게1"}], "ranking": [{"name": "가게1", "total": 8}], "table": [], "log": [], "notes": []}
++RESULT = {"ok": True, "final": [{"id": 1, "name": "가게1"}], "ranking": [{"name": "가게1", "total": 8}], "table": [], "log": [], "notes": []}
+ SCREEN = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "honbap-live", "index.html")
+ 
+ 
+ def ids(**ctx):
+     """조건에 맞는 광고 가게"""
+-    return [s["id"] for s in ad_slot.fitting([1, 2, 3, 4, 5, 99], STORES, {"가게1"}, ctx)]
++    return [s["id"] for s in ad_slot.fitting([1, 2, 3, 4, 5, 99], STORES, {1}, ctx)]
+ 
+ 
+ class Slot(unittest.TestCase):
+@@ -109,7 +109,7 @@ class Whole(unittest.TestCase):
+             self.assertIsNone(a["ad"])
+             self.assertEqual(b["ad"]["label"], "광고")
+             self.assertTrue(b["ad_check"]["ok"])
+-            self.assertNotIn(b["ad"]["name"], [f["name"] for f in b["final"]])
++            self.assertNotIn(b["ad"]["id"], [f["id"] for f in b["final"]])
+             drop = lambda r: {k: v for k, v in r.items() if k not in ("ad", "ad_check")}
+             self.assertEqual(drop(a), drop(b))
+ 
+diff --git a/honbap-vercel/agents/test_coordinator.py b/honbap-vercel/agents/test_coordinator.py
+index 6ba8b57..7da296b 100644
+--- a/honbap-vercel/agents/test_coordinator.py
++++ b/honbap-vercel/agents/test_coordinator.py
+@@ -54,7 +54,7 @@ class AppDataTest(unittest.TestCase):
+ 
+     def test_diary(self):
+         entries = app_data.diary(app_data.validate(EXPORT))
+-        self.assertEqual(entries[0], {"날짜": "2026-10-02 12:30", "가게": "A 국밥집", "별점": 5,
++        self.assertEqual(entries[0], {"날짜": "2026-10-02 12:30", "가게": "A 국밥집", "번호": 1, "별점": 5,
+                                       "혼밥포인트": ["양 넉넉"], "후기": "국물이 진하고 좋았어요"})
+         self.assertEqual(entries[2]["가게"], "")  # 가게를 못 찾으면 이름이 비어서 '읽지 못한 일기'
+ 
+diff --git a/honbap-vercel/agents/test_persuade.py b/honbap-vercel/agents/test_persuade.py
+index bcce147..cd4934c 100644
+--- a/honbap-vercel/agents/test_persuade.py
++++ b/honbap-vercel/agents/test_persuade.py
+@@ -49,7 +49,7 @@ class AskUser(unittest.TestCase):
+         self.assertIn("그대로 가는 게 좋다고 생각해요", said[1][2])
+         self.assertIn("취향 점수가 제안집 5점, 일등집 10점", said[1][2])
+         self.assertEqual(result["choice"]["question"], "제안집에 갈까요?")
+-        self.assertEqual([o["value"] for o in result["choice"]["options"]], ["pick:제안집", "keep:제안집"])
++        self.assertEqual([o["value"] for o in result["choice"]["options"]], ["pick:2", "keep:2"])
+         self.assertIsNone(result["chosen"])
+         self.assertEqual(result["ranking"][0]["store"]["name"], "일등집")   # 고르기 전에는 점수 그대로
+         self.assertEqual(result["ranking"][1]["scores"]["취향"]["score"], 5)
+diff --git a/honbap-vercel/agents/test_same_name.py b/honbap-vercel/agents/test_same_name.py
+new file mode 100644
+index 0000000..b87f748
+--- /dev/null
++++ b/honbap-vercel/agents/test_same_name.py
+@@ -0,0 +1,198 @@
++"""이름이 같은 다른 가게를 번호로 구별하는지 시험 (인터넷 없이): python test_same_name.py
++391곳 중 개정(1045·1129), 상주식당(1050·1325), 중화반점(1070·1078)이 이름이 같은 다른 가게다."""
++import unittest
++from datetime import datetime
++from unittest import mock
++
++import ad_slot
++import ads
++import coordinator
++import phone_app
++import real_stores
++import verify_agent
++from test_persuade import NOW
++
++PAIRS = ((1045, 1129), (1050, 1325), (1070, 1078))
++CENTER = {"lat": 35.8685, "lng": 128.5955}
++
++
++class Whole(unittest.TestCase):
++    def setUp(self):
++        for target, name, value in ((phone_app.rough_weather, "prepare", staticmethod(lambda ctx: None)),
++                                    (phone_app.diaries, "seat_stores", lambda *a: set()),
++                                    (real_stores, "agent_stores", self.only_pairs)):
++            patch = mock.patch.object(target, name, value)
++            patch.start()
++            self.addCleanup(patch.stop)
++
++    real = staticmethod(real_stores.agent_stores)
++
++    def only_pairs(self, place, path=real_stores.DB):
++        """이름이 같은 가게들만 가까이 둔 목록 (모두 100m)"""
++        return [{**s, "dist_m": 100 + i, "walk_min": 2} for i, s in enumerate(self.real(place, path)) if s["id"] in sum(PAIRS, ())]
++
++    def run_with(self, ad_ids=(), **body):
++        with mock.patch.object(ads, "load", return_value={"ads": list(ad_ids), "banners": []}):
++            return phone_app.recommend({"location": CENTER, "budget": None, "budget_any": True, "order": list("NBVDW"), **body},
++                                       datetime(2026, 12, 1, 12))
++
++    def post(self, rid, rate, day=1, points=()):
++        return {"id": f"p{rid}{day}", "ts": datetime(2026, 10, day, 12).timestamp() * 1000, "rid": rid, "rate": rate,
++                "text": "혼자 먹기에 어떤지 적은 글이에요", "points": list(points)}
++
++    def scores(self, result, agent):
++        return {r["id"]: r["scores"][agent] for r in result["ranking"]}
++
++    def test_every_answer_carries_the_number(self):
++        got = self.run_with()
++        self.assertEqual({r["id"] for r in got["ranking"]}, set(sum(PAIRS, ())))
++        for f in got["final"] + got["table"]:
++            self.assertIn(f["id"], sum(PAIRS, ()))
++        for f in got["final"]:
++            store = next(s for s in real_stores.app_stores()[0] if s["id"] == f["id"])
++            self.assertEqual((f["name"], f["price"]), (store["name"], f"{store['price']:,}원"))
++
++    def test_my_stars_stay_with_the_store_i_visited(self):
++        for a, b in PAIRS:
++            for mine, other in ((a, b), (b, a)):
++                got = self.scores(self.run_with(posts=[self.post(mine, 5, 1), self.post(mine, 5, 2)]), "취향")
++                self.assertEqual((got[mine], got[other]), (10, 6), (mine, other))
++
++    def test_stars_of_the_two_stores_are_not_mixed(self):
++        for a, b in PAIRS:
++            got = self.scores(self.run_with(posts=[self.post(a, 5, 1), self.post(b, 1, 2)]), "취향")
++            self.assertGreater(got[a], 6, (a, b))
++            self.assertLess(got[b], 6, (a, b))
++
++    def test_my_seat_note_stays_with_the_store(self):
++        plain = self.scores(self.run_with(), "혼밥")
++        for a, b in PAIRS:
++            for mine, other in ((a, b), (b, a)):
++                got = self.scores(self.run_with(posts=[self.post(mine, 3, 1, ["🪑 1인석 있음"])]), "혼밥")
++                self.assertEqual((got[mine] - plain[mine], got[other] - plain[other]), (2, 0), (mine, other))
++
++    def test_food_kind_of_a_recent_meal_comes_from_the_store_i_visited(self):
++        """상주식당 1050은 추어탕(국밥·탕), 1325는 칼국수(라멘·우동). 어제 먹은 종류의 감점은 간 가게의 종류로"""
++        for rid, same, other in ((1050, 1050, 1325), (1325, 1325, 1050)):
++            post = {**self.post(rid, 3), "ts": datetime(2026, 11, 30, 12).timestamp() * 1000}
++            got = self.scores(self.run_with(posts=[post]), "취향")
++            self.assertLess(got[same], got[other], rid)
++
++    def test_verified(self):
++        posts = [self.post(1050, 5, 1), self.post(1325, 1, 2), self.post(1070, 4, 3)]
++        got = self.run_with(posts=posts)
++        self.assertEqual(got["verify"]["violations"], [])
++        for option in (got["choice"] or {}).get("options", []):
++            done = self.run_with(posts=posts, choice=option["value"])
++            self.assertEqual(done["verify"]["violations"], [], option)
++
++    def test_an_ad_of_the_other_branch_is_still_allowed(self):
++        got = self.run_with()
++        taken = {f["id"] for f in got["final"]}
++        for a, b in PAIRS:
++            for mine, other in ((a, b), (b, a)):
++                if mine in taken and other not in taken:
++                    ad = self.run_with(ad_ids=[mine, other])["ad"]
++                    self.assertEqual(ad["id"], other)
++
++
++class Agent:
++    """점수를 정해 준 가짜 에이전트"""
++    def __init__(self, points, proposed=None):
++        self.points, self.proposed = points, proposed
++
++    def prepare(self, ctx):
++        return {}
++
++    def opinion(self, state, ctx):
++        return ""
++
++    def score(self, state, store, ctx):
++        return {"score": self.points[store["id"]], "확실도": "높음", "why": ""}
++
++    def rebut(self, state, sender, proposed, current, ctx):
++        return {"stance": "판단 안 함", "확실도": "높음", "message": ""}
++
++
++def stores(*names):
++    return [{"id": i, "name": n, "area": 0, "dist_m": 100 + i, "walk_min": 2, "single_ok": True, "menu": "식사", "price": 8000, "cnt": 10}
++            for i, n in enumerate(names, 1)]
++
++
++def run(points, names, choice=None, **agent):
++    module = Agent(dict(enumerate(points, 1)))
++    if agent.get("propose"):
++        pick = agent["propose"]
++        module.propose = lambda state, rows, ctx: {"proposed": next(r["store"] for r in rows if r["store"]["id"] == pick),
++                                                   "current": rows[0]["store"], "message": "이쪽"}
++    return coordinator.run({"now": NOW, "choice": choice}, stores(*names), [{"name": "혼밥", "weight": 35, "module": module}], [])
++
++
++class Pick(unittest.TestCase):
++    def test_tied_twins_are_picked_by_number(self):
++        for mine in (1, 2):
++            first = run([9, 9, 8], ["중화반점", "중화반점", "다른집"])
++            self.assertEqual(len({o["value"] for o in first["choice"]["options"]}), 2)
++            option = next(o for o in first["choice"]["options"] if o["id"] == mine)
++            done = run([9, 9, 8], ["중화반점", "중화반점", "다른집"], option["value"])
++            self.assertEqual((done["chosen"], done["final"][0]["id"], done["choice"]["store_id"]), ("pick", mine, mine))
++            self.assertEqual(done["verify"]["violations"], [])
++
++    def test_objection_between_twins(self):
++        names = ["개정", "개정", "다른집"]
++        first = run([9, 8, 7], names, propose=2)
++        self.assertEqual((first["choice"]["store_id"], first["choice"]["current_id"]), (2, 1))
++        done = run([9, 8, 7], names, first["choice"]["options"][0]["value"], propose=2)
++        self.assertEqual([f["id"] for f in done["final"]], [2, 1, 3])
++        self.assertEqual(done["verify"]["violations"], [])
++
++    def test_a_shared_name_alone_is_not_an_answer(self):
++        self.assertIsNone(run([9, 9, 8], ["중화반점", "중화반점", "다른집"], "pick:중화반점")["chosen"])
++        self.assertIsNone(run([9, 8, 7], ["개정", "개정", "다른집"], "pick:개정", propose=2)["chosen"])   # 반론에서도
++
++    def test_a_unique_name_still_works(self):
++        """예전 화면이 이름으로 보낸 답도, 그 이름이 하나뿐이면 받는다"""
++        self.assertEqual(run([9, 9, 8], ["가", "나", "다"], "pick:나")["final"][0]["id"], 2)
++
++    def test_a_number_not_asked_about_is_ignored(self):
++        for choice in ("pick:3", "pick:99", "keep:3"):
++            self.assertIsNone(run([9, 9, 8], ["가", "나", "다"], choice)["chosen"], choice)
++
++
++class Check(unittest.TestCase):
++    def rows(self):
++        return [{"store": s, "total": t, "scores": {"혼밥": {"score": t, "확실도": "높음"}}} for s, t in zip(stores("개정", "개정", "다"), (8, 9, 7))]
++
++    def final(self, rows):
++        return [{"id": r["store"]["id"], "name": r["store"]["name"], "walk": "약 2분", "price": "8,000원", "notes": [],
++                 "head": f"{r['store']['name']} (도보 약 2분, 8,000원) - {r['total']}점"} for r in rows]
++
++    def codes(self, rows, final=None, dropped=(), **kw):
++        got = verify_agent.check(rows, list(dropped), final or self.final(rows), {"혼밥": 100}, {}, **kw)
++        return {x["code"] for x in got["violations"]}
++
++    def test_the_picked_twin_is_known_by_number(self):
++        rows = self.rows()
++        self.assertEqual(self.codes(rows, choice={"store": "개정", "store_id": 1}, chosen="pick"), set())
++        self.assertEqual(self.codes(rows, choice={"store": "개정", "store_id": 2}, chosen="pick"), {"R5"})
++
++    def test_the_answer_must_carry_the_right_number(self):
++        rows = sorted(self.rows(), key=lambda r: -r["total"])
++        final = self.final(rows)
++        final[0]["id"] = 1
++        self.assertEqual(self.codes(rows, final), {"R5"})
++
++    def test_a_dropped_twin_does_not_drop_the_other(self):
++        rows = sorted(self.rows(), key=lambda r: -r["total"])[:1] + self.rows()[2:]
++        gone = [({"id": 1, "name": "개정"}, ["탈락"])]
++        self.assertNotIn("R3", self.codes(rows, dropped=gone, notes=["2곳뿐"]))
++
++    def test_r9_by_number(self):
++        S = [{**s, "category": "한식"} for s in stores("개정", "개정")]
++        result = {"ok": True, "final": [{"id": 1, "name": "개정"}]}
++        self.assertEqual([s["id"] for s in ad_slot.fitting([1, 2], S, {1}, {})], [2])
++        self.assertEqual(ad_slot.attach(result, S, {}, [1, 2], NOW)["ad"]["id"], 2)
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/honbap-vercel/agents/test_shared_rules.py b/honbap-vercel/agents/test_shared_rules.py
+index 4d1c1cf..8a85a5a 100644
+--- a/honbap-vercel/agents/test_shared_rules.py
++++ b/honbap-vercel/agents/test_shared_rules.py
+@@ -195,10 +195,10 @@ class PickChangesOrderOnlyTest(unittest.TestCase):
+     def test_scores_stay_and_only_the_order_moves(self):
+         count = 0
+         for body, before in self.asked():
+-            store = before["choice"]["store"]
++            store, number = before["choice"]["store"], before["choice"]["store_id"]
+             scores = lambda r: sorted((x["name"], x["total"], sorted(x["scores"].items())) for x in r["ranking"])
+-            picked = phone_app.recommend({**body, "choice": f"pick:{store}"})
+-            kept = phone_app.recommend({**body, "choice": f"keep:{store}"})
++            picked = phone_app.recommend({**body, "choice": f"pick:{number}"})
++            kept = phone_app.recommend({**body, "choice": f"keep:{number}"})
+             self.assertEqual(scores(picked), scores(before))
+             self.assertEqual(kept["ranking"], before["ranking"])
+             names = [x["name"] for x in before["ranking"]]
+diff --git a/honbap-vercel/agents/verify_agent.py b/honbap-vercel/agents/verify_agent.py
+index 28b0998..6d74c81 100644
+--- a/honbap-vercel/agents/verify_agent.py
++++ b/honbap-vercel/agents/verify_agent.py
+@@ -56,7 +56,7 @@ def _order(rows, choice, chosen):
+     if not rows or any(isinstance(t, bool) or not isinstance(t, (int, float)) for t in totals):
+         return None   # 총점이 잘못된 것은 R1이 잡는다
+     rest = totals
+-    if chosen == "pick" and choice and rows[0]["store"]["name"] == choice.get("store"):
++    if chosen == "pick" and choice and _same(rows[0]["store"], {"id": choice.get("store_id"), "name": choice.get("store")}):
+         rest, over = totals[1:], max(totals) - totals[0]
+         if over > (0 if choice.get("tie") else PICK_GAP) + 1e-9:
+             return f"고른 곳이 가장 높은 점수보다 {over:.2f}점 낮음"
+@@ -118,7 +118,9 @@ def check(rows, dropped, final, weights, ctx, source=None, notes=(), choice=None
+         told = shown.get("name")
+         if told is not None and told != name:                                       # R5: 답에 적힌 가게 = 점수표 순위
+             miss("R5", told, f"최종 답 {place + 1}순위가 점수표의 {name}과 다름")
+-        if any(_same(store, g) for g in gone) or (told is not None and any(g.get("name") == told for g in gone)):   # R3
++        if shown.get("id") is not None and store.get("id") is not None and shown["id"] != store["id"]:
++            miss("R5", told, f"최종 답 {place + 1}순위의 가게 번호가 점수표와 다름")
++        if any(_same(store, g) or (told is not None and _same({"id": shown.get("id"), "name": told}, g)) for g in gone):   # R3
+             miss("R3", told or name, "탈락한 가게가 최종 추천에 있음")
+         price = price_agent.person_price(store)                                    # R4
+         if cap is not None and price is not None and price > cap:

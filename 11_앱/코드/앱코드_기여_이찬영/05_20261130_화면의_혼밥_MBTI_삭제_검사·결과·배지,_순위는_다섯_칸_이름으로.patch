@@ -1,0 +1,544 @@
+커밋 b72ccbe · 2026-11-30 22:22 · 이찬영
+
+화면의 혼밥 MBTI 삭제: 검사·결과·배지, 순위는 다섯 칸 이름으로
+
+순위·음식 취향·저장·추천 요청은 그대로다. 기기에 남은 예전 MBTI 결과는 지운다.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+---
+ honbap-live/index.html             | 305 ++++++-----------------------------------------------------------------------
+ honbap-vercel/agents/test_price.py |   2 +-
+ 2 files changed, 24 insertions(+), 283 deletions(-)
+
+diff --git a/honbap-live/index.html b/honbap-live/index.html
+index cffd7b3..0fda482 100644
+--- a/honbap-live/index.html
++++ b/honbap-live/index.html
+@@ -123,32 +123,6 @@ nav button .i{font-size:19px}nav button .i img{display:block;width:28px;height:2
+   [hidden]{display:none!important}
+   .feedstat{margin:0 16px 10px;font-size:12px;color:var(--sub);background:#fff;border:1px dashed var(--line);border-radius:10px;padding:7px 10px}
+   .acts button:disabled{opacity:.5;cursor:default}
+-  /* 혼밥 MBTI */
+-  .mq{padding:0 16px 8px}
+-  .mprog{height:6px;background:var(--line);border-radius:3px;overflow:hidden}
+-  .mprog span{display:block;height:100%;background:var(--brand);transition:width .25s}
+-  .mmeta{display:flex;justify-content:space-between;font-size:12px;color:var(--sub);margin:8px 0 18px}
+-  .mqt{font-size:19px;line-height:1.45;margin-bottom:18px;min-height:56px;text-wrap:balance}
+-  .mans{display:flex;gap:12px;align-items:center;width:100%;text-align:left;border:1.5px solid var(--line);background:#fff;border-radius:14px;padding:16px;font-size:14.5px;margin-bottom:10px;color:var(--text);transition:.12s}
+-  .mans b{width:26px;height:26px;border-radius:50%;background:var(--brand-soft);color:var(--brand);display:grid;place-items:center;font-size:12px;flex-shrink:0}
+-  .mans:hover{border-color:var(--brand)}
+-  .mans.on{border-color:var(--brand);background:var(--brand-soft)}
+-  .mnav{display:flex;justify-content:space-between;margin-top:8px}
+-  .mres{padding:0 16px}
+-  .mhero{text-align:center;background:linear-gradient(160deg,var(--brand-soft),#fff);border:1px solid var(--line);border-radius:18px;padding:20px 16px 18px;margin-bottom:14px}
+-  .memo{font-size:52px;line-height:1}
+-  .mcode{font-size:30px;font-weight:900;letter-spacing:.12em;color:var(--brand);margin-top:6px}
+-  .mhero h3{font-size:18px;margin:2px 0 8px}
+-  .mhero p{font-size:13px;line-height:1.6;color:#5b4d43}
+-  .mbars{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 14px 4px;margin-bottom:12px}
+-  .mbar{display:grid;grid-template-columns:72px 1fr 72px;gap:8px;align-items:center;font-size:11.5px;color:var(--sub)}
+-  .mbar .win{color:var(--brand);font-weight:800}
+-  .mtrack{height:8px;background:var(--line);border-radius:4px;position:relative;overflow:hidden}
+-  .mtrack i{position:absolute;top:0;bottom:0;background:var(--brand)}
+-  .mtrack i.r{background:#e9a35f}
+-  .mpct{display:flex;justify-content:space-between;font-size:10.5px;color:var(--sub);padding:2px 80px 8px;font-variant-numeric:tabular-nums}
+-  .mtip{background:#fff8ec;border:1px solid #f3dfbf;border-radius:12px;padding:10px 12px;font-size:12.5px;margin-bottom:14px;line-height:1.5}
+-  .mbadge{font-size:10px;font-weight:800;letter-spacing:.04em;background:var(--brand-soft);color:var(--brand);border-radius:4px;padding:1px 5px}
+   /* 마이 카드 · 레벨 · 밥톨이 */
+   .mycard{margin:0 16px 12px;background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px}
+   .mycard .listrow{margin:0 0 8px;background:#faf5f0;border-color:transparent}
+@@ -166,8 +140,6 @@ nav button .i{font-size:19px}nav button .i img{display:block;width:28px;height:2
+   .cta.done{background:var(--green);color:#fff;opacity:1}
+   .vhint .note{display:block;margin-top:4px;color:#8a5a3c}
+   .wnote{font-size:12px;line-height:1.6;background:#fff8ec;border:1px solid #f3dfbf;border-radius:10px;padding:8px 10px;color:#5b4d43}
+-  .cws{display:flex;justify-content:center;gap:6px;flex-wrap:wrap;margin:6px 0 8px}
+-  .cws.left{justify-content:flex-start;margin:4px 0 6px}
+   .cw{font-size:12px;color:#5b4d43;background:#fff;border:1px solid var(--line);border-radius:8px;padding:3px 7px;line-height:1.3;text-align:center}
+   .cw b{color:var(--brand);font-size:13px}
+   .cw small{display:block;font-size:10px;color:var(--sub)}
+@@ -177,7 +149,6 @@ nav button .i{font-size:19px}nav button .i img{display:block;width:28px;height:2
+   .cw.r5{background:#6741d9;border-color:#6741d9}
+   .cw.r1,.cw.r2,.cw.r3,.cw.r4,.cw.r5,.cw.r1 b,.cw.r2 b,.cw.r3 b,.cw.r4 b,.cw.r5 b,.cw.r1 small,.cw.r2 small,.cw.r3 small,.cw.r4 small,.cw.r5 small{color:#fff}
+   .rankpick{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.rankpick button.cw{cursor:pointer;font-family:inherit;min-width:64px}
+-  .mbar span small{font-size:10px;color:var(--sub);font-weight:400}
+   .scope{display:flex;gap:8px;padding:0 16px 10px}
+   .scope button{flex:1;border:1.5px solid var(--line);background:#fff;border-radius:12px;padding:9px 6px;font-size:13px;font-weight:700;color:var(--sub)}
+   .scope button small{display:block;font-size:10.5px;font-weight:400}
+@@ -203,8 +174,6 @@ nav button .i{font-size:19px}nav button .i img{display:block;width:28px;height:2
+   .vlist div{display:flex;justify-content:space-between;font-size:12.5px;background:#faf5f0;border-radius:8px;padding:6px 10px;cursor:pointer}
+   .vlist small{color:var(--sub)}
+   .vhint{font-size:12px;color:var(--sub);background:#faf5f0;border-radius:10px;padding:8px 10px;margin-top:8px;line-height:1.5}
+-  .mmini{display:flex;gap:12px;align-items:flex-start}
+-  .mmini p{font-size:12.5px;color:#5b4d43;line-height:1.55;margin-top:4px}
+   .bob{width:100%;height:auto;overflow:visible;display:block}
+   .bob .brice{fill:#fff;stroke:#e2d3c4;stroke-width:2}
+   .bob .bnori{fill:#2f3b2f}
+@@ -414,7 +383,6 @@ button.pav.who{border:0;padding:0;cursor:pointer;font-family:inherit}.post-h .wh
+       <div class="page-h">👤 마이</div>
+       <div class="mycard" id="myProfile"></div>
+       <div class="mycard" id="myLevel"></div>
+-      <div class="mycard" id="myMbti"></div>
+       <div class="mycard" id="mySaved">
+         <div class="mc-h"><span>♥ 찜한 혼밥 맛집</span><small id="savedCnt"></small></div>
+         <div id="savedList"></div>
+@@ -447,8 +415,6 @@ button.pav.who{border:0;padding:0;cursor:pointer;font-family:inherit}.post-h .wh
+ </div>
+ 
+ <script>
+-// Set true to restore the MBTI test and result screens.
+-const MBTI_ON = false;
+ /* ================= 데이터 (샘플) ================= */
+ /*REAL_DATA_START*/
+ /* 실제 데이터: 혼밥DB 동성로 (2026-11-26), 391곳. DB에 없는 값(별점·대기·1인석 등)은 null. 핸드폰 서버는 앱을 보낼 때마다 DB에서 새로 넣는다 */
+@@ -553,7 +519,7 @@ function setupTaste(){
+       t.budget=BUDGETS.find(x=>x[0]===b)[1];
+       think(()=>pickStep('<b>3/3</b> 혼밥할 때 중요한 게 있나요? <small style="color:var(--sub)">(여러 개 선택 가능)</small>',Object.keys(MOODS),true,moods=>{
+         t.moods=moods;S.taste=t;save();renderMy();
+-        think(()=>{bot(`취향 저장 완료! 👍<div class="profile">🍽 ${profileText()}</div>`);askMode(()=>think(()=>window.runCrew()))});
++        think(()=>{bot(`취향 저장 완료! 👍<div class="profile">🍽 ${profileText()}</div>`);think(()=>window.runCrew())});
+       },old.moods));
+     }));
+   },old.foods));
+@@ -583,7 +549,6 @@ function score(r,c,force){
+   if(c&&c.moods.length&&!c.moods.every(m=>MOODS[m](r))) return null;
+   foods.forEach(f=>{if(FOODS[f](r)){s+=6;why.push(strip(f)+(c&&c.foods.length?'':' 좋아하심'))}});
+   moods.forEach(m=>{if(MOODS[m](r)){s+=3;why.push(strip(m))}});
+-  const mf=mbtiFit(r,force); s+=mf.s; why.unshift(...mf.why);
+   if(budget){why.push(won(budget)+' 이하')}
+   s-=r.wait*2; s-=r.dist/300;
+   const likedCats=S.saved.map(byId).filter(Boolean).map(x=>x.cat);
+@@ -602,7 +567,7 @@ function recommend(c=null,more=false){
+   }
+   const top=list.slice(0,3); shown.push(...top.map(x=>x.r.id));
+   const head=c&&c.label.length?`<b>${c.label.join(' · ')}</b> 조건에 내 취향을 더해서 골랐어요!`:
+-    more?'다른 곳도 찾아봤어요 👀':`<b>${chatMode==='mbti'&&mbtiOn()?'🧩 '+S.mbti.type+' 성향'+(S.taste?' + 내 취향':''):S.taste?'내 취향':'인기순'}</b> 기준 ${AREAS[S.area].name} 혼밥 추천이에요!`;
++    more?'다른 곳도 찾아봤어요 👀':`<b>${S.taste?'내 취향':'인기순'}</b> 기준 ${AREAS[S.area].name} 혼밥 추천이에요!`;
+   bot(`${head}<div class="recs">${top.map((x,i)=>card(x,i,top)).join('')}</div>
+     <div style="font-size:12px;color:var(--sub);margin-top:8px">카드를 누르면 자세히 볼 수 있어요 · ♡로 찜하면 다음 추천에 반영돼요</div>`,'wide');
+ }
+@@ -686,197 +651,18 @@ function levelUp(l){
+   $('#lvOk').onclick=()=>{el.hidden=true};
+ }
+ 
+-/* ================= 혼밥 MBTI =================
+-   4개 축 × 8문항 = 32문항
+-   W/A 날씨   : W 날씨파(Weather)   vs A 입맛파(Appetite) — 추우면 따뜻한 음식, 더우면 시원한 음식을 찾는지
+-   B/O 자리   : B 아늑파(Booth)     vs O 당당파(Open)
+-   N/R 탐험   : N 탐험파(New)       vs R 단골파(Regular)
+-   V/P 가치   : V 가성비파(Value)   vs P 플렉스파(Premium) */
+-// 코드 글자 → 영어 단어 (단어의 첫 글자가 코드 글자)
+-const LETTER_WORD=l=>{for(const x of AXES){if(x.a===l)return [x.aw,x.an];if(x.b===l)return [x.bw,x.bn]}return [l,'']};
+-// 중요 순위(S.mbti.order: 축의 앞쪽 글자를 1위부터)를 정했으면 네모칸을 순위 색으로 칠한다
+-// Keep ranking independent of MBTI, with fallback for existing saved results.
+-// 순위는 네 축의 앞쪽 글자 + D(거리) 다섯 칸. 거리가 없는 예전 네 칸 순위는 무효로 보고 다시 묻는다
+-const RANK_DIST='D';
++/* ================= 중요 순위 =================
++   W 날씨 · B 자리 · N 취향 · V 가격 · D 거리 (글자는 서버 rank.py와 같음). 다섯 칸이 아니면 다시 묻는다 */
++const RANK_ITEMS=[['W','날씨'],['B','자리'],['N','취향'],['V','가격'],['D','거리']];
+ function rankOrder(){
+-  const valid=o=>Array.isArray(o)&&o.length===5&&new Set(o).size===5&&o.every(k=>k===RANK_DIST||AXES.some(x=>x.a===k));
+-  if(valid(S.rank))return S.rank;
+-  return S.mbti&&valid(S.mbti.order)?S.mbti.order:null;
+-}
+-function codeWords(code){return [...code].map((l,i)=>{const [w,k]=LETTER_WORD(l);
+-  const o=S.mbti&&S.mbti.type===code&&rankOrder(),rank=o?o.indexOf(AXES[i].a)+1:0;
+-  return `<span class="cw${rank?' r'+rank:''}"><b>${l}</b>${w.slice(1)}<small>${rank?rank+'위 · ':''}${k}</small></span>`}).join('')}
+-const AXES=[
+-  {a:'W',b:'A',aw:'Weather',bw:'Appetite',an:'날씨파',bn:'입맛파',t:'날씨와 메뉴'},
+-  {a:'B',b:'O',aw:'Booth',bw:'Open',an:'아늑파',bn:'당당파',t:'자리 취향'},
+-  {a:'N',b:'R',aw:'New',bw:'Regular',an:'탐험파',bn:'단골파',t:'새로움 vs 익숙함'},
+-  {a:'V',b:'P',aw:'Value',bw:'Premium',an:'가성비파',bn:'플렉스파',t:'돈 쓰는 법'},
+-];
+-// [축, 질문, A답(축의 a쪽), B답(축의 b쪽)]
+-const MQ=[
+- [0,'기온이 영하로 떨어진 날 점심','뜨끈한 국물 메뉴부터 떠오른다','그날 당기는 걸 먹는다'],
+- [1,'식당에 들어갔는데 4인 테이블만 남았다','살짝 민망해서 망설여진다','그냥 넓게 앉는다'],
+- [2,'회사 앞에 새 식당이 생겼다','오픈 첫 주에 바로 가본다','늘 가던 곳이 더 편하다'],
+- [3,'혼밥 한 끼, 적당한 가격은?','1만원 이하가 마음 편하다','맛있으면 2만원도 괜찮다'],
+- [0,'30도가 넘는 한여름 점심','냉면·냉소바처럼 시원한 메뉴','더워도 국밥·찌개 OK'],
+- [1,'가장 편한 자리는?','벽 보는 바 좌석·칸막이','창가나 넓은 테이블'],
+- [2,'메뉴판 앞에서 나는','처음 보는 메뉴에 도전','늘 먹던 그 메뉴'],
+- [3,'양 vs 퀄리티','배부르게 많이','조금이어도 제대로 맛있게'],
+- [0,'메뉴 고를 때 날씨(기온)는','꽤 중요한 기준이다','거의 상관없다'],
+- [1,'옆 테이블 단체 손님이 시끌벅적하다','신경 쓰여서 빨리 먹고 나간다','별로 상관없다'],
+- [2,'나에게 단골집은','딱히 없다, 매번 다른 곳','사장님이 알아보는 곳이 있다'],
+- [3,'혼자 오마카세·코스요리','그 돈이면 세 끼 먹는다','나를 위한 선물이지'],
+- [0,'추운 날과 더운 날, 내 혼밥 메뉴는','완전히 달라진다','별로 안 달라진다'],
+- [1,'"몇 분이세요?" 질문에','"한 명이요…" 살짝 작아진다','"혼자요!" 당당하다'],
+- [2,'혼자 고기 굽기, 1인 샤브','재밌겠다, 해보고 싶다','굳이… 익숙한 메뉴가 좋다'],
+- [3,'밥·면 리필 무료','완전 중요하다','크게 상관없다'],
+- [0,'한겨울에 냉면 먹으러 가자고 하면','겨울엔 따뜻한 게 좋다','겨울 냉면이 오히려 별미'],
+- [1,'핫플 웨이팅 줄에 혼자 서기','좀 뻘쭘하다','아무렇지 않다'],
+- [2,'점심 메뉴가 고민될 때','안 가본 집을 하나 골라본다','결국 늘 가던 집으로 간다'],
+- [3,'월급날 혼밥','평소처럼 먹는다','오늘은 플렉스'],
+- [0,'한여름에 펄펄 끓는 찌개·국밥','더운 날엔 좀 부담스럽다','이열치열, 상관없다'],
+- [1,'식당 분위기는','혼밥러 많은 곳이 마음 편하다','커플·가족 많아도 상관없다'],
+- [2,'여행 가서 혼밥','현지인 골목 맛집 탐방','평소 먹던 익숙한 메뉴'],
+- [3,'할인·쿠폰','있는 곳으로 간다','굳이 찾아보진 않는다'],
+- [0,'비 오고 쌀쌀한 저녁','칼국수·우동처럼 따끈한 면','평소 먹던 메뉴'],
+- [1,'1인 메뉴가 없는 식당','2인분부터라면 패스','사장님께 물어보거나 2인분 시킨다'],
+- [2,'같은 식당에 일주일에 두 번','질려서 싫다','오히려 좋다'],
+- [3,'분위기 좋은 레스토랑에 혼자','혼자는 좀 아깝다','혼자라서 더 좋다'],
+- [0,'갑자기 더워진 봄날','오늘은 시원한 메뉴로 바꾼다','원래 먹으려던 걸 먹는다'],
+- [1,'혼밥 중 아는 사람과 마주치면','살짝 당황한다','"같이 먹을래?"'],
+- [2,'이번 주 혼밥 메뉴','매일 다르게','비슷해도 괜찮다'],
+- [3,'혼밥 음식 사진','찍을 시간에 먹는다','예쁘면 찍어서 남긴다'],
+-];
+-// 16유형: 코드 순서 = 고르는 법·자리·새로움·가치
+-const TYPES={
+- WBNV:{e:'🌧',n:'온도 맞춤 가성비 탐정',d:'추우면 국물, 더우면 냉면! 날씨에 맞는 메뉴를 새 가성비집 1인석에서 찾아내요.',tip:'쌀쌀한 날 처음 가보는 칼국수·국밥집 1인석.'},
+- WBNP:{e:'☔',n:'날씨 맞춤 미식 탐험가',d:'추운 날엔 1인 샤브, 더운 날엔 냉소바. 날씨에 딱 맞는 새 맛집에 칸막이 자리로 도전해요.',tip:'추운 날 처음 가보는 1인 샤브.'},
+- WBRV:{e:'🍲',n:'비 오는 날 국밥 단골',d:'날이 추워지면 고민 없이 늘 가던 국밥집 구석 자리로 직행해요. 여름엔 단골 냉면집으로.',tip:'단골 국밥집 바 좌석에서 뜨끈하게 한 그릇.'},
+- WBRP:{e:'🫕',n:'날씨별 단골 코스러',d:'추우면 샤브, 더우면 냉면. 날씨마다 정해 둔 프리미엄 1인석 단골집이 있어요.',tip:'추운 날 단골 1인 샤브로 제대로 한 끼.'},
+- WONV:{e:'🌤',n:'계절 메뉴 골목 탐험가',d:'여름엔 새 콩국수집, 겨울엔 새 국밥집. 계절 메뉴를 찾아 어디든 앉아 싸게 즐겨요.',tip:'더운 날 처음 가보는 냉면·콩국수집.'},
+- WONP:{e:'🌸',n:'계절 미식 여행가',d:'계절과 기온에 어울리는 메뉴를 내는 새 맛집에 혼자서도 당당하게 가요.',tip:'추운 날 처음 가보는 전골·샤브 레스토랑.'},
+- WORV:{e:'🌦',n:'날씨 체크 점심러',d:'오늘 기온 한 번 보고, 늘 가던 가성비집 중 따뜻한 곳·시원한 곳을 골라요.',tip:'추운 날 회사 앞 단골 국밥집, 더운 날 단골 냉면집.'},
+- WORP:{e:'🍜',n:'날씨 맞춤 단골 미식가',d:'단골 맛집을 꿰고 있다가 그날 날씨에 제일 어울리는 곳으로 가요.',tip:'추운 날 단골 라멘집의 진한 국물.'},
+- ABNV:{e:'🍙',n:'입맛대로 신상 헌터',d:'비가 오든 눈이 오든 끌리면 들어가요. 혼자 조용히, 새로운 걸 싸게 먹어보는 게 낙.',tip:'키오스크 있는 새 분식·버거집.'},
+- ABNP:{e:'🔥',n:'입맛대로 혼고기 감성러',d:'한여름에도 1인 화로! 날씨보다 오늘 끌리는 게 중요해요. 칸막이 안에서 나만의 코스.',tip:'처음 보는 1인 화로구이 가게.'},
+- ABRV:{e:'🍜',n:'동네 라멘 단골',d:'날씨 상관없이 늘 가던 칸막이 라멘집으로 직행. 익숙함이 최고의 맛이에요.',tip:'자주 가는 라멘·우동집 바 좌석.'},
+- ABRP:{e:'🍱',n:'한결같은 정식러',d:'맑든 흐리든 단골 정식집 1인석에서 조용히 제대로 먹어요.',tip:'단골 정식집 창가 1인석.'},
+- AONV:{e:'🌯',n:'골목 분식 탐험가',d:'한겨울에도 냉면, 한여름에도 국밥! 눈앞에 보이는 새 가게에 쏙 들어가요.',tip:'처음 보는 골목 분식집.'},
+- AONP:{e:'🍝',n:'혼밥 미식 여행가',d:'기온은 상관없어요! 끌리는 곳이면 레스토랑이든 뷔페든 혼자 당당하게 떠나요.',tip:'뷔페·레스토랑 혼밥 도전.'},
+- AORV:{e:'🍚',n:'당당한 점심 직장인',d:'날씨 고민 없이 늘 가던 가성비집 아무 자리에나 앉아 든든하게.',tip:'회사 앞 단골 백반·국밥집.'},
+- AORP:{e:'🥂',n:'혼밥 레스토랑 마스터',d:'날씨와 상관없이 오늘은 여기다 싶으면 단골 레스토랑으로. 혼밥을 하나의 문화로 즐겨요.',tip:'단골 레스토랑에서 여유로운 한 끼.'},
+-};
+-// 축별로 식당에 주는 보너스 (AI 추천에서 사용)
+-//  W/A 날씨    : 날씨파는 추운 철(10~3월)엔 따뜻한 국물, 더운 철(6~9월)엔 시원한 메뉴 우선, 입맛파는 상관없음
+-//               (실제 기온은 날씨 에이전트가 판단해요. 앱에서는 달로만 대략 나눠요)
+-const SEASON=()=>{const m=new Date().getMonth()+1;return m>=10||m<=3?'cold':m>=6&&m<=9?'hot':''};
+-const COOL=/냉|콩국수|모밀|소바|붓카케|물회|비빔/;
+-//  B/O 자리    : 1인석 여부 (아늑파는 1인석 있는 곳 우선, 당당파는 상관없음)
+-//  N/R 탐험    : 내가 방문 기록한 적 있는지 (탐험파는 안 가본 곳, 단골파는 가봤던 곳)
+-//  V/P 가치    : 가격대 (가성비파 1만원 이하, 플렉스파 1.2만원 이상)
+-const has1in=r=>r.seat||r.tags.some(t=>/1인|칸막이/.test(t));
+-const visitCnt=r=>S.visits.filter(v=>v.rid===r.id).length;
+-const MBTI_FIT={
+-  W:r=>SEASON()==='cold'?(r.soup&&'추운 날엔 따뜻한 국물'):SEASON()==='hot'?(COOL.test(r.menu||'')&&!r.soup&&'더운 날엔 시원한 메뉴'):false, A:()=>false,
+-  B:r=>has1in(r)&&'1인석 있음', O:()=>false,
+-  N:r=>!visitCnt(r)&&'아직 안 가본 곳', R:r=>visitCnt(r)>0&&`가봤던 곳 (${visitCnt(r)}번)`,
+-  V:r=>r.price<=10000&&'1만원 이하', P:r=>r.price>=12000&&'1.2만원 이상 든든한 한 끼',
+-};
+-let chatMode=null;   // null: 아직 안 고름 · 'mbti': MBTI대로 · 'fresh': 새롭게 찾기
+-const mbtiOn=()=>MBTI_ON&&!!(S.mbti&&TYPES[S.mbti.type]);
+-function mbtiFit(r,force){
+-  if(!mbtiOn()||(!force&&chatMode!=='mbti'))return {s:0,why:[]};
+-  let s=0,why=[];
+-  [...S.mbti.type].forEach(l=>{const w=MBTI_FIT[l](r);if(w){s+=3;why.push(w)}});
+-  return {s,why};
+-}
+-
+-/* ---- 테스트 화면 ---- */
+-let MA=[];   // 답: 0=A, 1=B
+-function startMbti(){
+-  if(!MBTI_ON)return;
+-  MA=[];
+-  sheet('🧩 혼밥 MBTI 테스트',`<div class="mq" id="mq"></div>`);
+-  drawQ();
+-}
+-function drawQ(){
+-  const i=MA.length;
+-  if(i>=MQ.length){finishMbti();return}
+-  const [ax,q,a,b]=MQ[i];
+-  $('#mq').innerHTML=`
+-    <div class="mprog"><span style="width:${i/MQ.length*100}%"></span></div>
+-    <div class="mmeta"><span>${i+1} / ${MQ.length}</span><span>${AXES[ax].t}</span></div>
+-    <h3 class="mqt">${q}</h3>
+-    <button class="mans" data-v="0"><b>A</b>${a}</button>
+-    <button class="mans" data-v="1"><b>B</b>${b}</button>
+-    <div class="mnav">${i?'<button class="help" id="mBack">← 이전 문항</button>':'<span></span>'}<button class="help" id="mQuit">그만하기</button></div>`;
+-  $('#mq').querySelectorAll('.mans').forEach(btn=>btn.onclick=()=>{btn.classList.add('on');MA.push(+btn.dataset.v);setTimeout(drawQ,160)});
+-  $('#mBack')&&($('#mBack').onclick=()=>{MA.pop();drawQ()});
+-  $('#mQuit').onclick=closeSheet;
+-}
+-function finishMbti(){
+-  // 축마다 a쪽 선택 비율(%)
+-  const pct=AXES.map((x,ai)=>{const qs=MQ.map((q,i)=>q[0]===ai?MA[i]:null).filter(v=>v!==null);return Math.round(qs.filter(v=>v===0).length/qs.length*100)});
+-  const type=AXES.map((x,i)=>pct[i]>=50?x.a:x.b).join('');
+-  S.mbti={type,pct,ts:Date.now()};save();
+-  renderMy();syncProfile&&syncProfile();
+-  showMbti(true);
+-}
+-function mbtiBars(pct){
+-  return AXES.map((x,i)=>{const p=pct[i],left=p>=50;return `<div class="mbar">
+-    <span class="${left?'win':''}"><b>${x.a}</b>${x.aw.slice(1)}<br><small>${x.an}</small></span>
+-    <div class="mtrack"><i style="left:0;width:${p}%;${left?'':'opacity:.35'}"></i><i class="r" style="right:0;width:${100-p}%;${left?'opacity:.35':''}"></i></div>
+-    <span class="${left?'':'win'}" style="text-align:right"><b>${x.b}</b>${x.bw.slice(1)}<br><small>${x.bn}</small></span></div>
+-    <div class="mpct"><span>${p}%</span><span>${100-p}%</span></div>`}).join('');
+-}
+-function showMbti(fresh){
+-  if(!MBTI_ON)return;
+-  if(!S.mbti||!TYPES[S.mbti.type]){startMbti();return}
+-  const {type,pct}=S.mbti,T=TYPES[type];
+-  sheet(fresh?'🎉 테스트 완료!':'🧩 나의 혼밥 MBTI',`<div class="mres">
+-    <div class="mhero"><div class="memo">${T.e}</div><div class="mcode">${type}</div><div class="cws">${codeWords(type)}</div><h3>${T.n}</h3><p>${T.d}</p></div>
+-    <div class="mbars">${mbtiBars(pct)}</div>
+-    <div class="mtip">💡 ${T.tip}</div>
+-  </div>
+-  <div class="btns" style="margin-top:6px"><button class="cta ghost" id="mCopy">📋 결과 복사</button><button class="cta" id="mGo">🤖 이 결과로 추천받기</button></div>
+-  <div style="text-align:center;margin-top:10px"><button class="help" id="mRe">테스트 다시 하기</button></div>`);
+-  $('#mGo').onclick=()=>{closeSheet();go('home');chatMode='mbti';me('MBTI 결과로 추천해줘');think(()=>{bot(`<b>${T.e} ${type} · ${T.n}</b> 타입이시군요! 이 성향에 맞춰 골라봤어요.`);window.runCrew()})};
+-  $('#mRe').onclick=startMbti;
+-  $('#mCopy').onclick=()=>{
+-    const text=`나의 혼밥 MBTI는 ${type} ${T.e} ${T.n}!\n${T.d}\n`+AXES.map((x,i)=>`${x.an} ${pct[i]}% : ${x.bn} ${100-pct[i]}%`).join('\n');
+-    try{navigator.clipboard.writeText(text).then(()=>snack('결과를 복사했어요 📋'),()=>snack('복사하지 못했어요'))}catch(e){snack('복사하지 못했어요')}
+-  };
++  const o=S.rank;
++  return Array.isArray(o)&&o.length===5&&new Set(o).size===5&&o.every(k=>RANK_ITEMS.some(([x])=>x===k))?o:null;
+ }
+-function mbtiLabel(){return MBTI_ON&&S.mbti&&TYPES[S.mbti.type]?`${TYPES[S.mbti.type].e} ${S.mbti.type} ${TYPES[S.mbti.type].n}`:''}
++// 혼밥 MBTI는 2026-11-30에 지웠다. 기기에 남은 예전 결과도 지운다
++if(S.mbti){delete S.mbti;save()}
+ 
+ /* ================= 사용자 입력 ================= */
+ const QUICK=['🎯 오늘 뭐 먹지?','🔄 다른 곳 추천','💸 더 싼 곳','🍲 따뜻한 국물','🔁 추천 방식 바꾸기','🍽 취향 바꾸기'];
+-// MBTI 결과가 있으면 "MBTI대로 / 새롭게" 중에 고르게 한 뒤 next 실행
+-function askMode(next,force){
+-  if(!MBTI_ON){chatMode='fresh';next();return}
+-  if(chatMode&&!force){next();return}
+-  let el;
+-  if(mbtiOn()){
+-    const T=TYPES[S.mbti.type];
+-    el=bot(`<b>${T.e} ${S.mbti.type} · ${T.n}</b> 타입이시네요!<br>MBTI대로 추천해드릴까요, 아니면 새롭게 찾아볼까요?
+-      <div class="opts"><button class="opt" data-m="mbti">🧩 MBTI대로 추천해줘</button><button class="opt" data-m="fresh">🔍 새롭게 찾아볼래</button></div>`);
+-  } else {
+-    // MBTI 결과가 없거나, 기준이 바뀌기 전의 옛날 결과(F/S, 첫 글자 C/I)인 경우
+-    const old=S.mbti&&/^[FSCI]/.test(S.mbti.type||'');
+-    el=bot(`${old?'혼밥 MBTI 기준이 바뀌어서 <b>다시 테스트</b>가 필요해요.':'아직 <b>혼밥 MBTI</b> 결과가 없어요.'}<br>MBTI로 내 성향에 맞춰 추천받을까요, 아니면 새롭게 찾아볼까요?
+-      <div class="opts"><button class="opt" data-m="test">🧩 MBTI 테스트하고 추천받기</button><button class="opt" data-m="fresh">🔍 새롭게 찾아볼래</button></div>`);
+-  }
+-  el.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{
+-    el.querySelectorAll('[data-m]').forEach(x=>x.disabled=true);b.classList.add('on');
+-    if(b.dataset.m==='test'){me('MBTI 테스트할래');think(()=>{bot('마이 페이지에서 테스트를 열어드릴게요! 끝나면 <b>이 결과로 추천받기</b>를 눌러주세요 🧩');setTimeout(()=>{go('my');startMbti()},700)});return}
+-    chatMode=b.dataset.m;me(b.textContent.replace(/^\S+\s/,''));
+-    think(()=>{
+-      if(chatMode==='mbti')bot(`좋아요! <b>${S.mbti.type}</b> 성향을 반영할게요.<div class="profile">🧩 ${[...S.mbti.type].map(l=>({W:'날씨파 → 추운 날 따뜻한 국물, 더운 날 시원한 메뉴 우선',A:'입맛파 → 날씨보다 내 입맛대로 골라요',B:'아늑파 → 1인석 있는 곳 우선',N:'탐험파 → 아직 안 가본 곳 우선',R:'단골파 → 가봤던 곳 우선',V:'가성비파 → 1만원 이하 우선',P:'플렉스파 → 1.2만원 이상 우선'})[l]).filter(Boolean).join('<br>')}</div>`);
+-      else bot('좋아요, MBTI는 빼고 새롭게 찾아볼게요 🔍 먹고 싶은 게 있으면 편하게 말해주세요!');
+-      next();
+-    },400);
+-  });
+-}
+ $('#qchips').innerHTML=QUICK.map(q=>`<button class="qc">${q}</button>`).join('');
+ document.querySelectorAll('.qc').forEach(b=>b.onclick=()=>handle(strip(b.textContent)));
+ function handle(q){window.handleCrew(q)}
+@@ -891,7 +677,7 @@ function startChat(){
+     setupTaste();
+   } else {
+     bot(`다시 오셨네요! 😊<div class="profile">🍽 저장된 취향: ${profileText()}</div>`);
+-    askMode(()=>think(()=>window.runCrew()));
++    think(()=>window.runCrew());
+   }
+ }
+ 
+@@ -1015,7 +801,7 @@ const domId=k=>k.replace(/[^A-Za-z0-9_-]/g,'_');
+ 
+ /* ---- 공유 저장소 상태 ---- */
+ const SH={on:false,ready:false,slow:false,err:'',db:null,me:null,owner:false,write:true,assets:null,users:{},mine:null,priv:[],adopted:false};
+-function myDoc(){const m=SH.mine?clone(SH.mine):{posts:[],likes:[],comments:[]};m.posts=m.posts||[];m.likes=m.likes||[];m.shares=m.shares||[];m.comments=m.comments||[];m.nick=S.nick;m.av=lvEmo(myLevel());m.photo=S.photo||null;m.mbti=S.mbti&&TYPES[S.mbti.type]?S.mbti.type:null;m.visits=S.visits.slice(-400);m.friends=S.friends.slice(0,500);return m}
++function myDoc(){const m=SH.mine?clone(SH.mine):{posts:[],likes:[],comments:[]};m.posts=m.posts||[];m.likes=m.likes||[];m.shares=m.shares||[];m.comments=m.comments||[];m.nick=S.nick;m.av=lvEmo(myLevel());m.photo=S.photo||null;delete m.mbti;m.visits=S.visits.slice(-400);m.friends=S.friends.slice(0,500);return m}
+ const MIN_TEXT=15; // 후기 최소 글자 수 (앞뒤 공백 제외)
+ const MAX_IMGS=5;  // 혼밥일기 사진: 최소 1장, 최대 5장
+ const postImgs=p=>{const a=(Array.isArray(p.imgs)?p.imgs:[]).filter(okImg);return a.length?a:(okImg(p.img)?[p.img]:[])};
+@@ -1025,7 +811,7 @@ function norm(p,u,uid,extra){ // 다른 사람이 쓴 값은 신뢰하지 않음
+   return {id:String(p.id||''),rid,rate:Math.min(5,Math.max(1,Math.round(+p.rate)||5)),ts:+p.ts||0,
+     text:String(p.text||'').slice(0,500),points:(Array.isArray(p.points)?p.points:[]).filter(t=>POINTS.includes(t)),
+     img:okImg(p.img),imgs:(Array.isArray(p.imgs)?p.imgs.map(okImg).filter(Boolean):[]).slice(0,MAX_IMGS),nick:String(u.nick||'혼밥러').slice(0,12),av:/[<>"'&]/.test(String(u.av||''))?'🙂':String(u.av||'🙂').slice(0,8),photo:okImg(u.photo),
+-    vis:p.vis==='friends'?'friends':'all',mbti:TYPES[u.mbti]?u.mbti:null,lvl:lvOf(Array.isArray(u.visits)?u.visits.length:0),uid,key:uid+':'+p.id,...extra};
++    vis:p.vis==='friends'?'friends':'all',lvl:lvOf(Array.isArray(u.visits)?u.visits.length:0),uid,key:uid+':'+p.id,...extra};
+ }
+ function allPosts(){
+   if(SH.on){
+@@ -1037,7 +823,7 @@ function allPosts(){
+     SEED.forEach(p=>out.push({vis:'all',...p,key:'ex:'+p.id,example:true,pub:true}));
+     return out;
+   }
+-  return [...S.posts.map(p=>({...p,vis:p.vis||(p.pub===false?'me':'all'),key:'me:'+p.id,mine:true,nick:S.nick,av:lvEmo(myLevel()),photo:S.photo,mbti:S.mbti&&S.mbti.type,lvl:myLevel()})),
++  return [...S.posts.map(p=>({...p,vis:p.vis||(p.pub===false?'me':'all'),key:'me:'+p.id,mine:true,nick:S.nick,av:lvEmo(myLevel()),photo:S.photo,lvl:myLevel()})),
+           ...SEED.map(p=>({vis:'all',...p,key:'ex:'+p.id,example:true,pub:true}))];
+ }
+ const postByKey=k=>allPosts().find(p=>p.key===k);
+@@ -1265,7 +1051,7 @@ function postHTML(p){
+   const canMod=SH.on&&SH.owner&&!p.mine;
+   return `<div class="post" data-k="${esc(p.key)}">
+     <div class="post-h"><button type="button" class="pav who" data-act="who" aria-label="${esc(p.nick)} 프로필 보기">${avHTML(p.photo,p.av)}</button>
+-      <div><h5><span class="who" data-act="who">${esc(p.nick)}</span> ${p.lvl?`<span class="lvbadge" title="${lvName(p.lvl)}">${lvEmo(p.lvl)} Lv.${p.lvl}</span>`:''}${MBTI_ON&&p.mbti&&TYPES[p.mbti]?`<span class="mbadge" title="${TYPES[p.mbti].n}">${TYPES[p.mbti].e} ${p.mbti}</span>`:''}${p.vis==='me'?'<span class="private">🔒 나만 보기</span>':p.vis==='friends'?'<span class="private nbtag">👥 이웃 공유</span>':''}${p.example?'<span class="private">예시</span>':''}</h5><small>${ago(p.ts)}${p.mine?' · 내 일기':''}</small></div>
++      <div><h5><span class="who" data-act="who">${esc(p.nick)}</span> ${p.lvl?`<span class="lvbadge" title="${lvName(p.lvl)}">${lvEmo(p.lvl)} Lv.${p.lvl}</span>`:''}${p.vis==='me'?'<span class="private">🔒 나만 보기</span>':p.vis==='friends'?'<span class="private nbtag">👥 이웃 공유</span>':''}${p.example?'<span class="private">예시</span>':''}</h5><small>${ago(p.ts)}${p.mine?' · 내 일기':''}</small></div>
+       ${p.mine&&canWrite()?`<button class="menu-b" data-act="edit">수정</button>`:''}
+       ${canMod?`<button class="menu-b" data-act="mod">내리기</button>`:''}
+       ${!p.mine?`<button class="nbbtn ${isNb(p)?'on':''}" data-act="nb">${isNb(p)?'✓ 이웃':'+ 이웃'}</button>`:''}
+@@ -1719,13 +1505,12 @@ function showLogo(){
+ }
+ function renderMy(){
+   showLogo();
+-  const M=MBTI_ON&&S.mbti&&TYPES[S.mbti.type]?TYPES[S.mbti.type]:null;
+   $('#myProfile').innerHTML=`<div class="phead">
+     <label class="photo-slot" for="photoIn" title="프로필 사진 넣기">${S.photo?`<img src="${esc(S.photo)}" alt="내 프로필 사진">`:`<span class="ph-emo" title="Lv.${myLevel()} ${lvFood(myLevel())}">${lvEmo(myLevel())}</span>`}<span class="ph-cam">📷</span></label>
+     <input type="file" id="photoIn" accept="image/*" hidden>
+     <div class="ph-btns"><label class="help" for="photoIn">${S.photo?'사진 바꾸기':'📷 사진 넣기'}</label>${S.photo?'<button class="help" onclick="removePhoto()">사진 삭제</button>':''}</div>
+     <b class="ph-nick">${esc(S.nick)} <button class="help" onclick="changeNick()">닉네임 변경</button></b>
+-    <div class="ph-badges"><span class="lvbadge">${lvEmo(myLevel())} Lv.${myLevel()} ${lvName(myLevel())}</span>${M?`<span class="mbadge">${M.e} ${S.mbti.type} ${M.n}</span>`:''}</div>
++    <div class="ph-badges"><span class="lvbadge">${lvEmo(myLevel())} Lv.${myLevel()} ${lvName(myLevel())}</span></div>
+     <button type="button" class="ph-nb" onclick="neighborList()">👥 이웃 <b>${S.friends.length}</b>명 ›</button></div>`;
+   $('#photoIn').onchange=e=>{const f=e.target.files&&e.target.files[0];if(!f)return;
+     if(!/^image\//.test(f.type)){snack('사진 파일만 넣을 수 있어요');return}
+@@ -1747,13 +1532,6 @@ function renderMy(){
+     ${isAdmin()?`<div class="ustat">사용자 수 <b data-usercount>${userCount??'-'}</b>명</div><button type="button" class="cta ghost" style="margin-bottom:8px" onclick="memberList()">🧑‍🤝‍🧑 사용자 목록 보기</button><button type="button" class="cta ghost" onclick="bannerSettings()">📣 광고 배너 설정</button>`:''}
+     ${AUTH?'<button type="button" class="cta ghost" style="margin-top:8px" onclick="logout()">로그아웃</button>':''}`;
+   loadStats();showGem();
+-  $('#myMbti').hidden=!MBTI_ON;
+-  $('#myMbti').innerHTML=!MBTI_ON?'':M?`<div class="mc-h"><span>🧩 나의 혼밥 MBTI</span><small>AI 추천에 반영 중</small></div>
+-    <div class="mmini"><div style="font-size:40px;line-height:1">${M.e}</div><div><div class="mcode" style="font-size:22px;margin:0">${S.mbti.type}</div><div class="cws left">${codeWords(S.mbti.type)}</div><b>${M.n}</b><p>${M.d}</p></div></div>
+-    <div class="btns" style="padding:0;margin-top:10px"><button class="cta ghost" onclick="showMbti()">결과 자세히</button><button class="cta ghost" onclick="startMbti()">다시 테스트</button></div>`
+-   :`<div class="mc-h"><span>🧩 혼밥 MBTI</span><small>32문항 · 약 3분</small></div>
+-    <p style="font-size:13px;color:var(--sub);line-height:1.6;margin:6px 0 12px">날씨파일까 입맛파일까? 16가지 혼밥 유형 중 나는 어디에 속하는지 알아보세요. 결과는 AI 추천에 반영돼요.</p>
+-    <button class="cta" onclick="startMbti()">🧩 혼밥 MBTI 테스트하기</button>`;
+   renderSaved();
+ }
+ 
+@@ -1904,7 +1682,7 @@ function askBudget(){
+ }
+ let rankMsg=null;
+ // 순위합 방식: 5·4·3·2·1 ÷ 15 (서버 coordinator.RANK_SHARE와 같음)
+-const RANK_PCT=[33,27,20,13,7], AXIS_TOPIC=['날씨','자리','취향','가격'];
++const RANK_PCT=[33,27,20,13,7];
+ const hasRank=()=>!!rankOrder();
+ function askRank(intro){
+   dropMsg(rankMsg);dropMsg(askMsg);dropMsg(budMsg);dropMsg(startMsg);
+@@ -1913,17 +1691,15 @@ function askRank(intro){
+   let picked=[];
+   const box=m.querySelector('.rankpick'),ok=m.querySelector('[data-r="ok"]'),reset=m.querySelector('[data-r="reset"]');
+   const draw=()=>{
+-    box.innerHTML=AXES.map((axis,i)=>{const l=MBTI_ON&&S.mbti?S.mbti.type[i]:axis.a;const key=AXES[i].a,rank=picked.indexOf(key)+1,[w,k]=LETTER_WORD(l);
+-      return `<button class="cw${rank?' r'+rank:''}" data-k="${key}">${MBTI_ON?`<b>${l}</b>${w.slice(1)}<small>${k} · ${AXIS_TOPIC[i]}</small>`:`<b>${AXIS_TOPIC[i]}</b>`}<small>${rank?rank+'위 '+RANK_PCT[rank-1]+'%':'눌러서 선택'}</small></button>`}).join('')
+-      +(()=>{const rank=picked.indexOf(RANK_DIST)+1;
+-        return `<button class="cw${rank?' r'+rank:''}" data-k="${RANK_DIST}"><b>거리</b><small>${rank?rank+'위 '+RANK_PCT[rank-1]+'%':'눌러서 선택'}</small></button>`})();
++    box.innerHTML=RANK_ITEMS.map(([key,name])=>{const rank=picked.indexOf(key)+1;
++      return `<button class="cw${rank?' r'+rank:''}" data-k="${key}"><b>${name}</b><small>${rank?rank+'위 '+RANK_PCT[rank-1]+'%':'눌러서 선택'}</small></button>`}).join('');
+     box.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{if(!picked.includes(b.dataset.k)){picked.push(b.dataset.k);draw()}});
+     ok.hidden=picked.length<5;
+   };
+   reset.onclick=()=>{picked=[];draw()};
+   ok.onclick=()=>{
+     if(busy||picked.length<5)return;
+-    S.rank=picked.slice();if(MBTI_ON&&S.mbti)S.mbti.order=picked.slice();save();renderMy();
++    S.rank=picked.slice();save();renderMy();
+     box.querySelectorAll('button').forEach(b=>b.disabled=true);ok.remove();reset.remove();
+     rankMsg=null;  // 정한 순위는 색칠한 채로 대화에 남긴다
+     me('순위를 정했어요');nextStep();
+@@ -1982,7 +1758,6 @@ function keepLast(){
+ }
+ // 업종 -> 예산 -> '추천 시작' 버튼 순서로, 아직 안 고른 것을 묻는다
+ function nextStep(){
+-  if(!mbtiReady()){needTest();return}
+   if(!tastePick)askPref();
+   else if(!hasRank())askRank();
+   else if(category===undefined)askCategory();
+@@ -2092,16 +1867,14 @@ function routeLink(head){
+ let lastBody=null,runId=0;   // 마지막으로 보낸 추천 요청 / 몇 번째 상의인지 (지난 상의의 버튼은 무시)
+ const askServer=async body=>(await fetch(AGENT_API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).json();
+ async function runCrew(){
+-  if(!mbtiReady()){needTest();return}
+   if(!tastePick||!hasRank()||category===undefined||budget===undefined){nextStep();return}
+   if(window.crewGps&&(!gps||(window.crewGps.time||0)>(gps.time||0)))gps=window.crewGps;
+   if(!gps){askLocation();return}
+   if(busy)return;busy=true;typing();showLoading();
+-  const pct=MBTI_ON&&S.mbti&&S.mbti.ts&&Array.isArray(S.mbti.pct)?S.mbti.pct.map(Number):null;
+   let res;
+   runId++;
+   try{
+-    lastBody={...(areaOnly?{area_only:true}:{location:gps}),mbti:MBTI_ON&&S.mbti&&S.mbti.type||null,mbti_pct:pct,budget,budget_any:budget===null,category,mbti_order:rankOrder(),pref:prefForServer(),
++    lastBody={...(areaOnly?{area_only:true}:{location:gps}),budget,budget_any:budget===null,category,order:rankOrder(),pref:prefForServer(),
+         posts:myPostsForAgent().map(p=>({id:String(p.id),ts:+p.ts||0,rid:+p.rid,rate:+p.rate,text:String(p.text||''),points:Array.isArray(p.points)?p.points:[]}))};
+     res=await askServer(lastBody);
+   }catch(e){untype();hideLoading();busy=false;crewSay('조율자','서버에서 답을 받지 못했어요. 인터넷 연결을 확인하고 잠시 뒤 <b>다시 상의하기</b>를 눌러 주세요.');return}
+@@ -2219,7 +1992,7 @@ function act(a){
+   if(a==='loc'){me('위치 다시 가져오기');getLocation()}
+   else if(a==='cat'){me('음식 종류 바꾸기');askCategory()}
+   else if(a==='budget'){me('예산 바꾸기');askBudget()}
+-  else if(a==='rank'){if(!mbtiReady()){needTest();return}me('순위 바꾸기');askRank()}
++  else if(a==='rank'){me('순위 바꾸기');askRank()}
+ }
+ 
+ /* ---------- 채팅 질문 나누기: 앱 사용법은 반짝이, 추천 요청은 밥톨이, 그 밖은 제미나이 ---------- */
+@@ -2300,7 +2073,7 @@ function handleCrew(q){
+   const said=spokenBudget(q);if(said!==undefined)budget=said;
+   const food=CATS.filter(c=>c!=='기타'&&q.includes(c)).join('·');if(food)category=food;
+   me(q);
+-  if((food||said!==undefined)&&mbtiReady()){keepLast();nextStep();return}  // 업종·예산을 고르면 '추천 시작' 버튼을 누를 때 시작
++  if(food||said!==undefined){keepLast();nextStep();return}  // 업종·예산을 고르면 '추천 시작' 버튼을 누를 때 시작
+   runCrew();
+ }
+ const inp2=$('#chatIn');
+@@ -2310,49 +2083,17 @@ $('#qchips').innerHTML=['🍽 음식 종류 바꾸기','💰 예산 바꾸기','
+ document.querySelectorAll('#qchips .qc').forEach((b,i)=>b.onclick=()=>act(['cat','budget','rank','loc'][i]));
+ inp2.placeholder='예: 8천원 이하로 / 중식으로';
+ 
+-// 다시 AI 추천 탭으로 오면, 위치를 아직 허용하지 않았을 때 다시 물어본다
+-const go0=go;
+-window.go=go=function(v){go0(v);if(v==='home'&&!mbtiReady()&&!testing)setTimeout(()=>needTest(true),250)};
+-
+-/* ---------- 혼밥 MBTI 검사를 끝내야 추천 시작 ---------- */
+-let testing=false;
+-// 직접 검사한 결과만 인정 (친구 데이터에서 가져온 글자만 있는 MBTI는 퍼센트가 없어서 제외)
+-function mbtiReady(){return !MBTI_ON||!!(S.mbti&&TYPES[S.mbti.type]&&S.mbti.ts&&Array.isArray(S.mbti.pct))}
+-function openTest(){if(!MBTI_ON)return;testing=true;startMbti()}
+-function needTest(auto){
+-  if(!MBTI_ON){nextStep();return}
+-  const m=crewSay('조율자','추천을 시작하려면 <b>혼밥 MBTI 검사</b>를 먼저 해야 해요 (32문항). 검사 결과의 퍼센트로 밥톨이들 비율을 정하거든요.<br><button class="crewbtn">🧩 검사 시작</button>');
+-  m.querySelector('.crewbtn').onclick=openTest;
+-  if(auto)setTimeout(openTest,500);
+-}
+-function mbtiLine(){
+-  if(!MBTI_ON)return '';
+-  return `혼밥 MBTI <b>${S.mbti.type}</b> 준비 완료! (${AXES.map((x,i)=>S.mbti.pct[i]>=50?`${x.an} ${S.mbti.pct[i]}%`:`${x.bn} ${100-S.mbti.pct[i]}%`).join(' · ')})`;
+-}
+ function startButton(){
+   dropMsg(startMsg);
+   const m=startMsg=crewSay('조율자',`${category?`<b>${category}</b> 가게`:'업종 상관없음'} · <b>${budgetLabel(budget)}</b> 조건으로 후루룩이가 가까운 곳부터 찾아볼게요.<br>아래 버튼을 누르면 밥톨이들이 상의를 시작해요.<br><button class="cta" style="margin-top:8px">🍽 추천 시작</button>`);
+   m.querySelector('.cta').onclick=()=>startRec();
+ }
+ function startRec(){
+-  if(!mbtiReady()){needTest(true);return}
+   if(busy)return;
+   if(!hasRank()||category===undefined||budget===undefined){nextStep();return}
+   me('추천 시작');
+   runCrew();
+ }
+-// 검사를 끝내면 업종을 묻고, 고르면 '추천 시작' 버튼을 띄운다
+-const fm0=finishMbti;
+-window.finishMbti=finishMbti=function(){fm0();testing=false;askRank(mbtiLine())};
+-// 결과 화면의 '이 결과로 추천받기'도 업종 고르기부터
+-const sm0=showMbti;
+-window.showMbti=showMbti=function(f){sm0(f);const g=$('#mGo');if(g){g.textContent='🏅 순위 정하러 가기';g.onclick=()=>{closeSheet();go('home');if(hasRank())nextStep();else askRank(mbtiLine())}}};
+-// 검사 도중에 닫으면(그만하기·✕·바깥) 추천을 시작하지 않고 다시 검사하라고 알린다
+-const cs0=closeSheet;
+-window.closeSheet=closeSheet=function(){cs0();if(testing&&!mbtiReady()){testing=false;
+-  const m=crewSay('조율자','검사를 끝내야 추천을 시작할 수 있어요. 다시 해 볼까요?<br><button class="crewbtn">🧩 검사 다시 시작</button>');
+-  m.querySelector('.crewbtn').onclick=openTest}};
+-
+ // 옛 화면 진입점도 같은 서버 추천 흐름을 사용한다.
+ window.runCrew=runCrew;
+ window.handleCrew=handleCrew;
+@@ -2361,7 +2102,7 @@ window.handleCrew=handleCrew;
+ chat.innerHTML='';
+ crewSay('조율자','안녕하세요! 저는 점심 상의를 이끄는 <b>반짝이</b>예요. 날씨·거리·취향·혼밥·가격·메뉴 밥톨이들과 오늘 점심을 상의해서 골라 드릴게요.');
+ startAuth();
+-if(mbtiReady()){if(!tastePick)askPref();else if(hasRank())askCategory(mbtiLine());else askRank(mbtiLine())} else needTest(true);
++if(!tastePick)askPref();else if(hasRank())askCategory();else askRank();
+ })();
+ </script>
+ 
+diff --git a/honbap-vercel/agents/test_price.py b/honbap-vercel/agents/test_price.py
+index e2268d4..1beaf4c 100644
+--- a/honbap-vercel/agents/test_price.py
++++ b/honbap-vercel/agents/test_price.py
+@@ -58,7 +58,7 @@ class Score(unittest.TestCase):
+     def test_piece_price_store_is_unknown_everywhere(self):
+         state, s, ctx = prepared()
+         skewer = store(9, "꼬치집", 1300, menu="항정살 꼬치", walk_min=2)
+-        self.assertEqual(p.score(state, skewer, ctx)["score"], 7.4)  # (7+7+7+10)/4
++        self.assertEqual(p.score(state, skewer, ctx)["score"], 7.4)  # (7+7+7+10+6)/5
+         self.assertIn("낱개", p.score(state, skewer, ctx)["why"])
+         self.assertEqual(coordinator.label(skewer, price=p.describe(state, skewer, ctx)), "꼬치집 (도보 2분)")
+ 

@@ -1,0 +1,1517 @@
+커밋 d579b9f · 2026-11-30 22:20 · 이찬영
+
+서버의 혼밥 MBTI 삭제: 순위 읽기는 rank.py로
+
+화면에서 꺼 둔 MBTI가 서버에 남아 있어, 값을 직접 보내면 옛 규칙(취향 +3점, 가격 상한 1만 원 등)이 작동했다.
+MBTI 없는 추천 240건의 점수·순위·비중·최종 답이 지우기 전과 같다 (안내 문구만 다름).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+---
+ honbap-vercel/agents/app.py               |  33 ++++---------
+ honbap-vercel/agents/app_data.py          |   5 +-
+ honbap-vercel/agents/coordinator.py       |  71 +++++++++------------------
+ honbap-vercel/agents/diaries.py           |   3 +-
+ honbap-vercel/agents/mbti.py              |  63 ------------------------
+ honbap-vercel/agents/mbti_percent_demo.py | 183 ----------------------------------------------------------------------
+ honbap-vercel/agents/mock_agents.py       |  50 +++++--------------
+ honbap-vercel/agents/phone_app.py         |  10 ++--
+ honbap-vercel/agents/price_agent.py       |  27 ++---------
+ honbap-vercel/agents/rank.py              |  13 +++++
+ honbap-vercel/agents/role_check.json      |  30 ++++--------
+ honbap-vercel/agents/role_check.py        |  10 ----
+ honbap-vercel/agents/scenario_demo.py     |  21 ++++----
+ honbap-vercel/agents/taste.py             |  47 ++++--------------
+ honbap-vercel/agents/taste_agent.py       |  20 +-------
+ honbap-vercel/agents/test_coordinator.py  |  95 +++++++++++++-----------------------
+ honbap-vercel/agents/test_price.py        |  38 +++++----------
+ honbap-vercel/agents/test_taste.py        |   9 ----
+ honbap-vercel/agents/test_total.py        |  14 ------
+ honbap-vercel/agents/test_web_compat.py   |   6 +++
+ 20 files changed, 146 insertions(+), 602 deletions(-)
+
+diff --git a/honbap-vercel/agents/app.py b/honbap-vercel/agents/app.py
+index cf2f65c..8cac29a 100644
+--- a/honbap-vercel/agents/app.py
++++ b/honbap-vercel/agents/app.py
+@@ -11,7 +11,6 @@ from urllib.parse import parse_qs
+ 
+ import app_data
+ import coordinator
+-import mbti
+ import taste
+ import taste_agent
+ import total
+@@ -125,24 +124,12 @@ def kind_of(stores, name, chosen):
+     return chosen if chosen in taste.CATEGORIES else stores.get(name.strip(), "기타")
+ 
+ 
+-def mbti_text(code):
+-    return mbti.label(code) if mbti.parse(code) else "없음 (앱에서 혼밥 MBTI 테스트를 하면 반영돼요)"
+-
+-
+-def user_mbti():
+-    """앱이 보낸 혼밥 MBTI (앱에서 테스트를 안 했거나 앱 데이터가 없으면 None)"""
+-    data = app_data.load()
+-    return data.get("mbti") if data else None
+-
+-
+ def run_taste():
+     profile, _, notice = taste_data()
+     if profile is None:
+         return notice
+-    code = user_mbti()  # 탐험파/단골파는 taste_agent.opinion이 덧붙인다
+-    return (f"📒 {taste_agent.opinion(profile, {'mbti': code})}\n"
+-            f"(취향 요약표: {profile['만든날']} 기준, {profile.get('출처', '일기')} {profile['기록수']}개"
+-            f" · 혼밥 MBTI {mbti_text(code)})")
++    return (f"📒 {taste_agent.opinion(profile, {})}\n"
++            f"(취향 요약표: {profile['만든날']} 기준, {profile.get('출처', '일기')} {profile['기록수']}개)")
+ 
+ 
+ def app_origin_ok(origin):
+@@ -158,7 +145,7 @@ def app_status():
+         return "앱 데이터 없음: 혼밥 앱 '마이' 탭에서 '지금 보내기'를 눌러 주세요. (그 전에는 샘플 일기를 써요)"
+     when = datetime.fromtimestamp(os.path.getmtime(data["path"])).strftime("%m월 %d일 %H:%M")
+     return (f"앱 데이터 연결됨: 내 일기 {len(data['posts'])}개, 가게 {len(data['restaurants'])}곳, "
+-            f"혼밥 MBTI {mbti_text(data.get('mbti'))} ({when} 받음)")
++            f"({when} 받음)")
+ 
+ 
+ def run_coordinator(form):
+@@ -205,7 +192,6 @@ def run_rank(form):
+     profile, shop_kinds, notice = taste_data()
+     if profile is None:
+         return notice
+-    code = user_mbti()
+ 
+     def value(name):
+         return form.get(name, [""])[0].strip()
+@@ -219,8 +205,8 @@ def run_rank(form):
+                 continue
+             points = weather.score(report, value(f"food{row}"))
+             kind = kind_of(shop_kinds, name, value(f"kind{row}"))
+-            liking = taste.score(profile, name, kind, code)
+-            why = taste.reason(profile, name, kind) + (f" ({liking['mbti']})" if liking.get("mbti") else "")
++            liking = taste.score(profile, name, kind)
++            why = taste.reason(profile, name, kind)
+             stores.append({"name": name, "confirmed": points["confirmed"],
+                            "taste_sure": liking["확실도"],
+                            "taste_why": why, "scores": {
+@@ -285,15 +271,14 @@ def taste_reply(sender, store, kind, current, current_kind, hurry):
+     if profile is None:
+         return "📒 " + notice
+     kind = kind_of(shop_kinds, store, kind)
+-    code = user_mbti()
+     if current:
+         answer = taste.rebut(profile, sender, store, kind, current,
+-                             kind_of(shop_kinds, current, current_kind), hurry, code)
++                             kind_of(shop_kinds, current, current_kind), hurry)
+     else:
+-        answer = taste.reply(profile, sender, store, kind, code)
+-    points = taste.score(profile, store, kind, code)
++        answer = taste.reply(profile, sender, store, kind)
++    points = taste.score(profile, store, kind)
+     return (f"📒 {answer['message']}\n{store}({kind}) 취향 점수: {points['score']:g}점\n"
+-            f"취향 요약표: {profile['만든날']} 기준 · 혼밥 MBTI {mbti_text(code)}")
++            f"취향 요약표: {profile['만든날']} 기준")
+ 
+ 
+ class Handler(BaseHTTPRequestHandler):
+diff --git a/honbap-vercel/agents/app_data.py b/honbap-vercel/agents/app_data.py
+index ef500a6..5155a8b 100644
+--- a/honbap-vercel/agents/app_data.py
++++ b/honbap-vercel/agents/app_data.py
+@@ -11,7 +11,6 @@ import math
+ import os
+ from datetime import datetime
+ 
+-import mbti
+ import user_location
+ 
+ FOLDER = os.path.dirname(os.path.abspath(__file__))
+@@ -78,10 +77,8 @@ def validate(data):
+                           "rate": p.get("rate"), "text": str(p.get("text") or "")[:500],
+                           "points": [str(t) for t in p.get("points") or [] if isinstance(t, str)]})
+     areas = [str(a) for a in data.get("areas") or [] if isinstance(a, str)]
+-    code = str(data.get("mbti") or "").upper()
+     return {"version": data.get("version", 1), "exported": data.get("exported"),
+-            "nick": str(data.get("nick") or "")[:12], "mbti": code if mbti.parse(code) else None,
+-            "mbti_pct": data.get("mbti_pct") if mbti.parse(code) and mbti.parse_pct(code, data.get("mbti_pct"))[0] else None,
++            "nick": str(data.get("nick") or "")[:12],
+             "location": user_location.parse(data.get("location")),
+             "posts": posts, "restaurants": stores, "areas": areas}
+ 
+diff --git a/honbap-vercel/agents/coordinator.py b/honbap-vercel/agents/coordinator.py
+index 58610ca..9119ea8 100644
+--- a/honbap-vercel/agents/coordinator.py
++++ b/honbap-vercel/agents/coordinator.py
+@@ -11,7 +11,7 @@ import importlib
+ from datetime import datetime
+ 
+ import app_data
+-import mbti
++import rank
+ from taste import josa
+ 
+ # (이름, 파일 이름, 점수를 내면 0보다 큰 값) — 실제 가중치는 아래 weights_for가 정한다. 메뉴는 점수 없이 정보만 공유해서 0
+@@ -41,17 +41,13 @@ def load_agents(plan=PLAN, importer=importlib.import_module):
+     return agents, missing
+ 
+ 
+-# 가중치는 총합 10: 거리 2점은 고정, 나머지 8점을 혼밥 MBTI 퍼센트에 비례해서 나눈다.
+-#   날씨 = 날씨파 %, 혼밥 = 구석자리파 %           (입맛파·아무자리파일수록 작아진다)
+-#   취향 = 탐험파·단골파 중 센 쪽 %, 가격 = 알뜰파·맛우선파 중 센 쪽 %
+-# 퍼센트가 없으면 네 항목을 똑같이 나눈다. 안에서는 합 100(%)으로 계산하고 화면에만 10점으로 적는다.
++# 가중치는 총합 10. 중요 순위가 없으면 거리 2점은 고정, 나머지 8점을 네 항목이 똑같이 나눈다.
++# 안에서는 합 100(%)으로 계산하고 화면에만 10점으로 적는다.
+ DISTANCE_POINTS = 2
+ TOTAL_POINTS = 10
+-MBTI_SHARE = {"날씨": lambda pct: pct["W"], "혼밥": lambda pct: pct["B"],
+-              "취향": lambda pct: max(pct["N"], 1 - pct["N"]), "가격": lambda pct: max(pct["V"], 1 - pct["V"])}
+ 
+ 
+-# 사용자가 네 가지의 중요 순위를 정하면 MBTI 퍼센트 대신 순위로 8점을 나눈다
++# 사용자가 네 가지의 중요 순위를 정하면 순위로 8점을 나눈다
+ RANK_SHARE = (40, 30, 20, 10)                                  # 1위 ~ 4위 (%)
+ RANK_SHARE_ALL = tuple(n * 100 / 15 for n in (5, 4, 3, 2, 1))   # 거리까지 순위를 정하면 33·27·20·13·7%
+ AXIS_AGENT = {"W": "날씨", "B": "혼밥", "N": "취향", "V": "가격", "D": "거리"}
+@@ -62,8 +58,8 @@ def rank_label(order):
+     return " · ".join(f"{i}위 {AXIS_AGENT[x]}({share:.0f}%)" for i, (x, share) in enumerate(zip(order, shares), 1))
+ 
+ 
+-def weights_for(agents, hurry, pct=None, order=None):
+-    """점수를 내는 에이전트의 가중치 (합 100). 빠진 에이전트의 몫은 남은 MBTI 항목이 나눠 갖는다.
++def weights_for(agents, hurry, order=None):
++    """점수를 내는 에이전트의 가중치 (합 100). 빠진 에이전트의 몫은 남은 항목이 나눠 갖는다.
+     시간이 없으면 거리를 2배로 한 뒤 다시 합을 맞춘다."""
+     names = [a["name"] for a in agents
+              if a["weight"] > 0 and hasattr(a.get("module"), "score") and not a.get("weightless")]
+@@ -74,8 +70,7 @@ def weights_for(agents, hurry, pct=None, order=None):
+         return {n: v * 100 / total for n, v in raw.items()} if total else {}
+     others = [n for n in names if n != "거리"]
+     ranked = {AXIS_AGENT[x]: share for x, share in zip(order or [], RANK_SHARE)}
+-    shares = {n: ranked.get(n, 1) if ranked else MBTI_SHARE[n](pct) if pct and n in MBTI_SHARE else 1
+-              for n in others}
++    shares = {n: ranked.get(n, 1) for n in others}
+     if not sum(shares.values()):
+         shares = {n: 1 for n in others}
+     rest, whole = TOTAL_POINTS - (DISTANCE_POINTS if "거리" in names else 0), sum(shares.values())
+@@ -92,18 +87,8 @@ def points_label(weights):
+ def precheck(ctx, missing=(), assumed=(), failed=()):
+     """조율자가 시작하기 전에 부족한 것을 찾는다. [{"what": 무엇이, "then": 그래서 이번엔}]"""
+     lacking = []
+-    if mbti.parse_order(ctx.get("order")):
+-        pass  # 순위를 정했으면 퍼센트가 없어도 가중치를 정할 수 있다
+-    elif not mbti.parse(ctx.get("mbti")):
+-        lacking.append({"what": "혼밥 MBTI가 없어요 (앱에서 혼밥 MBTI 테스트를 하면 돼요)",
+-                        "then": "거리 2점, 나머지는 똑같이 나누고 MBTI 보정은 하지 않아요"})
+-    else:
+-        _, problem = mbti.parse_pct(ctx["mbti"], ctx.get("mbti_pct"))
+-        if problem == "퍼센트 없음":
+-            lacking.append({"what": "혼밥 MBTI 퍼센트가 없어요 (앱에서 '지금 보내기'를 다시 누르거나 직접 정해 주세요)",
+-                            "then": "거리 2점, 나머지 8점은 네 항목이 똑같이 나눠요"})
+-        elif problem:
+-            lacking.append({"what": f"혼밥 MBTI 퍼센트가 이상해요: {problem}", "then": "거리 2점, 나머지 8점은 네 항목이 똑같이 나눠요"})
++    if not rank.parse_order(ctx.get("order")):
++        lacking.append({"what": "중요 순위가 없어요 (앱에서 순위를 정하면 돼요)", "then": "거리 2점, 나머지는 똑같이 나눠요"})
+     if missing:
+         lacking.append({"what": f"아직 없는 에이전트: {', '.join(missing)}", "then": "있는 에이전트끼리 비율을 나눠 계산해요"})
+     if assumed:
+@@ -235,7 +220,7 @@ def who(name, assumed):
+ def run(ctx=None, stores=None, agents=None, missing=None, assume_missing=False, assumed=None):
+     """조율자 실행. 결과(dict)와 사람이 읽는 글(result['text']), 대화 기록(result['log'])을 돌려준다.
+     assume_missing=True면 없는 에이전트를 '있다고 가정'한 임시 에이전트로 채운다."""
+-    ctx = {"now": datetime.now(), "hurry": False, "budget": None, "area": 0, "mbti": None, **(ctx or {})}
++    ctx = {"now": datetime.now(), "hurry": False, "budget": None, "area": 0, **(ctx or {})}
+     if agents is None:
+         agents, missing = load_agents()
+     missing = list(missing or [])
+@@ -250,12 +235,8 @@ def run(ctx=None, stores=None, agents=None, missing=None, assume_missing=False,
+             return {"ok": False, "text": text, "log": []}
+         stores = app_data.stores(data)
+         ctx.setdefault("diary", app_data.diary(data))
+-        ctx["mbti"] = ctx["mbti"] or data.get("mbti")
+-        if ctx.get("mbti_pct") is None and ctx["mbti"] == data.get("mbti"):
+-            ctx["mbti_pct"] = data.get("mbti_pct")
+-    ctx["pct"], _ = mbti.parse_pct(ctx["mbti"], ctx.get("mbti_pct")) if mbti.parse(ctx["mbti"]) else (None, "")
+ 
+-    ctx["order"] = mbti.parse_order(ctx.get("order"))
++    ctx["order"] = rank.parse_order(ctx.get("order"))
+     lines, log = [], []
+     step = {"now": ""}
+ 
+@@ -284,7 +265,7 @@ def run(ctx=None, stores=None, agents=None, missing=None, assume_missing=False,
+             failed.append(agent["name"])
+         else:
+             ready.append({**agent, "state": state})
+-    for a in ready:  # 이번엔 점수로 가를 수 없다고 하는 에이전트 (가격: 맛우선파) -> 가중치를 나머지에 나눈다
++    for a in ready:  # 이번엔 점수로 가를 수 없다고 하는 에이전트 (취향: 일기도 고른 취향도 없음) -> 가중치를 나머지에 나눈다
+         weightless = getattr(a["module"], "weightless", None)
+         a["weightless"] = bool(weightless and weightless(a["state"], ctx))
+     for a in ready:  # 날씨의 체감온도는 다른 에이전트도 쓴다 (거리: "4도인데 …")
+@@ -293,16 +274,12 @@ def run(ctx=None, stores=None, agents=None, missing=None, assume_missing=False,
+ 
+     section("① 에이전트 의견")
+     names = [a["name"] for a in ready]
+-    who_line = (f"혼밥 MBTI는 {mbti.label(ctx['mbti'])}예요" if mbti.parse(ctx["mbti"])
+-                else "혼밥 MBTI는 아직 없어요")
+-    say("조율자", f"오늘 점심을 같이 정해 볼게요. {who_line}"
+-                 + (", 시간이 없으시대요" if ctx["hurry"] else "") + f". 참여: {', '.join(names) or '없음'}. "
++    say("조율자", "오늘 점심을 같이 정해 볼게요."
++                 + (" 시간이 없으시대요." if ctx["hurry"] else "") + f" 참여: {', '.join(names) or '없음'}. "
+                  "날씨와 취향부터 들어볼게요.")
+     lacking = precheck(ctx, missing, assumed, failed)
+     if ctx["order"]:
+         say("조율자", f"정해 주신 중요 순위는 {rank_label(ctx['order'])}예요. 이 순위로 가중치를 정할게요.")
+-    elif ctx["pct"]:
+-        say("조율자", f"혼밥 MBTI 퍼센트는 {mbti.pct_label(ctx['pct'])}예요. 이 퍼센트로 가중치를 정할게요.")
+     if lacking:
+         say("조율자", "시작 전에 부족한 게 있어요. " + " ".join(f"{i}) {x['what']} → {x['then']}."
+                                                      for i, x in enumerate(lacking, 1)))
+@@ -380,8 +357,8 @@ def run(ctx=None, stores=None, agents=None, missing=None, assume_missing=False,
+ 
+     # ④ 1차 점수
+     section("④ 1차 점수")
+-    weights = weights_for(ready, ctx["hurry"], ctx["pct"], ctx["order"])
+-    base = weights_for(ready, ctx["hurry"])  # MBTI 퍼센트가 없을 때의 값
++    weights = weights_for(ready, ctx["hurry"], ctx["order"])
++    base = weights_for(ready, ctx["hurry"])  # 순위가 없을 때의 값
+     scorers = [a for a in ready if a["name"] in weights]
+     rows = []
+     for store in survivors:
+@@ -391,8 +368,8 @@ def run(ctx=None, stores=None, agents=None, missing=None, assume_missing=False,
+     rows.sort(key=lambda row: -row["total"])
+     say("조율자", f"점수를 합쳐 볼게요. 가중치(총합 {TOTAL_POINTS}) {points_label(weights)}."
+                  + (" 거리까지 정해 주신 순위대로 나눴어요." if "D" in (ctx["order"] or []) else
+-                    f" 거리는 정해 둔 몫이고, 나머지는 {'정해 주신 순위' if ctx['order'] else '혼밥 MBTI 퍼센트'}대로 나눴어요."
+-                    if (ctx["order"] or ctx["pct"]) and "거리" in weights else ""))
++                    " 거리는 정해 둔 몫이고, 나머지는 정해 주신 순위대로 나눴어요."
++                    if ctx["order"] and "거리" in weights else ""))
+     for row in rows:
+         detail = " · ".join(f"{n} {s['score']:g}" for n, s in row["scores"].items())
+         lines.append(f"{row['store']['name']}: {row['total']:g}점  ({detail})")
+@@ -499,8 +476,8 @@ def run(ctx=None, stores=None, agents=None, missing=None, assume_missing=False,
+             notes.append(f"확실도 낮음: {', '.join(low)} 정보가 부족해요.")
+         if chosen == "pick" and place == 1:
+             notes.insert(0, "직접 고르신 곳이에요. 점수는 바꾸지 않았어요.")
+-        rank = "공동 1위" if tie and chosen != "pick" and row["total"] == top["total"] else f"{place}순위"
+-        head = f"{rank}: {label(row['store'], walk, price)} - {row['total']:g}점"
++        place_label = "공동 1위" if tie and chosen != "pick" and row["total"] == top["total"] else f"{place}순위"
++        head = f"{place_label}: {label(row['store'], walk, price)} - {row['total']:g}점"
+         lines.append(head)
+         lines += [f"  {note}" for note in notes]
+         final.append({"place": place, "head": head, "notes": notes,   # name·walk·price: 웹 화면이 가게를 찾고 보여 줄 때 쓴다
+@@ -522,7 +499,7 @@ def run(ctx=None, stores=None, agents=None, missing=None, assume_missing=False,
+     elif chosen != "pick" and len(rows) > 1 and rows[0]["total"] - rows[1]["total"] < CLOSE_GAP:
+         extra.append(f"1·2위 점수 차이가 {rows[0]['total'] - rows[1]['total']:.2f}점이라, 조건이 바뀌면 순위가 바뀔 수 있어요.")
+     if chosen != "pick" and not ctx["hurry"] and "거리" in weights and len(rows) > 1:
+-        urgent = weights_for(ready, True, ctx["pct"], ctx["order"])
++        urgent = weights_for(ready, True, ctx["order"])
+         again = max(rows, key=lambda row: sum(row["scores"][n]["score"] * urgent[n] / 100 for n in urgent))
+         if again is not rows[0]:
+             extra.append(f"\"시간이 없어요\"라고 하면 거리 비중이 올라가서 {josa(again['store']['name'], '이', '가')} 1순위가 돼요.")
+@@ -544,14 +521,12 @@ def run(ctx=None, stores=None, agents=None, missing=None, assume_missing=False,
+     return {"ok": True, "text": "\n".join(lines), "log": log, "ranking": rows, "dropped": dropped,
+             "choice": choice, "chosen": chosen,
+             "table": table, "debate": debate, "weights": weights, "missing": missing, "failed": failed,
+-            "assumed": assumed, "final": final, "notes": extra, "mbti": ctx["mbti"], "pct": ctx["pct"],
++            "assumed": assumed, "final": final, "notes": extra,
+             "base_weights": base, "lacking": lacking}
+ 
+ 
+ if __name__ == "__main__":
+     import sys
+     # python coordinator.py 가정  -> 없는 에이전트를 가정해서 채움 / 급함 -> 시간이 없어요
+-    # python coordinator.py 50 75 60 70 -> 혼밥 MBTI 퍼센트(날씨파·구석자리파·탐험파·알뜰파 쪽 %)를 직접 정함
+-    numbers = [float(a) for a in sys.argv[1:] if a.replace(".", "", 1).isdigit()]
+-    ctx = {"hurry": "급함" in sys.argv, **({"mbti_pct": numbers} if numbers else {})}
++    ctx = {"hurry": "급함" in sys.argv}
+     print(run(ctx, assume_missing="가정" in sys.argv)["text"])
+diff --git a/honbap-vercel/agents/diaries.py b/honbap-vercel/agents/diaries.py
+index 56c8f37..e2af5ad 100644
+--- a/honbap-vercel/agents/diaries.py
++++ b/honbap-vercel/agents/diaries.py
+@@ -121,7 +121,6 @@ def clean_doc(d):
+                                            if isinstance(k, str) and KEY.match(k)))
+     return {"nick": str(d.get("nick") or "혼밥러")[:12], "av": str(d.get("av") or "")[:8],
+             "photo": photo if len(photo) <= 60_000 and AVATAR.match(photo) else None,
+-            "mbti": str(d.get("mbti") or "")[:4] or None,
+             "visits": [{"rid": v["rid"], "ts": _num(v.get("ts"))} for v in _list(d.get("visits"), LIMITS["visits"])
+                        if isinstance(v, dict) and isinstance(v.get("rid"), int)],
+             "friends": [f for f in _list(d.get("friends"), LIMITS["friends"]) if isinstance(f, str) and SHORT.match(f)],
+@@ -143,7 +142,7 @@ def view(data, me):
+         if uid == me:
+             out[uid] = {k: v for k, v in public.items() if k != "private"}
+             continue
+-        out[uid] = {"nick": doc.get("nick"), "av": doc.get("av"), "photo": doc.get("photo"), "mbti": doc.get("mbti"),
++        out[uid] = {"nick": doc.get("nick"), "av": doc.get("av"), "photo": doc.get("photo"),
+                     "visits": [{} for _ in doc.get("visits", [])],   # 레벨 계산용 횟수만, 언제 어디 갔는지는 안 보냄
+                     "friends": [me] if me in doc.get("friends", []) else [],
+                     "posts": shown[uid],
+diff --git a/honbap-vercel/agents/mbti.py b/honbap-vercel/agents/mbti.py
+deleted file mode 100644
+index 24af4e0..0000000
+--- a/honbap-vercel/agents/mbti.py
++++ /dev/null
+@@ -1,63 +0,0 @@
+-"""혼밥 MBTI 읽기 (앱 혼밥_홈화면_v2.html과 같은 글자).
+-
+-  1번째 W 날씨파 / A 입맛파   -> 날씨 에이전트: 추우면 따뜻한 음식, 더우면 시원한 음식을 찾는지
+-  2번째 B 구석자리파 / O 아무자리파      -> 혼밥 에이전트: 구석자리파면 1인석 있는 곳을 더 추천
+-  3번째 N 탐험파 / R 단골파      -> 취향 에이전트: 탐험파면 안 가본 곳, 단골파면 가봤던 곳
+-  4번째 V 알뜰파 / P 맛우선파  -> 가격 에이전트: 알뜰파면 싼 곳, 맛우선파면 비싼 곳
+-"""
+-FRONT = "WBNV"  # 축마다 앞쪽 글자. 앱 퍼센트는 이 글자를 고른 비율(0~100)
+-
+-AXES = ({"W": "날씨파", "A": "입맛파"}, {"B": "구석자리파", "O": "아무자리파"},
+-        {"N": "탐험파", "R": "단골파"}, {"V": "알뜰파", "P": "맛우선파"})
+-
+-
+-def parse(code):
+-    """'WBNV' -> ['날씨파', '구석자리파', '탐험파', '알뜰파']. 틀린 값이면 []"""
+-    code = str(code or "").strip().upper()
+-    if len(code) != 4 or any(letter not in axis for letter, axis in zip(code, AXES)):
+-        return []
+-    return [axis[letter] for letter, axis in zip(code, AXES)]
+-
+-
+-def has(code, name):
+-    return name in parse(code)
+-
+-
+-def label(code):
+-    names = parse(code)
+-    return f"{str(code).upper()}({'·'.join(names)})" if names else "MBTI 없음"
+-
+-
+-def parse_order(order):
+-    """중요 순위 (1위부터). 네 축의 앞쪽 글자 네 개, 또는 거리(D)까지 다섯 개. 모양이 틀리면 None"""
+-    if not isinstance(order, (list, tuple)) or not all(isinstance(x, str) for x in order):
+-        return None
+-    letters = [x.upper() for x in order]
+-    return letters if sorted(letters) in (sorted(FRONT), sorted([*FRONT, 'D'])) else None
+-
+-
+-def parse_pct(code, pct):
+-    """앱이 보낸 퍼센트 [W, B, N, V] (0~100) -> ({"W": 0.75, ...}, 문제). 문제가 없으면 문제는 ""
+-    퍼센트가 50 이상이면 앞쪽 글자여야 한다 (앱도 50 이상이면 앞쪽 글자로 정한다)."""
+-    if pct is None:
+-        return None, "퍼센트 없음"
+-    if (not isinstance(pct, (list, tuple)) or len(pct) != 4
+-            or any(isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 <= v <= 100 for v in pct)):
+-        return None, "퍼센트 모양이 틀림 (0~100 숫자 4개여야 해요)"
+-    names = parse(code)
+-    if names:
+-        for i, (letter, value) in enumerate(zip(str(code).upper(), pct)):
+-            if (value >= 50) != (letter == FRONT[i]):
+-                return None, f"{i + 1}번째 글자 {letter}와 퍼센트 {value:g}%가 안 맞음"
+-    return {letter: value / 100 for letter, value in zip(FRONT, pct)}, ""
+-
+-
+-def pct_label(pct):
+-    """{"W": 0.75, ...} -> '날씨파 75% · 구석자리파 88% · ...' (센 쪽 이름과 그 퍼센트)"""
+-    parts = []
+-    for axis, letter in zip(AXES, FRONT):
+-        value = pct[letter]
+-        back = next(k for k in axis if k != letter)
+-        name, share = (axis[letter], value) if value >= 0.5 else (axis[back], 1 - value)
+-        parts.append(f"{name} {share * 100:.0f}%")
+-    return " · ".join(parts)
+diff --git a/honbap-vercel/agents/mbti_percent_demo.py b/honbap-vercel/agents/mbti_percent_demo.py
+deleted file mode 100644
+index c04c202..0000000
+--- a/honbap-vercel/agents/mbti_percent_demo.py
++++ /dev/null
+@@ -1,183 +0,0 @@
+-"""혼밥 MBTI로 점수를 모으는 시뮬레이션: 같은 날·같은 가게, MBTI가 다른 두 사람.
+-
+-점수를 모으는 에이전트는 5개: 🪑 혼밥 · 🚶 거리 · 💰 가격 · 📒 취향 · 🌡️ 날씨 (📋 메뉴는 정보만 공유)
+-
+-MBTI는 한 번만 반영한다.
+-  - 날씨파/입맛파(1번째)·구석자리파/아무자리파(2번째) 퍼센트 -> 조율자가 비율(가중치)을 바꾼다
+-        비율을 서로 주고받아서 합은 늘 100 (퍼센트가 50%에서 멀어진 만큼 x 10점을 옮긴다)
+-          1번째: 날씨 <-> 취향 끼리 주고받음   2번째: 혼밥 <-> 거리·가격(반씩) 끼리 주고받음
+-  - 탐험파/단골파(3번째)·알뜰파/맛우선파(4번째) 글자 -> 취향·가격 에이전트가 점수 안에서 보정
+-        취향 에이전트 설계(taste.py)와 같은 방식: 기본 점수 - 감점 + MBTI 보정
+-
+-실행: python mbti_percent_demo.py
+-"""
+-import sys
+-
+-import coordinator
+-import mock_agents
+-import scenario_demo as demo
+-import taste
+-import weather
+-
+-if hasattr(sys.stdout, "reconfigure"):
+-    sys.stdout.reconfigure(encoding="utf-8")
+-
+-BASE = {"혼밥": 35, "거리": 20, "가격": 20, "취향": 15, "날씨": 10}
+-EMOJI = {"혼밥": "🪑", "거리": "🚶", "가격": "💰", "취향": "📒", "날씨": "🌡️", "메뉴": "📋"}
+-# 앱 혼밥 MBTI 결과: 축마다 8문제 중 앞쪽 글자(W·B·N·V)를 고른 비율
+-PEOPLE = {
+-    "WBNV": {"W": 6 / 8, "B": 7 / 8, "N": 5 / 8, "V": 6 / 8},   # 날씨파·구석자리파·탐험파·알뜰파
+-    "AORP": {"W": 2 / 8, "B": 3 / 8, "N": 2 / 8, "V": 3 / 8},   # 입맛파·아무자리파·단골파·맛우선파
+-}
+-STATUS = [  # (에이전트, 파일, 상태, 이번 시뮬레이션에서 쓴 것)
+-    ("🌡️ 날씨", "weather.py", "완성", "실제 규칙. 날씨 값만 '체감 2.5도, 어제보다 4도 낮음'으로 넣음"),
+-    ("📒 취향", "taste.py", "완성", "실제 규칙 + 샘플 혼밥일기 (국밥 좋아함, 어제 라면)"),
+-    ("🚶 거리", "../distance_agent.js", "완성", "실제 규칙 (내 위치는 아직 시험값)"),
+-    ("🪑 혼밥", "mock_agents.py", "가정", "1인석·1인분 데이터를 있다고 가정"),
+-    ("💰 가격", "mock_agents.py", "가정", "메뉴 평균 가격 규칙을 가정"),
+-    ("📋 메뉴", "mock_agents.py", "가정", "메뉴를 공유만 함 (점수 없음)"),
+-    ("🧭 조율자", "coordinator.py", "완성", "MBTI 퍼센트 비율은 이 시뮬레이션에만 있음 (아직 조율자에 안 넣음)"),
+-]
+-
+-
+-def p(x):
+-    return f"{x * 100:.1f}".rstrip("0").rstrip(".") + "%"
+-
+-
+-MOVE = 10  # 퍼센트가 50%에서 100%(또는 0%)까지 가면 최대 5점을 옮긴다
+-
+-
+-def mbti_weights(pct):
+-    """옮기는 점수: 1번째 축 (날씨파% - 50%) x 10 은 취향 -> 날씨,
+-    2번째 축 (구석자리파% - 50%) x 10 은 거리·가격(반씩) -> 혼밥. 주고받기만 해서 합은 늘 100."""
+-    w1 = (pct["W"] - 0.5) * MOVE
+-    w2 = (pct["B"] - 0.5) * MOVE
+-    change = {"혼밥": w2, "거리": -w2 / 2, "가격": -w2 / 2, "취향": -w1, "날씨": w1}
+-    w = {n: BASE[n] + change[n] for n in BASE}
+-    return change, w
+-
+-
+-# ── 에이전트마다 "기본 → 감점/보정 → 점수"를 글로 풀어 준다 ──
+-def taste_steps(profile, store, code):
+-    """taste.score()와 같은 계산을 단계별로 보여 준다."""
+-    name, kind = store["name"], store["kind"]
+-    shop, kinds = profile["가게별"].get(name), profile["종류별"].get(kind)
+-    if shop:
+-        base, src = shop["평균별점"] * 2, f"이 가게 별점 {shop['평균별점']:g} x 2"
+-    elif kinds and kind != "기타":
+-        base, src = kinds["평균별점"] * 2, f"{kind} 평균 별점 {kinds['평균별점']:g} x 2 (안 가본 곳)"
+-    else:
+-        base, src = 5, "기록 없음"
+-    days = taste._repeat(profile, kind)
+-    minus = taste.REPEAT_PENALTY.get(days, 0)
+-    bonus, why = taste.mbti_bonus(profile, name, code)
+-    result = taste.score(profile, name, kind, code)
+-    text = f"{src} = {base:g}"
+-    if minus:
+-        text += f" - {minus} ({taste.REPEAT_WORDS[days]} {kind})"
+-    if bonus:
+-        text += f" {'+' if bonus > 0 else '-'} {abs(bonus)} ({why})"
+-    if result["score"] != base - minus + bonus:
+-        text += f" -> 0~10 안으로 맞춰 {result['score']:g}"
+-    return result["score"], text
+-
+-
+-def price_steps(store, code):
+-    price = mock_agents.avg_price(store)
+-    score = mock_agents.price_score(store, code)
+-    if mock_agents.mbti.has(code, "알뜰파"):
+-        rule = "알뜰파: 1만 원 이하 10 / 1.2만 원 이하 6 / 그 위 2"
+-    else:
+-        rule = "맛우선파: 1.2만 원 이상 10 / 1만 원 이상 6 / 그 아래 4"
+-    return score, f"평균 {price:,}원 -> {rule}"
+-
+-
+-def weather_steps(report, store):
+-    return weather.score(report, store["weather_type"])["score"], f"체감 {report['feels_like']}도 x {store['weather_type']}"
+-
+-
+-def solo_steps(state, store):
+-    info = mock_agents._solo(state, store)
+-    if info["seat"]:
+-        return 10, f"1인석 확인 ({mock_agents.solo_describe(state, store, {})}) -> 10"
+-    return 6, "1인석 확인 못 함 -> 6 (구석자리파 정도는 비율에서 반영)"
+-
+-
+-def run_person(code, pct):
+-    diary, agents = demo.agents_for(demo.COLD)
+-    module = {a["name"]: a["module"] for a in agents}
+-    ctx = {"now": demo.TODAY, "hurry": False, "budget": None, "mbti": code, "diary": diary,
+-           "menus": demo.MENUS, "solo_data": demo.SOLO, "temp_c": demo.COLD["feels_like"]}
+-    state = {n: m.prepare(ctx) for n, m in module.items()}
+-    stores = coordinator.pick_candidates([dict(s) for s in demo.STORES])
+-    stores, _ = module["메뉴"].share(state["메뉴"], stores, ctx)
+-    state["거리"], _ = module["거리"].candidates(state["거리"], stores, ctx)
+-    words = " · ".join(f"{name} {p(v if first else 1 - v)}" for (first, name), v in
+-                       zip([(code[0] == "W", "날씨파" if code[0] == "W" else "입맛파"),
+-                            (code[1] == "B", "구석자리파" if code[1] == "B" else "아무자리파"),
+-                            (code[2] == "N", "탐험파" if code[2] == "N" else "단골파"),
+-                            (code[3] == "V", "알뜰파" if code[3] == "V" else "맛우선파")], pct.values()))
+-    print(f"\n████████ 혼밥 MBTI {code}  ({words}) ████████")
+-
+-    # ① 비율
+-    change, w = mbti_weights(pct)
+-    w1, w2 = change["날씨"], change["혼밥"]
+-    print("\n① 비율 정하기: 서로 주고받기만 해서 합은 늘 100")
+-    print(f"  1번째 축: (날씨파 {p(pct['W'])} - 50%) x 10 = {w1:+.2f}점  -> 날씨 {w1:+.2f}, 취향 {-w1:+.2f}")
+-    print(f"  2번째 축: (구석자리파 {p(pct['B'])} - 50%) x 10 = {w2:+.2f}점  -> 혼밥 {w2:+.2f}, 거리·가격 각 {-w2 / 2:+.3f}")
+-    print(f"  {'':8}{'기본':>5}{'옮김':>9}{'최종 비율':>10}")
+-    for n in BASE:
+-        print(f"  {EMOJI[n]} {n:4}{BASE[n]:>6}{change[n]:>+10.3f}{w[n]:>10.3f}%")
+-    print(f"  {'합':6}{sum(BASE.values()):>7}{sum(change.values()):>+10.3f}{sum(w.values()):>10.3f}%")
+-
+-    # ② 탈락
+-    print("\n② 탈락 확인 (점수 전에 빠짐)")
+-    alive = []
+-    for store in stores:
+-        out = [f"{n}: {r}" for n in ("혼밥", "거리", "가격") for ok, r in [module[n].check(state[n], store, ctx)] if not ok]
+-        print(f"  {store['name']}: " + ("탈락 (" + " / ".join(out) + ")" if out else "통과"))
+-        alive += [] if out else [store]
+-
+-    # ③ 점수
+-    print("\n③ 에이전트별 점수 (0~10): 기본 -> 감점/보정 -> 점수")
+-    rows = []
+-    for store in alive:
+-        steps = {
+-            "혼밥": solo_steps(state["혼밥"], store),
+-            "거리": (module["거리"].score(state["거리"], store, ctx)["score"],
+-                     next(c["score_reason"] for c in state["거리"]["report"]["candidates"] if c["id"] == str(store["id"]))),
+-            "가격": price_steps(store, code),
+-            "취향": taste_steps(state["취향"], store, code),
+-            "날씨": weather_steps(state["날씨"], store),
+-        }
+-        total_score = sum(steps[n][0] * w[n] / 100 for n in BASE)
+-        rows.append({"store": store, "steps": steps, "total": total_score})
+-        print(f"\n  [{store['name']}] {store['menu']} · {store['kind']} · {store['weather_type']}")
+-        for n in BASE:
+-            print(f"    {EMOJI[n]} {n} {steps[n][0]:>4g}점  {steps[n][1]}")
+-
+-    # ④ 합계
+-    rows.sort(key=lambda r: -r["total"])
+-    print("\n④ 합계 = 점수 x 비율을 모두 더하기")
+-    print(f"  {'가게':10}" + "".join(f"{EMOJI[n]}{n}{w[n]:>6.2f}%  " for n in BASE) + "  합계")
+-    for r in rows:
+-        cells = "".join(f"{r['steps'][n][0]:>4g} -> {r['steps'][n][0] * w[n] / 100:<5.2f} " for n in BASE)
+-        print(f"  {r['store']['name']:10}{cells}  {r['total']:.2f}점")
+-    print("\n  최종: " + " / ".join(f"{i}순위 {r['store']['name']} {r['total']:.2f}점" for i, r in enumerate(rows[:3], 1)))
+-    return rows
+-
+-
+-def main():
+-    print("상황: 체감 2.5도 (어제보다 4도 낮음) · 샘플 혼밥일기: 국밥 좋아함, 어제 동성로 라멘")
+-    print("\n━━ 에이전트 완성 여부")
+-    for agent, file, status, used in STATUS:
+-        print(f"  {agent:7} {'✅' if status == '완성' else '🟡'} {status}  {file:22} {used}")
+-    results = {code: run_person(code, pct) for code, pct in PEOPLE.items()}
+-    print("\n━━ 두 사람 비교")
+-    for code, rows in results.items():
+-        print(f"  {code}: " + " > ".join(f"{r['store']['name']}({r['total']:.2f})" for r in rows))
+-    return results
+-
+-
+-if __name__ == "__main__":
+-    main()
+diff --git a/honbap-vercel/agents/mock_agents.py b/honbap-vercel/agents/mock_agents.py
+index 7a5529c..da1b0ff 100644
+--- a/honbap-vercel/agents/mock_agents.py
++++ b/honbap-vercel/agents/mock_agents.py
+@@ -5,13 +5,11 @@
+ 
+   📋 메뉴: 가게 메뉴를 갱신하고, 다른 에이전트에게 메뉴·음식 종류·국물 여부를 공유한다 (점수 없음)
+   🪑 혼밥: 1인분 가능한 가게 데이터를 갱신하고, 혼밥일기에 '1인석 있음'이 있는지 확인한다.
+-           혼밥 MBTI가 구석자리파면 1인석 있는 곳을 더 추천한다
+-  💰 가격: 메뉴 평균 가격을 보고, 알뜰파면 싼 곳, 맛우선파면 비싼 곳을 선호한다
++  💰 가격: 메뉴 평균 가격을 보고, 예산 안의 싼 곳을 선호한다
+ """
+ import types
+ 
+ import app_data
+-import mbti
+ from taste import josa
+ 
+ MAX_WALK = 15  # 거리 대체용: 도보 15분(약 1km)보다 멀면 탈락
+@@ -60,32 +58,17 @@ def avg_price(store):
+     return round(sum(prices) / len(prices)) if prices else None
+ 
+ 
+-def price_score(store, code, budget=None):
+-    """알뜰파: 1만 원 이하 10점 / 1.2만 원 이하 6점 / 그 위 2점
+-    맛우선파: 1.2만 원 이상 10점 / 1만 원 이상 6점 / 그 아래 4점
+-    MBTI 없음: 예산이 있으면 예산의 80% 이하 10점 / 그 위 5점, 없으면 1만 원 이하 8점 / 1.2만 원 이하 6점 / 그 위 4점"""
++def price_score(store, budget=None):
++    """예산이 있으면 예산의 80% 이하 10점 / 그 위 5점, 없으면 1만 원 이하 8점 / 1.2만 원 이하 6점 / 그 위 4점"""
+     price = avg_price(store)
+     if price is None:
+         return None
+-    if mbti.has(code, "알뜰파"):
+-        return 10 if price <= 10000 else 6 if price <= 12000 else 2
+-    if mbti.has(code, "맛우선파"):
+-        return 10 if price >= 12000 else 6 if price >= 10000 else 4
+     if budget:
+         return 10 if price <= budget * 0.8 else 5
+     return 8 if price <= 10000 else 6 if price <= 12000 else 4
+ 
+ 
+-def _price_taste(code):
+-    return "알뜰파" if mbti.has(code, "알뜰파") else "맛우선파" if mbti.has(code, "맛우선파") else ""
+-
+-
+ def price_opinion(state, ctx):
+-    kind = _price_taste(ctx.get("mbti"))
+-    if kind == "알뜰파":
+-        return "알뜰파시니 메뉴 평균 1만 원 이하를 우선할게요."
+-    if kind == "맛우선파":
+-        return "맛우선파시니 오늘은 메뉴 평균 1.2만 원 이상도 좋게 볼게요."
+     return "메뉴 평균 가격으로 볼게요."
+ 
+ 
+@@ -97,28 +80,25 @@ def price_check(state, store, ctx):
+ 
+ 
+ def price_rebut(state, sender, proposed, current, ctx):
+-    code = ctx.get("mbti")
+-    p, c = price_score(proposed, code, ctx.get("budget")), price_score(current, code, ctx.get("budget"))
++    p, c = price_score(proposed, ctx.get("budget")), price_score(current, ctx.get("budget"))
+     pa, ca = avg_price(proposed), avg_price(current)
+     if p is None or c is None:
+         return _undecided("가격 정보가 없어서 비교할 수 없어요.", "낮음")
+-    kind = _price_taste(code)
+-    prefix = f"{kind}시니 " if kind else ""
+     if p == c:
+         return _undecided(f"메뉴 평균 {pa:,}원과 {ca:,}원이라 가격으로는 차이가 작아요.")
+     if p > c:
+         return {"stance": "동의", "확실도": "높음",
+-                "message": f"{prefix}{proposed['name']}(평균 {pa:,}원)이 {current['name']}(평균 {ca:,}원)보다 맞아요."}
++                "message": f"{proposed['name']}(평균 {pa:,}원)이 {current['name']}(평균 {ca:,}원)보다 맞아요."}
+     return {"stance": "반대", "확실도": "높음",
+-            "message": f"{prefix}{current['name']}(평균 {ca:,}원)이 {proposed['name']}(평균 {pa:,}원)보다 맞아요."}
++            "message": f"{current['name']}(평균 {ca:,}원)이 {proposed['name']}(평균 {pa:,}원)보다 맞아요."}
+ 
+ 
+ price = _module(
+     "가격", prepare=lambda ctx: {}, opinion=price_opinion, check=price_check,
+     describe=lambda state, store, ctx: (f"평균 {avg_price(store):,}원" if avg_price(store) else "가격 모름"),
+     score=lambda state, store, ctx: (
+-        {"score": 5, "확실도": "낮음", "why": "가격 정보가 없어요."} if price_score(store, ctx.get("mbti"), ctx.get("budget")) is None
+-        else {"score": price_score(store, ctx.get("mbti"), ctx.get("budget")), "확실도": "높음",
++        {"score": 5, "확실도": "낮음", "why": "가격 정보가 없어요."} if price_score(store, ctx.get("budget")) is None
++        else {"score": price_score(store, ctx.get("budget")), "확실도": "높음",
+               "why": f"메뉴 평균 {avg_price(store):,}원이에요."}),
+     rebut=price_rebut)
+ 
+@@ -150,8 +130,6 @@ def solo_opinion(state, ctx):
+         parts.append(f"1인분 가능 가게 데이터를 갱신했어요{when}.")
+     if state["diary_seat"]:
+         parts.append(f"혼밥일기에서 1인석 기록을 찾았어요: {', '.join(state['diary_seat'])}.")
+-    if mbti.has(ctx.get("mbti"), "구석자리파"):
+-        parts.append("구석자리파시니 1인석 있는 곳을 더 추천할게요.")
+     return " ".join(parts)
+ 
+ 
+@@ -171,15 +149,12 @@ def solo_describe(state, store, ctx):
+ 
+ 
+ def solo_score(state, store, ctx):
+-    """1인석 확인 10점. 확인 안 되면 구석자리파 3점 / 그 외 6점 (구석자리파일수록 1인석 차이를 크게 본다)"""
++    """1인석 확인 10점. 확인 안 되면 6점"""
+     info = _solo(state, store)
+     if info["seat"]:
+         where = "내 혼밥일기에서 1인석을 확인했어요." if info["diary_seat"] else "1인석이 확인됐어요."
+         return {"score": 10, "확실도": "높음", "why": where}
+-    # 혼밥 MBTI 퍼센트가 있으면 구석자리파 정도는 조율자가 비율로 반영하므로 여기서는 감점하지 않는다 (두 번 반영 방지)
+-    cozy = mbti.has(ctx.get("mbti"), "구석자리파") and not ctx.get("pct")
+-    return {"score": 3 if cozy else 6, "확실도": "낮음",
+-            "why": "1인석은 확인하지 못했어요" + (" (구석자리파라 감점)." if cozy else ".")}
++    return {"score": 6, "확실도": "낮음", "why": "1인석은 확인하지 못했어요."}
+ 
+ 
+ def solo_rebut(state, sender, proposed, current, ctx):
+@@ -191,11 +166,10 @@ def solo_rebut(state, sender, proposed, current, ctx):
+     if p["seat"] == c["seat"]:
+         return _undecided("두 곳 다 1인석이 확인돼서 혼밥 편의는 같아요." if p["seat"]
+                           else "두 곳 다 1인석을 확인하지 못했어요.", "높음" if p["seat"] else "낮음")
+-    cozy = " 구석자리파시니 1인석이 중요해요." if mbti.has(ctx.get("mbti"), "구석자리파") else ""
+     if p["seat"]:
+-        return {"stance": "동의", "확실도": "높음", "message": f"{josa(proposed['name'], '은', '는')} 1인석이 있어요.{cozy}"}
++        return {"stance": "동의", "확실도": "높음", "message": f"{josa(proposed['name'], '은', '는')} 1인석이 있어요."}
+     return {"stance": "반대", "확실도": "중간",
+-            "message": f"{josa(proposed['name'], '은', '는')} 1인석을 확인하지 못했어요.{cozy}"}
++            "message": f"{josa(proposed['name'], '은', '는')} 1인석을 확인하지 못했어요."}
+ 
+ 
+ solo = _module(
+diff --git a/honbap-vercel/agents/phone_app.py b/honbap-vercel/agents/phone_app.py
+index 94f6bcf..da230c7 100644
+--- a/honbap-vercel/agents/phone_app.py
++++ b/honbap-vercel/agents/phone_app.py
+@@ -1,7 +1,7 @@
+ """핸드폰에서 여는 혼밥 앱 서버: 앱 화면(혼밥_홈화면_v2.html)과 AI 추천(조율자 + 에이전트)을 한 주소로 준다.
+ 
+   GET  /                 앱 화면
+-  POST /api/recommend    {"location": {"lat", "lng", "accuracy_m"}, "mbti", "mbti_pct", "hurry", "budget", "budget_any", "category", "order", "choice", "pref": {"likes", "dislikes"}}
++  POST /api/recommend    {"location": {"lat", "lng", "accuracy_m"}, "hurry", "budget", "budget_any", "category", "order", "choice", "pref": {"likes", "dislikes"}}
+                          위치를 쓰지 않으면 "area_only": true (동성로 가운데 기준). 순위는 예전 이름 "mbti_order"도 받는다
+                          -> 조율자가 이끈 상의 내용과 최종 답 (JSON)
+ 
+@@ -28,7 +28,7 @@ import banner_design
+ import quota
+ import diaries
+ import store
+-import mbti
++import rank
+ import menu_agent
+ import app_data
+ import price_agent
+@@ -79,8 +79,6 @@ def recommend(body, now=None):
+     place = None if area_only else user_location.parse(body.get("location"))
+     if place is None and not area_only:
+         return {"ok": False, "need_location": True, "text": "위치 정보가 없어서 추천을 시작하지 않았어요."}
+-    code = str(body.get("mbti") or "").upper() or None
+-    code = code if mbti.parse(code) else None
+     stores = real_stores.agent_stores(place) if place else []
+     origin, moved = place, False
+     if not any(s["dist_m"] <= coordinator.RADIUS_M for s in stores):  # 동성로에서 멀면 동성로 가운데 기준
+@@ -104,8 +102,8 @@ def recommend(body, now=None):
+         {"name": "날씨", "weight": 10, "module": rough_weather},
+         {"name": "메뉴", "weight": 0, "module": menu_agent},
+     ]
+-    ctx = {"now": now, "hurry": bool(body.get("hurry")), "mbti": code, "mbti_pct": body.get("mbti_pct"),
+-           "order": mbti.parse_order(body.get("order", body.get("mbti_order"))),
++    ctx = {"now": now, "hurry": bool(body.get("hurry")),
++           "order": rank.parse_order(body.get("order", body.get("mbti_order"))),
+            "choice": str(body.get("choice") or "")[:90] or None,   # pick:가게 / keep:가게
+            "pref": taste_agent.clean_pref(body.get("pref")),
+            "shared_seats": diaries.seat_stores(),
+diff --git a/honbap-vercel/agents/price_agent.py b/honbap-vercel/agents/price_agent.py
+index 464693b..9b35654 100644
+--- a/honbap-vercel/agents/price_agent.py
++++ b/honbap-vercel/agents/price_agent.py
+@@ -5,12 +5,11 @@
+ 
+   1인 가격  메뉴 에이전트가 알려 준 1인 메뉴 가격의 중앙값 (없으면 가게 대표 가격)
+             4,000원 미만의 꼬치·접시·초밥류·"3ea" 메뉴는 낱개 값이라 한 끼 가격으로 치지 않는다
+-  상한      말한 예산 > 알뜰파 10,000원 / 맛우선파 없음 / MBTI 없음 13,000원. 넘으면 탈락
++  상한      말한 예산, 말하지 않았으면 13,000원. 넘으면 탈락
+             예산을 '상관없음'으로 고르면 아무도 탈락하지 않는다 (싼 곳 점수는 그대로)
+   점수      후보 중 가장 싼 곳 10점, 그보다 2,000원 비쌀 때마다 1점씩 빼고 최소 2점
+             (예: 가장 싼 곳이 4,000원이면 6,000원 9점, 10,000원 7점, 18,000원 3점)
+   모름      예산을 정했으면 탈락. 예산이 없거나 상관없으면 아는 후보들의 평균 점수, 확실도 낮음
+-  맛우선파  예산을 말하지 않았으면 가격으로 가르지 않는다 (가중치 0, 나머지 에이전트가 나눠 가짐)
+   반론      점수 차 2점 이하면 "차이는 작다", 3점 이상이면 가격 숫자를 들어 동의/반대
+ 
+ 가게 데이터와 이어진 가격 후기(VOC)가 없어서 VOC 보정(±1점)은 넣지 않았다.
+@@ -20,12 +19,10 @@ import re
+ import statistics
+ from datetime import datetime
+ 
+-import mbti
+ from taste import josa
+ 
+ NAME = "가격"
+-CAP_VALUE = 10000      # 알뜰파
+-CAP_UNKNOWN = 13000    # MBTI 없음
++CAP_UNKNOWN = 13000    # 예산을 말하지 않았을 때
+ STEP_WON = 2000        # 가장 싼 후보보다 이만큼 비쌀 때마다 1점 감점
+ MIN_SCORE = 2          # 가격을 아는 가게의 최저 점수
+ CLEAR_GAP = 3          # 이 점수 차부터 동의/반대
+@@ -54,13 +51,8 @@ def person_price(store):
+ 
+ 
+ def cap_of(ctx):
+-    """상한 (원). 맛우선파가 예산을 말하지 않았으면 None"""
+-    if ctx.get("budget"):
+-        return ctx["budget"]
+-    code = ctx.get("mbti")
+-    if mbti.has(code, "맛우선파"):
+-        return None
+-    return CAP_VALUE if mbti.has(code, "알뜰파") else CAP_UNKNOWN
++    """상한 (원)"""
++    return ctx.get("budget") or CAP_UNKNOWN
+ 
+ 
+ def _won(value):
+@@ -91,18 +83,9 @@ def opinion(state, ctx):
+         return "예산은 상관없다고 하셔서 가격으로 탈락시키지 않고 비교만 할게요."
+     if ctx.get("budget"):
+         return f"말씀하신 {_won(ctx['budget'])} 안에서 1인 가격을 비교해 볼게요."
+-    if mbti.has(ctx.get("mbti"), "알뜰파"):
+-        return f"알뜰파시니 {_won(CAP_VALUE)} 이하를 우선할게요."
+-    if mbti.has(ctx.get("mbti"), "맛우선파"):
+-        return "맛우선파시니 오늘은 가격으로 가게를 가르지 않을게요."
+     return "1인 가격을 후보끼리 비교해 볼게요."
+ 
+ 
+-def weightless(state, ctx):
+-    """True면 조율자가 이 에이전트의 가중치를 빼고 나머지에 나눠 준다 (예산 변별력 없음)"""
+-    return cap_of(ctx) is None
+-
+-
+ def candidates(state, stores, ctx):
+     """후보 전체의 1인 가격을 모은다. 상대 점수는 이 목록 안에서 정한다."""
+     prices = [v for v in map(person_price, stores) if v is not None]
+@@ -171,8 +154,6 @@ def _undecided(message, sure="높음"):
+ 
+ def rebut(state, sender, proposed, current, ctx):
+     """sender 에이전트가 current(지금 1순위) 대신 proposed를 밀 때, 가격으로만 판단해서 답한다."""
+-    if cap_of(ctx) is None:
+-        return _undecided("맛우선파시라 가격으로는 의견을 내지 않을게요.")
+     theirs, mine = points(state, proposed, ctx), points(state, current, ctx)
+     if theirs is None or mine is None:
+         return _undecided("가격을 모르는 곳이 있어서 비교할 수 없어요.", "낮음")
+diff --git a/honbap-vercel/agents/rank.py b/honbap-vercel/agents/rank.py
+new file mode 100644
+index 0000000..80ef8f6
+--- /dev/null
++++ b/honbap-vercel/agents/rank.py
+@@ -0,0 +1,13 @@
++"""중요 순위 읽기. W 날씨 · B 자리(혼밥) · N 취향 · V 가격 · D 거리
++
++글자는 예전 혼밥 MBTI의 앞 글자를 그대로 쓴다 (두 화면이 이 글자를 보낸다). 혼밥 MBTI는 2026-11-30에 지웠다.
++"""
++RANK_KEYS = "WBNVD"
++
++
++def parse_order(order):
++    """1위부터 다섯 글자, 또는 거리(D)를 뺀 네 글자. 모양이 틀리면 None"""
++    if not isinstance(order, (list, tuple)) or not all(isinstance(x, str) for x in order):
++        return None
++    letters = [x.upper() for x in order]
++    return letters if sorted(letters) in (sorted(RANK_KEYS), sorted(RANK_KEYS[:4])) else None
+diff --git a/honbap-vercel/agents/role_check.json b/honbap-vercel/agents/role_check.json
+index b2a7e22..e68f4e3 100644
+--- a/honbap-vercel/agents/role_check.json
++++ b/honbap-vercel/agents/role_check.json
+@@ -3,15 +3,15 @@
+     "agent": "날씨",
+     "role": "추운 날에는 따뜻한 국물을 추천",
+     "how": "체감 4도",
+-    "ok": true,
+-    "got": "따뜻한 국물요리 추천해요!"
++    "ok": false,
++    "got": "쌀쌀해요. 따뜻한 음식 추천해요! (칼국수, 우동, 따뜻한 차)"
+   },
+   {
+     "agent": "날씨",
+     "role": "더운 날에는 차가운 음식을 추천",
+     "how": "체감 30도",
+-    "ok": true,
+-    "got": "차가운 요리 추천해요!"
++    "ok": false,
++    "got": "폭염이에요. 차가운 음식이나 보양식 추천해요! (냉면, 콩국수, 빙수, 삼계탕)"
+   },
+   {
+     "agent": "날씨",
+@@ -38,8 +38,8 @@
+     "agent": "날씨",
+     "role": "실제 기상청 날씨를 가져오기",
+     "how": "지금 대구",
+-    "ok": true,
+-    "got": "2026-11-26 12:06 체감 5.9도 → 따뜻한 요리 추천해요!"
++    "ok": false,
++    "got": "기상청 API에서 가져오지 못했어요 (인터넷·API 키 확인)"
+   },
+   {
+     "agent": "거리",
+@@ -87,8 +87,8 @@
+     "agent": "거리",
+     "role": "거리 에이전트 자체 테스트",
+     "how": "distance_agent.test.js",
+-    "ok": true,
+-    "got": "통과 44개, 실패 0개"
++    "ok": false,
++    "got": "오류: AttributeError module 'distance_agent' has no attribute 'JS'"
+   },
+   {
+     "agent": "취향",
+@@ -125,20 +125,6 @@
+     "ok": true,
+     "got": "면 종류 4점(맛 좋음) / 그 가게 2점"
+   },
+-  {
+-    "agent": "취향",
+-    "role": "탐험파면 안 가본 가게 위주",
+-    "how": "WBNV: 안 가본 F 샤브집 vs 가본 A 국밥집",
+-    "ok": true,
+-    "got": "F 6→9점, A 10→8점"
+-  },
+-  {
+-    "agent": "취향",
+-    "role": "단골파면 가봤던 곳의 기록을 씀",
+-    "how": "AORP: 가본 삼덕 백반 vs 안 가본 F 샤브집",
+-    "ok": true,
+-    "got": "삼덕 9→10점, F 6→5점"
+-  },
+   {
+     "agent": "취향",
+     "role": "반박할 때 기록(날짜·별점·후기)을 근거로",
+diff --git a/honbap-vercel/agents/role_check.py b/honbap-vercel/agents/role_check.py
+index d003c24..734da7c 100644
+--- a/honbap-vercel/agents/role_check.py
++++ b/honbap-vercel/agents/role_check.py
+@@ -125,16 +125,6 @@ def service_split():
+ 
+ 
+ check("취향", "맛과 서비스 불만을 나눠서 봄", "별점 2 + '맛은 좋았지만 직원이 불친절'", service_split)
+-check("취향", "탐험파면 안 가본 가게 위주", "WBNV: 안 가본 F 샤브집 vs 가본 A 국밥집",
+-      lambda: (taste.score(profile, "F 샤브집", "찌개", "WBNV")["score"] > taste.score(profile, "F 샤브집", "찌개")["score"]
+-               and taste.score(profile, "A 국밥집", "국밥·탕", "WBNV")["score"] < taste.score(profile, "A 국밥집", "국밥·탕")["score"],
+-               f"F {taste.score(profile, 'F 샤브집', '찌개')['score']:g}→{taste.score(profile, 'F 샤브집', '찌개', 'WBNV')['score']:g}점, "
+-               f"A {taste.score(profile, 'A 국밥집', '국밥·탕')['score']:g}→{taste.score(profile, 'A 국밥집', '국밥·탕', 'WBNV')['score']:g}점"))
+-check("취향", "단골파면 가봤던 곳의 기록을 씀", "AORP: 가본 삼덕 백반 vs 안 가본 F 샤브집",
+-      lambda: (taste.score(profile, "삼덕 백반", "밥·덮밥", "AORP")["score"] > taste.score(profile, "삼덕 백반", "밥·덮밥")["score"]
+-               and taste.score(profile, "F 샤브집", "찌개", "AORP")["score"] < taste.score(profile, "F 샤브집", "찌개")["score"],
+-               f"삼덕 {taste.score(profile, '삼덕 백반', '밥·덮밥')['score']:g}→{taste.score(profile, '삼덕 백반', '밥·덮밥', 'AORP')['score']:g}점, "
+-               f"F {taste.score(profile, 'F 샤브집', '찌개')['score']:g}→{taste.score(profile, 'F 샤브집', '찌개', 'AORP')['score']:g}점"))
+ check("취향", "반박할 때 기록(날짜·별점·후기)을 근거로", "B 라멘집 제안 vs A 국밥집",
+       lambda: (lambda r: (r["stance"] == "반대" and "10월 2일" in r["message"] and "별점 5점" in r["message"],
+                           r["message"].split(": ", 1)[-1]))(
+diff --git a/honbap-vercel/agents/scenario_demo.py b/honbap-vercel/agents/scenario_demo.py
+index 5977dd7..879a964 100644
+--- a/honbap-vercel/agents/scenario_demo.py
++++ b/honbap-vercel/agents/scenario_demo.py
+@@ -6,7 +6,7 @@
+   🧭 조율자: 실제 코드(coordinator.py)
+   🪑 혼밥, 📋 메뉴, 💰 가격: 아직 없어서 가정 에이전트(mock_agents.py)
+ 
+-실행: python scenario_demo.py            상황 1·2 (같은 가게, MBTI가 다른 두 사람)
++실행: python scenario_demo.py            상황 1·2 (같은 가게, 중요 순위가 다른 두 사람)
+       python scenario_demo.py 예시       처음에 보내 주신 A~E 예시
+       python scenario_demo.py 예시 급함  예시 + "시간이 없어요"
+ """
+@@ -51,7 +51,7 @@ def agents_for(weather_report):
+         {"name": "메뉴", "weight": 0, "module": mock_agents.menu}]
+ 
+ 
+-# ─────────── 상황 1·2: 같은 날, 같은 가게, MBTI가 다른 두 사람 ───────────
++# ─────────── 상황 1·2: 같은 날, 같은 가게, 중요 순위가 다른 두 사람 ───────────
+ COLD = {"time": "2026-11-26 12:00", "feels_like": 2.5, "yesterday": 6.5, "yesterday_source": "ASOS",
+         "comparison": "어제 같은 시각보다 4.0도 낮아요.", "direction": "따뜻한 국물",
+         "message": "따뜻한 국물요리 추천해요!"}
+@@ -79,13 +79,14 @@ SOLO = {  # 🪑 혼밥 에이전트가 갱신한 1인분·좌석 데이터 (가
+     "S": {"single_ok": True},
+     "H": {"single_ok": True, "seat": True, "seat_text": "창가 1인석"},
+ }
+-PEOPLE = {"WBNV": "구석자리파 · 탐험파 · 알뜰파", "AORP": "아무자리파 · 단골파 · 맛우선파"}
++# 중요 순위 (1위부터). W 날씨 · B 자리 · N 취향 · V 가격 · D 거리
++PEOPLE = {"자리 먼저": ["B", "N", "W", "D", "V"], "가격 먼저": ["V", "D", "W", "N", "B"]}
+ 
+ 
+-def run_person(code, hurry=False, pct=None):
+-    """pct: 사용자가 정한 혼밥 MBTI 퍼센트 [날씨파, 구석자리파, 탐험파, 알뜰파 쪽 %] (없으면 기본 비율)"""
++def run_person(order, hurry=False):
++    """order: 사용자가 정한 중요 순위 (없으면 거리 2점, 나머지 똑같이)"""
+     diary, agents = agents_for(COLD)
+-    ctx = {"now": TODAY, "hurry": hurry, "mbti": code, "mbti_pct": pct, "diary": diary, "menus": MENUS,
++    ctx = {"now": TODAY, "hurry": hurry, "order": order, "diary": diary, "menus": MENUS,
+            "menus_updated": "11/26 09:00", "solo_data": SOLO, "solo_updated": "11/26 09:00"}
+     return coordinator.run(ctx, [dict(s) for s in STORES], agents, [], assumed=ASSUMED)
+ 
+@@ -120,10 +121,10 @@ def main(args):
+         print(result["text"])
+         return result
+     results = {}
+-    for code, words in PEOPLE.items():
+-        results[code] = run_person(code, "급함" in args)
+-        print(f"\n████ 혼밥 MBTI {code} ({words}) ████\n")
+-        print(results[code]["text"])
++    for name, order in PEOPLE.items():
++        results[name] = run_person(order, "급함" in args)
++        print(f"\n████ {name} ({' > '.join(order)}) ████\n")
++        print(results[name]["text"])
+     return results
+ 
+ 
+diff --git a/honbap-vercel/agents/taste.py b/honbap-vercel/agents/taste.py
+index e5447a2..eb34e92 100644
+--- a/honbap-vercel/agents/taste.py
++++ b/honbap-vercel/agents/taste.py
+@@ -6,7 +6,6 @@ import re
+ from datetime import date, datetime
+ 
+ import app_data
+-import mbti
+ 
+ FOLDER = os.path.dirname(os.path.abspath(__file__))
+ DIARY = "혼밥일기.json"      # 사용자가 남긴 혼밥일기 (지금은 샘플)
+@@ -45,10 +44,6 @@ UNSURE_AFTER = ("던데", "다고 해", "다고 들", "길래", "다는데", "
+ 
+ NO_RECORD = 6  # 그 가게도, 같은 음식 종류도 기록이 없을 때 주는 기본 점수
+ REPEAT_PENALTY = {0: 3, 1: 3, 2: 1}  # 며칠 전에 같은 종류를 먹었나 -> 빼는 점수 (오늘·어제 -3, 그제 -1)
+-# 혼밥 MBTI 보정: 탐험파는 안 가본 곳을, 단골파는 가봤던 곳(혼밥일기 별점 4점 이상)을 더 밀어 준다
+-EXPLORER_NEW, EXPLORER_VISITED = 3, -2   # 탐험파: 안 가본 곳 +3, 가본 곳 -2
+-REGULAR_VISITED, REGULAR_NEW = 3, -1     # 단골파: 가봤던 곳(별점 4점 이상) +3, 안 가본 곳 -1
+-REGULAR_OK = 1                           # 단골파: 가봤던 곳(별점 3점 이상 4점 미만) +1, 3점 미만은 0
+ REPEAT_WORDS = {0: "오늘 이미", 1: "어제", 2: "그제"}
+ 
+ 
+@@ -307,29 +302,9 @@ def unknown_note(profile):
+     return f"{names}의 음식 종류를 몰라서 겹치는지 확인하지 못했어요."
+ 
+ 
+-# 혼밥 MBTI의 탐험파/단골파 (점수는 위 EXPLORER_*, REGULAR_*)
+-#   탐험파: 안 가본 곳 +3 · 가본 곳 -2
+-#   단골파: 혼밥일기에서 가봤고 별점 4점 이상인 곳 +3 · 3점 이상 +1 · 3점 미만 0 · 안 가본 곳 -1
+-def mbti_bonus(profile, store, code):
+-    shop = profile["가게별"].get(store)
+-    if mbti.has(code, "탐험파"):
+-        if shop:
+-            return EXPLORER_VISITED, f"탐험파라 가본 곳은 {EXPLORER_VISITED}점"
+-        return EXPLORER_NEW, f"탐험파라 안 가본 곳은 +{EXPLORER_NEW}점"
+-    if mbti.has(code, "단골파"):
+-        if shop and shop["평균별점"] >= 4:
+-            return REGULAR_VISITED, f"단골파라 가봤던 곳(별점 {shop['평균별점']:g}점)은 +{REGULAR_VISITED}점"
+-        if shop and shop["평균별점"] >= 3:
+-            return REGULAR_OK, f"단골파라 가봤던 곳(별점 {shop['평균별점']:g}점)은 +{REGULAR_OK}점"
+-        if not shop:
+-            return REGULAR_NEW, f"단골파라 안 가본 곳은 {REGULAR_NEW}점"
+-    return 0, ""
+-
+-
+ # 6. 가게의 취향 점수 (0~10). 퍼센트를 곱해 합치는 일은 조율자가 한다
+-def score(profile, store, food_type, code=None):
+-    """가게에 간 기록이 있으면 그 별점, 없으면 같은 종류의 평균 별점을 쓴다 (별점 x 2).
+-    code는 혼밥 MBTI (없으면 MBTI 보정 없음)."""
++def score(profile, store, food_type):
++    """가게에 간 기록이 있으면 그 별점, 없으면 같은 종류의 평균 별점을 쓴다 (별점 x 2)."""
+     shop = profile["가게별"].get(store)
+     kind = profile["종류별"].get(food_type) if food_type != "기타" else None
+     if shop:
+@@ -341,10 +316,8 @@ def score(profile, store, food_type, code=None):
+     if sure == "높음" and unknown_recent(profile):  # 최근에 겹쳤을 수도 있으니 낮춘다
+         sure = "중간"
+     days = _repeat(profile, food_type)
+-    bonus, why = mbti_bonus(profile, store, code)
+-    points = min(10, max(0, base - REPEAT_PENALTY.get(days, 0) + bonus))
+-    return {"agent": "취향", "score": round(points, 1), "confirmed": sure != "낮음", "확실도": sure,
+-            "mbti": why}
++    points = min(10, max(0, base - REPEAT_PENALTY.get(days, 0)))
++    return {"agent": "취향", "score": round(points, 1), "confirmed": sure != "낮음", "확실도": sure}
+ 
+ 
+ # 반론에 쓰는 근거 한 문장 (강한 근거부터: 연속 먹기 > 가게 기록 > 종류 기록 > 기록 없음)
+@@ -373,8 +346,8 @@ def reason(profile, store, food_type):
+ 
+ 
+ # 7. 다른 에이전트의 말에 답하기: 이 가게가 취향에 맞는지만 판단한다
+-def reply(profile, sender, store, food_type, code=None):
+-    result = score(profile, store, food_type, code)
++def reply(profile, sender, store, food_type):
++    result = score(profile, store, food_type)
+     repeated = _repeat(profile, food_type) is not None
+     if repeated or (result["confirmed"] and result["score"] < 5):
+         fits = False
+@@ -383,19 +356,17 @@ def reply(profile, sender, store, food_type, code=None):
+     else:
+         fits = True
+     note = unknown_note(profile)
+-    if result.get("mbti"):
+-        note = (note + " " if note else "") + f"({result['mbti']})"
+     message = (f"{sender} 의견 확인했어요. {reason(profile, store, food_type)}"
+                f"{' ' + note if note else ''} (확실도 {result['확실도']})")
+     return {"agent": "취향", "to": sender, "store": store, "fits": fits, "message": message}
+ 
+ 
+ # 8. 반론하기: 상대가 미는 가게와 지금 1순위 가게를 취향 점수로 비교한다
+-def rebut(profile, sender, proposed, proposed_type, current, current_type, hurry=False, code=None):
++def rebut(profile, sender, proposed, proposed_type, current, current_type, hurry=False):
+     """proposed는 상대가 미는 가게, current는 지금 1순위 가게.
+     hurry=True(사용자가 '시간이 없어요')면 반대하지 않고 참고할 점만 말한다."""
+-    new = score(profile, proposed, proposed_type, code)
+-    old = score(profile, current, current_type, code)
++    new = score(profile, proposed, proposed_type)
++    old = score(profile, current, current_type)
+     why_new = reason(profile, proposed, proposed_type)
+     why_old = reason(profile, current, current_type)
+     repeated = _repeat(profile, proposed_type) is not None
+diff --git a/honbap-vercel/agents/taste_agent.py b/honbap-vercel/agents/taste_agent.py
+index b6de2ca..6cd7851 100644
+--- a/honbap-vercel/agents/taste_agent.py
++++ b/honbap-vercel/agents/taste_agent.py
+@@ -5,11 +5,9 @@
+   안 가 본 가게  좋아한다고 고른 음식을 팔면 9 / 대표 메뉴가 별로라고 고른 음식이면 3 / 그 밖은 6
+                 다른 가게에 준 별점으로는 짐작하지 않는다
+   최근에 먹음    같은 종류를 오늘·어제 −3, 그제 −1 (taste.REPEAT_PENALTY)
+-  MBTI          혼밥 MBTI가 있으면 탐험파·단골파 보정(taste.mbti_bonus)을 더한다 (지금 앱은 MBTI를 꺼 둠)
+   모름          일기도 고른 취향도 없으면 취향 가중치를 빼고 나머지에 나눈다 (weightless)
+ 일기 읽기·후기 분석은 taste.py를 그대로 쓴다.
+ """
+-import mbti
+ import taste
+ from taste import josa
+ 
+@@ -88,11 +86,6 @@ def opinion(state, ctx):
+     if weightless(state, ctx):
+         return "일기도 고른 취향도 없어서 이번에는 취향을 반영하지 않을게요."
+     parts = []
+-    code = ctx.get("mbti")
+-    if mbti.has(code, "탐험파"):
+-        parts.append("탐험파시니 안 가본 곳을 더 볼게요.")
+-    elif mbti.has(code, "단골파"):
+-        parts.append("단골파시니 가봤던 곳의 기록을 더 볼게요.")
+     if pref["likes"]:
+         parts.append(f"좋아한다고 하신 음식은 {josa(', '.join(pref['likes']), '이에요', '예요')}.")
+     if pref["dislikes"]:
+@@ -122,11 +115,6 @@ def _judge(state, store, ctx):
+             base, sure, why = DISLIKE, "중간", f"별로라고 하신 {josa(main, '이', '가')} 대표 메뉴예요."
+         else:
+             base, sure, why = NORMAL, "낮음", "가 본 적이 없고 고르신 취향에도 없어서 보통 점수를 줬어요."
+-    bonus, bonus_why = taste.mbti_bonus(state, store["name"], ctx.get("mbti"))
+-    if bonus:
+-        base += bonus
+-    if bonus_why:
+-        why += f" ({bonus_why})"
+     # 앱에서는 감점도 설문과 같은 15가지로 본다 (phone_app이 설문분류로 요약표를 만든 경우)
+     kind = main_kind(store) if state.get("설문분류") else store.get("kind")
+     days = taste._repeat(state, kind)
+@@ -152,13 +140,7 @@ def propose(state, rows, ctx):
+     if got - old < CLEAR_GAP:
+         return None
+     name, now = best["store"]["name"], top["store"]["name"]
+-    code, shop = ctx.get("mbti"), state["가게별"].get(name)
+-    if mbti.has(code, "단골파") and shop:
+-        text = f"단골파시니 가봤던 {josa(name, '은', '는')} 어떨까요? 별점 {shop['마지막별점']}점을 준 곳이에요."
+-    elif mbti.has(code, "탐험파") and not shop:
+-        text = f"탐험파시니 안 가본 {josa(name, '은', '는')} 어떨까요? 취향 점수가 {got:g}점으로 {now}({old:g}점)보다 높아요."
+-    else:
+-        text = f"취향으로는 {name}({got:g}점) 쪽이 {now}({old:g}점)보다 나아요."
++    text = f"취향으로는 {name}({got:g}점) 쪽이 {now}({old:g}점)보다 나아요."
+     return {"proposed": best["store"], "current": top["store"], "message": text}
+ 
+ 
+diff --git a/honbap-vercel/agents/test_coordinator.py b/honbap-vercel/agents/test_coordinator.py
+index 96a8fcc..b850819 100644
+--- a/honbap-vercel/agents/test_coordinator.py
++++ b/honbap-vercel/agents/test_coordinator.py
+@@ -10,7 +10,7 @@ from datetime import datetime
+ import app
+ import app_data
+ import coordinator
+-import mbti
++import rank
+ import taste
+ 
+ NOW = datetime(2026, 11, 26, 12, 0)
+@@ -170,7 +170,7 @@ class CoordinatorTest(unittest.TestCase):
+         steps = [entry["step"] for entry in result["log"] if entry["agent"] == "조율자"]
+         self.assertEqual(len(set(steps)), 6)  # 조율자가 ①~⑥ 모든 단계에서 말한다
+         for part in ("① 에이전트 의견", "② 후보 선정", "③ 혼밥 확인", "④ 1차 점수", "⑤ 상의", "⑥ 최종 추천",
+-                     "혼밥 MBTI는 아직 없어요", "아직 없는 에이전트: 가격", "준비하지 못한 에이전트: 날씨",
++                     "중요 순위가 없어요", "아직 없는 에이전트: 가격", "준비하지 못한 에이전트: 날씨",
+                      "1순위: A 국밥집 (도보 8분, 9,000원)", "🧭 조율자: 오늘은 A 국밥집을 추천해요."):
+             self.assertIn(part, result["text"])
+ 
+@@ -207,7 +207,7 @@ class CoordinatorTest(unittest.TestCase):
+     def test_assumed_agents_fill_missing(self):
+         """없는 혼밥·가격·메뉴를 가정 에이전트로 채우고, 실제 취향 + 날씨값과 대화가 되는지"""
+         with tempfile.TemporaryDirectory() as folder:
+-            app_data.save({**EXPORT, "mbti": "WBNV"}, folder)
++            app_data.save(EXPORT, folder)
+             profile = taste.load_profile(folder, NOW.date())
+         import taste_agent
+         import weather_agent
+@@ -219,13 +219,12 @@ class CoordinatorTest(unittest.TestCase):
+                                                prepare=lambda ctx: report)
+         agents = [{"name": "취향", "weight": 15, "module": taste_module},
+                   {"name": "날씨", "weight": 10, "module": weather_module}]
+-        result = coordinator.run({"now": NOW, "mbti": "WBNV"}, self.stores, agents, ["혼밥", "거리", "가격", "메뉴"],
++        result = coordinator.run({"now": NOW}, self.stores, agents, ["혼밥", "거리", "가격", "메뉴"],
+                                  assume_missing=True)
+         self.assertEqual(result["assumed"], ["혼밥", "거리", "가격", "메뉴"])
+         self.assertNotIn("메뉴", result["weights"])
+         self.assertAlmostEqual(sum(result["weights"].values()), 100)
+         self.assertIn("📋 메뉴(가정)", result["text"])
+-        self.assertIn("알뜰파시니", result["text"])
+ 
+     @unittest.skipIf(__import__("shutil").which("node") is None, "node가 없어요")
+     def test_example_scenario(self):
+@@ -244,25 +243,19 @@ class CoordinatorTest(unittest.TestCase):
+         self.assertEqual(scenario_demo.run_example(hurry=True)["ranking"][0]["store"]["name"], "B 라멘집")
+ 
+     @unittest.skipIf(__import__("shutil").which("node") is None, "node가 없어요")
+-    def test_mbti_changes_the_answer(self):
+-        """같은 가게·같은 날이어도 혼밥 MBTI에 따라 에이전트 판단과 1순위가 달라진다"""
++    def test_ranking_changes_the_answer(self):
++        """같은 가게·같은 날이어도 중요 순위에 따라 가중치와 순서가 달라진다"""
+         import scenario_demo
+-        cozy = scenario_demo.run_person("WBNV")    # 구석자리파·탐험파·알뜰파
+-        flex = scenario_demo.run_person("AORP")    # 아무자리파·단골파·맛우선파
+-        self.assertEqual(cozy["ranking"][0]["store"]["name"], "A 국밥집")
+-        self.assertEqual(flex["ranking"][0]["store"]["name"], "F 샤브집")
+-        score = lambda result, store, agent: next(r for r in result["ranking"]
+-                                                  if r["store"]["name"] == store)["scores"][agent]["score"]
+-        self.assertEqual(score(cozy, "삼덕 백반", "혼밥"), 3)     # 구석자리파: 1인석 모르면 크게 감점
+-        self.assertEqual(score(flex, "삼덕 백반", "혼밥"), 6)
+-        self.assertEqual(score(cozy, "F 샤브집", "가격"), 2)      # 알뜰파: 평균 16,000원은 낮게
+-        self.assertEqual(score(flex, "F 샤브집", "가격"), 10)     # 맛우선파: 높게
+-        self.assertGreater(score(cozy, "F 샤브집", "취향"), score(flex, "F 샤브집", "취향"))  # 탐험파 vs 단골파
+-        self.assertEqual(flex["debate"][0]["agent"], "취향")       # 단골파라 가봤던 A 국밥집을 제안
+-        self.assertIn("단골파시니 가봤던 A 국밥집은 어떨까요?", flex["debate"][0]["message"])
++        seat = scenario_demo.run_person(scenario_demo.PEOPLE["자리 먼저"])
++        cheap = scenario_demo.run_person(scenario_demo.PEOPLE["가격 먼저"])
++        self.assertGreater(seat["weights"]["혼밥"], cheap["weights"]["혼밥"])
++        self.assertGreater(cheap["weights"]["가격"], seat["weights"]["가격"])
++        order = lambda result: [row["store"]["name"] for row in result["ranking"]]
++        self.assertEqual(set(order(seat)), set(order(cheap)))
++        self.assertNotEqual(order(seat), order(cheap))
+         # 1km 안 후보가 20곳이 안 돼서 범위를 넓히므로 1km 밖(도보 20분)인 H 파스타집도 후보가 된다
+-        self.assertIn("H 파스타집", [t["store"] for t in cozy["table"]])
+-        self.assertIn('"2인분부터"', next(t for t in cozy["table"] if t["store"] == "C 찌개집")["dropped"][0])
++        self.assertIn("H 파스타집", [t["store"] for t in seat["table"]])
++        self.assertIn('"2인분부터"', next(t for t in seat["table"] if t["store"] == "C 찌개집")["dropped"][0])
+ 
+     def test_real_agents_with_app_data(self):
+         """실제 취향 에이전트 + 가짜 날씨로 끝까지 돌려 본다."""
+@@ -285,68 +278,46 @@ class CoordinatorTest(unittest.TestCase):
+ 
+ 
+ 
+-class MbtiPercentTest(unittest.TestCase):
+-    """혼밥 MBTI 퍼센트(사용자가 정한 값)로 비율이 바뀌는지"""
++class RankTest(unittest.TestCase):
++    """사용자가 정한 중요 순위로 비율이 정해지는지"""
+     AGENTS = [{"name": n, "weight": w, "module": types.SimpleNamespace(score=None)}
+               for n, w in (("혼밥", 35), ("거리", 20), ("가격", 20), ("취향", 15), ("날씨", 10))]
+ 
+-    def test_parse_pct(self):
+-        import mbti
+-        pct, problem = mbti.parse_pct("WBNV", [75, 87.5, 62.5, 75])
+-        self.assertEqual((pct["W"], pct["B"], problem), (0.75, 0.875, ""))
+-        self.assertEqual(mbti.parse_pct("WBNV", None), (None, "퍼센트 없음"))
+-        self.assertIn("1번째 글자 A", mbti.parse_pct("ABNV", [75, 80, 60, 70])[1])
+-        self.assertIn("모양", mbti.parse_pct("WBNV", [75, 80, 60])[1])
+-        self.assertEqual(mbti.pct_label(pct), "날씨파 75% · 구석자리파 88% · 탐험파 62% · 알뜰파 75%")
+-
+-    def test_weights_follow_user_percent(self):
+-        """총합 10: 거리 2 고정, 나머지 8을 MBTI 퍼센트에 비례해서 나눈다 (아래는 % = 점 x 10)"""
++    def test_weights_without_ranking(self):
++        """총합 10: 거리 2, 나머지 8을 똑같이. 시간이 없으면 거리를 2배로 (아래는 % = 점 x 10)"""
+         base = coordinator.weights_for(self.AGENTS, False)
+         self.assertEqual({n: round(v) for n, v in base.items()}, {n: 20 for n in base})
+-        pct = {"W": 0.75, "B": 0.875, "N": 0.6, "V": 0.7}
+-        cozy = coordinator.weights_for(self.AGENTS, False, pct)
+-        whole = 0.75 + 0.875 + 0.6 + 0.7
+-        self.assertAlmostEqual(cozy["거리"], 20)
+-        for name, share in (("날씨", 0.75), ("혼밥", 0.875), ("취향", 0.6), ("가격", 0.7)):
+-            self.assertAlmostEqual(cozy[name], 80 * share / whole)
+-        self.assertAlmostEqual(sum(cozy.values()), 100)
+-        # 단골파 60%·맛우선파 70%는 센 쪽 퍼센트를 써서 같은 몫이 된다
+-        self.assertEqual(coordinator.weights_for(self.AGENTS, False, {**pct, "N": 0.4, "V": 0.3}), cozy)
+-        hurry = coordinator.weights_for(self.AGENTS, True, pct)
+-        self.assertAlmostEqual(hurry["거리"], 100 * 4 / 12)
++        self.assertAlmostEqual(coordinator.weights_for(self.AGENTS, True)["거리"], 100 * 4 / 12)
+         self.assertEqual(coordinator.points_label({"거리": 20.0}), "거리 2.0")
+ 
++    def test_five_ranks_share_everything(self):
++        got = coordinator.weights_for(self.AGENTS, False, ["V", "B", "D", "N", "W"])
++        for name, n in (("가격", 5), ("혼밥", 4), ("거리", 3), ("취향", 2), ("날씨", 1)):
++            self.assertAlmostEqual(got[name], n * 100 / 15, msg=name)
++
+     def test_weights_follow_user_ranking(self):
+         """거리 2는 그대로, 나머지 8을 1~4위에 40·30·20·10%로 나눈다 (아래는 % = 점 x 10)"""
+-        pct = {"W": 0.75, "B": 0.875, "N": 0.6, "V": 0.7}
+-        got = coordinator.weights_for(self.AGENTS, False, pct, ["V", "B", "N", "W"])  # 순위가 퍼센트보다 먼저
++        got = coordinator.weights_for(self.AGENTS, False, ["V", "B", "N", "W"])
+         for name, points in (("거리", 20), ("가격", 32), ("혼밥", 24), ("취향", 16), ("날씨", 8)):
+             self.assertAlmostEqual(got[name], points, msg=name)
+-        self.assertEqual(mbti.parse_order(["v", "b", "n", "w"]), ["V", "B", "N", "W"])
++        self.assertEqual(rank.parse_order(["v", "b", "n", "w"]), ["V", "B", "N", "W"])
+         for bad in (None, "WBNV", ["W", "B", "N"], ["W", "W", "N", "V"], ["W", "B", "N", "X"], [1, 2, 3, 4]):
+-            self.assertIsNone(mbti.parse_order(bad), bad)
++            self.assertIsNone(rank.parse_order(bad), bad)
+ 
+     def test_ranking_is_told_in_the_talk(self):
+         agents = [{"name": "혼밥", "weight": 35, "module": fake("혼밥", {})}]
+-        text = coordinator.run({"now": NOW, "mbti": "WBNV", "order": ["V", "B", "N", "W"]},
++        text = coordinator.run({"now": NOW, "order": ["V", "B", "N", "W"]},
+                                [{"id": 1, "area": 0, "name": "가게", "dist_m": 100}], agents, [])["text"]
+         self.assertIn("1위 가격(40%)", text)
+-        self.assertNotIn("퍼센트가 없어요", text)
++        self.assertNotIn("중요 순위가 없어요", text)
+ 
+     def test_precheck_says_what_is_missing(self):
+-        lacking = coordinator.precheck({"mbti": None})
+-        self.assertIn("혼밥 MBTI가 없어요", lacking[0]["what"])
+-        lacking = coordinator.precheck({"mbti": "WBNV"}, missing=["가격"])
++        lacking = coordinator.precheck({}, missing=["가격"])
+         self.assertEqual(len(lacking), 2)
+-        self.assertIn("퍼센트가 없어요", lacking[0]["what"])
++        self.assertIn("중요 순위가 없어요", lacking[0]["what"])
+         self.assertIn("가격", lacking[1]["what"])
+-        self.assertEqual(coordinator.precheck({"mbti": "WBNV", "mbti_pct": [75, 80, 60, 70]}), [])
++        self.assertEqual(coordinator.precheck({"order": ["V", "B", "D", "N", "W"]}), [])
+ 
+-    def test_app_data_keeps_only_matching_percent(self):
+-        good = app_data.validate({**EXPORT, "mbti": "WBNV", "mbti_pct": [75, 80, 60, 70]})
+-        self.assertEqual(good["mbti_pct"], [75, 80, 60, 70])
+-        bad = app_data.validate({**EXPORT, "mbti": "WBNV", "mbti_pct": [25, 80, 60, 70]})
+-        self.assertIsNone(bad["mbti_pct"])
+ 
+ if __name__ == "__main__":
+     unittest.main()
+diff --git a/honbap-vercel/agents/test_price.py b/honbap-vercel/agents/test_price.py
+index 152bf51..e2268d4 100644
+--- a/honbap-vercel/agents/test_price.py
++++ b/honbap-vercel/agents/test_price.py
+@@ -15,7 +15,7 @@ def store(i, name, price, **more):
+ 
+ 
+ def prepared(prices=EXAMPLE, **ctx):
+-    ctx = {"now": NOW, "mbti": "WBNV", "budget": None, **ctx}
++    ctx = {"now": NOW, "budget": None, **ctx}
+     stores = [store(i, n, v) for i, (n, v) in enumerate(prices, 1)]
+     state, _ = p.candidates(p.prepare(ctx), stores, ctx)
+     return state, {s["name"]: s for s in stores}, ctx
+@@ -23,16 +23,15 @@ def prepared(prices=EXAMPLE, **ctx):
+ 
+ class Score(unittest.TestCase):
+     def test_one_point_per_2000_won(self):  # 가장 싼 3,000원 기준 (상한 1만 원)
+-        state, s, ctx = prepared()
++        state, s, ctx = prepared(budget=10000)
+         got = {n: p.score(state, s[n], ctx)["score"] for n in ("A 국밥", "B 라멘", "C 찌개", "D 돈까스")}
+         self.assertEqual(got, {"A 국밥": 7, "B 라멘": 7, "C 찌개": 7, "D 돈까스": 10})
+         self.assertFalse(p.check(state, s["E 덮밥"], ctx)[0])
+ 
+     def test_caps(self):
+-        for code, budget, ok in (("WBNV", None, False), (None, None, True), ("WBNP", None, True),
+-                                 (None, 11000, False), ("WBNP", 11000, False)):
+-            state, s, ctx = prepared(mbti=code, budget=budget)
+-            self.assertEqual(p.check(state, s["E 덮밥"], ctx)[0], ok, (code, budget))
++        for budget, ok in ((None, True), (10000, False), (11000, False), (12000, True)):   # 말하지 않으면 13,000원
++            state, s, ctx = prepared(budget=budget)
++            self.assertEqual(p.check(state, s["E 덮밥"], ctx)[0], ok, budget)
+ 
+     def test_any_budget_drops_nothing(self):
+         state, s, ctx = prepared(budget_any=True)
+@@ -59,7 +58,7 @@ class Score(unittest.TestCase):
+     def test_piece_price_store_is_unknown_everywhere(self):
+         state, s, ctx = prepared()
+         skewer = store(9, "꼬치집", 1300, menu="항정살 꼬치", walk_min=2)
+-        self.assertEqual(p.score(state, skewer, ctx)["score"], 7.8)  # (7+7+7+10)/4
++        self.assertEqual(p.score(state, skewer, ctx)["score"], 7.4)  # (7+7+7+10)/4
+         self.assertIn("낱개", p.score(state, skewer, ctx)["why"])
+         self.assertEqual(coordinator.label(skewer, price=p.describe(state, skewer, ctx)), "꼬치집 (도보 2분)")
+ 
+@@ -70,7 +69,7 @@ class Score(unittest.TestCase):
+     def test_unknown_price_gets_average_not_drop(self):
+         state, s, ctx = prepared(EXAMPLE + (("F", None),))
+         result = p.score(state, s["F"], ctx)
+-        self.assertEqual((result["score"], result["확실도"]), (7.8, "낮음"))
++        self.assertEqual((result["score"], result["확실도"]), (7.4, "낮음"))   # 상한 13,000원 안의 다섯 곳 평균
+         self.assertTrue(p.check(state, s["F"], ctx)[0])
+         self.assertEqual(p.describe(state, s["F"], ctx), "가격 모름")
+ 
+@@ -89,7 +88,7 @@ class Score(unittest.TestCase):
+ 
+ class Debate(unittest.TestCase):
+     def test_small_gap(self):
+-        state, s, ctx = prepared()
++        state, s, ctx = prepared(budget=10000)
+         answer = p.rebut(state, "거리", s["B 라멘"], s["A 국밥"], ctx)
+         self.assertEqual(answer["stance"], "판단 안 함")
+         self.assertIn("1만 원 이내", answer["message"])
+@@ -123,38 +122,23 @@ class Debate(unittest.TestCase):
+         self.assertIn("6,500원", offer["message"])
+         self.assertIsNone(p.propose(state, [{"store": s["A 국밥"]}, {"store": s["B 라멘"]}], ctx))
+ 
+-    def test_premium_stays_out(self):
+-        state, s, ctx = prepared(mbti="WBNP")
+-        self.assertTrue(p.weightless(state, ctx))
+-        self.assertEqual(p.rebut(state, "거리", s["E 덮밥"], s["A 국밥"], ctx)["stance"], "판단 안 함")
+-        self.assertIsNone(p.propose(state, [{"store": s["E 덮밥"]}, {"store": s["D 돈까스"]}], ctx))
+-
+ 
+ class WithCoordinator(unittest.TestCase):
+-    def run_one(self, code, budget=None):
++    def run_one(self, budget=None):
+         stores = [store(i, n, v, dist_m=100 * i, walk_min=i) for i, (n, v) in enumerate(EXAMPLE, 1)]
+         agents = [{"name": "가격", "weight": 20, "module": p},
+                   {"name": "날씨", "weight": 10, "module": _flat()}]
+-        return coordinator.run({"now": NOW, "mbti": code, "budget": budget}, stores, agents, [])
++        return coordinator.run({"now": NOW, "budget": budget}, stores, agents, [])
+ 
+     def test_loaded_by_file_name(self):
+         agents, _ = coordinator.load_agents((("가격", "price_agent", 20),))
+         self.assertIs(agents[0]["module"], p)
+ 
+     def test_over_budget_dropped(self):
+-        result = self.run_one("WBNV")
++        result = self.run_one(10000)
+         self.assertEqual([s["name"] for s, _ in result["dropped"]], ["E 덮밥"])
+         self.assertEqual(result["ranking"][0]["store"]["name"], "D 돈까스")
+ 
+-    def test_premium_weight_goes_to_others(self):
+-        result = self.run_one("WBNP")
+-        self.assertEqual(result["weights"], {"날씨": 100})
+-        self.assertEqual(result["dropped"], [])
+-        self.assertIn("가격으로 가게를 가르지 않", result["text"])
+-
+-    def test_premium_with_spoken_budget_still_scores(self):
+-        self.assertIn("가격", self.run_one("WBNP", 10000)["weights"])
+-
+ 
+ def _flat():
+     import types
+diff --git a/honbap-vercel/agents/test_taste.py b/honbap-vercel/agents/test_taste.py
+index 22ca853..7716a8f 100644
+--- a/honbap-vercel/agents/test_taste.py
++++ b/honbap-vercel/agents/test_taste.py
+@@ -53,15 +53,6 @@ class ReviewTest(unittest.TestCase):
+         self.assertEqual(taste.score(p, "다른 면집", "면")["score"], 8)  # 다른 면집은 괜찮게
+         self.assertIn("서비스(불친절하다) 때문에", taste.reason(p, "x", "면"))
+ 
+-    def test_regular_bonus_by_stars(self):
+-        """단골파: 가봤던 곳 별점 4점 이상 +3, 3점 이상 +1, 3점 미만 0, 안 가본 곳 -1"""
+-        diary = [{"날짜": "2026-11-01 12:00", "가게": name, "별점": stars, "후기": ""}
+-                 for name, stars in (("좋은집", 4), ("보통집", 3), ("별로집", 2))]
+-        p = taste.build_profile(diary, {"좋은집": "분식", "보통집": "분식", "별로집": "분식"}, TODAY)
+-        for store, expected in (("좋은집", 3), ("보통집", 1), ("별로집", 0), ("처음집", -1)):
+-            self.assertEqual(taste.mbti_bonus(p, store, "AORP")[0], expected, store)
+-        self.assertEqual(taste.score(p, "보통집", "분식", "AORP")["score"], 7)  # 3점 x2 + 1
+-
+     def test_stars_come_first(self):
+         self.assertEqual(taste.adjusted_stars(5, -1), 4.5)  # 후기는 반 별만 움직인다
+         self.assertEqual(taste.adjusted_stars(5, 1), 5)
+diff --git a/honbap-vercel/agents/test_total.py b/honbap-vercel/agents/test_total.py
+index ecb7412..5328587 100644
+--- a/honbap-vercel/agents/test_total.py
++++ b/honbap-vercel/agents/test_total.py
+@@ -40,9 +40,6 @@ class ScreenTest(unittest.TestCase):
+         patcher = mock.patch.object(taste, "load_profile", return_value=test_taste.sample_profile())
+         patcher.start()
+         self.addCleanup(patcher.stop)
+-        no_mbti = mock.patch.object(app, "user_mbti", return_value=None)  # 진짜 앱데이터.json의 MBTI에 영향받지 않게
+-        no_mbti.start()
+-        self.addCleanup(no_mbti.stop)
+ 
+     def test_taste_score_is_automatic(self):
+         now = {"time": "2026-11-26 12:00", "direction": "따뜻한 국물", "feels_like": 4.0}
+@@ -69,17 +66,6 @@ class ScreenTest(unittest.TestCase):
+             self.assertNotIn("📒", app.run_reply({**form, "sender": ["취향기록"]}))
+             self.assertNotIn("🌡️", app.run_reply({**form, "sender": ["날씨"]}))
+ 
+-    def test_taste_screen_uses_app_mbti(self):
+-        """앱이 보낸 혼밥 MBTI의 탐험파/단골파가 취향 화면에도 들어가는지"""
+-        for code, word in (("AORP", "단골파"), ("WBNV", "탐험파")):
+-            with mock.patch.object(app, "user_mbti", return_value=code):
+-                self.assertIn(f"{word}시니", app.run_taste())
+-                answer = app.taste_reply("거리", "A 국밥집", "", "", "", False)
+-                self.assertIn(word, answer)
+-        with mock.patch.object(app, "user_mbti", return_value="AORP"):
+-            regular = app.taste_reply("거리", "A 국밥집", "", "", "", False)
+-        self.assertIn("가봤던 곳(별점 5점)은 +3점", regular)  # 단골파: 혼밥일기에 있는 가게 기록을 씀
+-
+     def test_fetches_weather_every_time(self):
+         report = {"time": "2026-11-25 12:00", "direction": "없음", "feels_like": 15.0}
+         with mock.patch.object(weather, "main", return_value=report) as fetch:
+diff --git a/honbap-vercel/agents/test_web_compat.py b/honbap-vercel/agents/test_web_compat.py
+index 1235e03..41cedb7 100644
+--- a/honbap-vercel/agents/test_web_compat.py
++++ b/honbap-vercel/agents/test_web_compat.py
+@@ -46,6 +46,12 @@ class WebCompatTest(unittest.TestCase):
+         none = phone_app.recommend({"area_only": True, "budget_any": True})
+         self.assertEqual((sent["ranking"], sent["location"]), (none["ranking"], none["location"]))
+ 
++    def test_old_mbti_values_change_nothing(self):   # 혼밥 MBTI는 2026-11-30에 지웠다
++        plain = self.ask(order=ORDER, budget_any=False)
++        for code in ("WBNV", "AORP", "WBNP"):
++            old = self.ask(order=ORDER, budget_any=False, mbti=code, mbti_pct=[75, 80, 60, 70])
++            self.assertEqual((old["ranking"], old["text"]), (plain["ranking"], plain["text"]), code)
++
+     def test_final_names_the_store(self):   # 웹 화면은 이름으로 가게를 찾는다
+         result = self.ask(order=ORDER)
+         names = {s["name"] for s in real_stores.agent_stores(HERE)}

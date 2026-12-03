@@ -1,0 +1,51 @@
+커밋 f2888ef · 2026-11-30 22:49 · 이찬영
+
+기준 12: 서버가 업종을 여러 개 받는다고 알림 (웹도 여러 개 고르게)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+---
+ honbap-vercel/agents/phone_app.py       | 4 ++--
+ honbap-vercel/agents/test_web_compat.py | 7 +++++++
+ 2 files changed, 9 insertions(+), 2 deletions(-)
+
+diff --git a/honbap-vercel/agents/phone_app.py b/honbap-vercel/agents/phone_app.py
+index da230c7..71206b8 100644
+--- a/honbap-vercel/agents/phone_app.py
++++ b/honbap-vercel/agents/phone_app.py
+@@ -128,7 +128,7 @@ def recommend(body, now=None):
+ 
+ 
+ def features():
+-    return {"ok": True, "pref": [kind for kind, _ in taste_agent.PREF_WORDS], "pref_likes": 3}
++    return {"ok": True, "pref": [kind for kind, _ in taste_agent.PREF_WORDS], "pref_likes": 3, "categories": list(real_stores.CATEGORIES)}
+ 
+ 
+ def config_js():
+@@ -188,7 +188,7 @@ class Handler(BaseHTTPRequestHandler):
+                 self.send(200, file.read(), "text/html; charset=utf-8")
+         elif path.startswith("/photos/") and diaries.photo(path):
+             self.send(200, *diaries.photo(path))
+-        elif path == "/api/features":   # 화면이 이 서버가 무엇을 받는지 확인한다 (취향: 음식 종류 이름)
++        elif path == "/api/features":   # 화면이 이 서버가 무엇을 받는지 확인한다 (취향: 음식 종류 이름, 업종: 여러 개를 "한식·일식"처럼 보낼 수 있음)
+             self.send(200, features())
+         elif path == "/api/ads":
+             self.send(200, ads.read())
+diff --git a/honbap-vercel/agents/test_web_compat.py b/honbap-vercel/agents/test_web_compat.py
+index 41cedb7..c9bb1ce 100644
+--- a/honbap-vercel/agents/test_web_compat.py
++++ b/honbap-vercel/agents/test_web_compat.py
+@@ -67,6 +67,13 @@ class WebCompatTest(unittest.TestCase):
+         self.assertEqual(phone_app.taste_agent.clean_pref({"likes": info["pref"][:3], "dislikes": info["pref"][3:]}),
+                          {"likes": info["pref"][:3], "dislikes": info["pref"][3:]})
+ 
++    def test_several_categories(self):   # 기준 12: 웹도 업종을 여러 개 고른다
++        self.assertEqual(phone_app.features()["categories"], list(real_stores.CATEGORIES))
++        kind = {s["name"]: s["category"] for s in real_stores.agent_stores(HERE)}
++        got = {kind[row["store"]] for row in self.ask(category="한식·일식", order=ORDER)["table"]}
++        self.assertEqual(got, {"한식", "일식"})
++        self.assertEqual(self.ask(category="일식·한식", order=ORDER)["ranking"], self.ask(category="한식·일식", order=ORDER)["ranking"])
++
+     def test_without_location_it_still_asks(self):   # 모바일 화면의 동작은 그대로
+         for body in ({}, {"area_only": False}, {"area_only": "true"}, {"area_only": 1}):
+             result = phone_app.recommend(body)

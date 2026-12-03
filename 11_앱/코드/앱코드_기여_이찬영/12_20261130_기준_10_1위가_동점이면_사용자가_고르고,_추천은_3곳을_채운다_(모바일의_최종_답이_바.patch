@@ -1,0 +1,78 @@
+커밋 14baed7 · 2026-11-30 22:44 · 이찬영
+
+기준 10: 1위가 동점이면 사용자가 고르고, 추천은 3곳을 채운다 (모바일의 최종 답이 바뀜)
+
+전에는 동점인 곳만 보여 줘서 두 곳 동점이면 추천이 두 곳뿐이었다. 점수·순위·고르는 곳은 그대로이고 3순위만 더한다.
+같은 요청 1,129건: 동점이 아닌 871건은 그대로, 동점 258건의 앞부분도 그대로.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+---
+ honbap-vercel/agents/coordinator.py   |  2 +-
+ honbap-vercel/agents/test_persuade.py | 37 +++++++++++++++++++++++++++++++------
+ 2 files changed, 32 insertions(+), 7 deletions(-)
+
+diff --git a/honbap-vercel/agents/coordinator.py b/honbap-vercel/agents/coordinator.py
+index a27f6ae..e02654f 100644
+--- a/honbap-vercel/agents/coordinator.py
++++ b/honbap-vercel/agents/coordinator.py
+@@ -473,7 +473,7 @@ def run(ctx=None, stores=None, agents=None, missing=None, assume_missing=False,
+     walker = next((a for a in ready if a["name"] == "거리" and hasattr(a["module"], "describe")), None)
+     pricer = next((a for a in ready if a["name"] == "가격" and hasattr(a["module"], "describe")), None)
+     final = []
+-    shown = len(tied) if tie else 3   # 동점이면 1위와 점수가 같은 곳만
++    shown = max(len(tied), WANT)   # 1위 동점은 모두, 모자라면 다음 점수의 가게로 WANT곳을 채운다 (기준 10)
+     for place, row in enumerate(rows[:shown], 1):
+         walk = walker["module"].describe(walker["state"], row["store"], ctx) if walker else None
+         price = pricer["module"].describe(pricer["state"], row["store"], ctx) if pricer else None
+diff --git a/honbap-vercel/agents/test_persuade.py b/honbap-vercel/agents/test_persuade.py
+index 6014c3a..bcce147 100644
+--- a/honbap-vercel/agents/test_persuade.py
++++ b/honbap-vercel/agents/test_persuade.py
+@@ -113,15 +113,40 @@ class Tie(unittest.TestCase):
+         self.assertRegex(after["text"], "오늘은 집3[^.]*정했어요\.")
+         self.assertNotIn("2순위는", after["text"])
+ 
+-    def test_only_stores_equal_to_first_are_listed(self):
++    def scored(self, points, choice=None):
++        """집1, 집2, …의 점수가 points인 결과"""
++        stores = [{"id": i, "area": 0, "name": f"집{i}", "dist_m": 100 * i} for i in range(1, len(points) + 1)]
++        one = {"name": "거리", "weight": 20, "module": types.SimpleNamespace(
++            prepare=lambda ctx: {}, opinion=lambda s, c: "",
++            score=lambda s, store, c: {"score": points[store["id"] - 1], "확실도": "높음", "why": ""})}
++        return coordinator.run({"now": NOW, "choice": choice}, stores, [one], [])
++
++    def heads(self, result):
++        return [f["head"].split(" - ")[0] for f in result["final"]]
++
++    def test_tie_is_filled_up_to_three(self):
++        """기준 10 (2026-11-30): 동점이면 사용자가 고르고, 추천은 3곳을 채운다"""
++        self.assertEqual(self.heads(self.scored([9, 9, 8, 7])), ["공동 1위: 집1", "공동 1위: 집2", "3순위: 집3"])
++        self.assertEqual(self.heads(self.scored([9, 9, 8, 8])), ["공동 1위: 집1", "공동 1위: 집2", "3순위: 집3"])
++        self.assertEqual(self.heads(self.scored([9, 9, 9, 8])), ["공동 1위: 집1", "공동 1위: 집2", "공동 1위: 집3"])
++        self.assertEqual(self.heads(self.scored([9, 9])), ["공동 1위: 집1", "공동 1위: 집2"])   # 더 없으면 있는 만큼
++        self.assertEqual(len(self.tied()["final"]), 4)                                         # 4곳 이상 동점이면 모두
++
++    def test_picked_one_first_then_the_other_tie_then_the_next(self):
++        result = self.scored([9, 9, 8, 7], "pick:집2")
++        self.assertEqual(self.heads(result), ["1순위: 집2", "2순위: 집1", "3순위: 집3"])
++        self.assertIn("점수는 바꾸지 않았어요", " ".join(result["final"][0]["notes"]))
++
++    def test_only_the_tied_stores_can_be_picked(self):
++        result = self.scored([9, 9, 8, 7])
++        self.assertEqual([o["label"] for o in result["choice"]["options"]], ["집1", "집2"])
++        self.assertIsNone(self.scored([9, 9, 8, 7], "pick:집3")["chosen"])
++        self.assertIn("2곳이 공동 1위예요", result["text"])
++
++    def test_lower_store_is_not_listed_when_three_are_tied(self):
+         for result in (self.tied(), self.tied("pick:집2")):
+             names = [f["head"].split(": ", 1)[1].split(" ")[0] for f in result["final"]]
+             self.assertEqual(sorted(names), ["집1", "집2", "집3", "집4"])     # 점수가 낮은 집5는 없다
+-        stores = [{"id": i, "area": 0, "name": f"집{i}", "dist_m": 100 * i} for i in range(1, 4)]
+-        two = {"name": "거리", "weight": 20, "module": types.SimpleNamespace(
+-            prepare=lambda ctx: {}, opinion=lambda s, c: "",
+-            score=lambda s, store, c: {"score": 9 if store["id"] <= 2 else 8, "확실도": "높음", "why": ""})}
+-        self.assertEqual(len(coordinator.run({"now": NOW}, stores, [two], [])["final"]), 2)
+ 
+     def test_choice_outside_the_tie_is_ignored(self):
+         self.assertIsNone(self.tied("pick:집5")["chosen"])

@@ -1,0 +1,260 @@
+커밋 f4aa6bd · 2026-11-30 23:02 · 이찬영
+
+기준 14: 혼밥 레벨은 남아 있는 일기 수, 밥톨이 10단계(0·1·3·6·10·15·25·45·70·100)
+
+같은 가게는 하루(한국 시각) 한 번만 세고, 일기를 지우면 레벨도 내려간다.
+남의 레벨은 서버가 횟수만 계산해 보내고, 화면은 방문 목록(visits)을 더 보내지 않는다.
+레벨은 추천에 쓰이지 않는다. 같은 요청 1,129개의 결과가 모두 같다.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+---
+ honbap-live/index.html                    | 72 +++++++++++++++++++++++++++++++++++------------------------------------
+ honbap-vercel/agents/diaries.py           |  8 +++++++-
+ honbap-vercel/agents/test_shared_rules.py | 41 ++++++++++++++++++++++++++++++++++++++++
+ 3 files changed, 83 insertions(+), 38 deletions(-)
+
+diff --git a/honbap-live/index.html b/honbap-live/index.html
+index 89e4e6d..3042d0b 100644
+--- a/honbap-live/index.html
++++ b/honbap-live/index.html
+@@ -585,31 +585,31 @@ function card({r,why},i,top){
+     </div></div>`;
+ }
+ 
+-/* ================= 혼밥 레벨 (가게에 갈수록 오름) =================
+-   방문 = 혼밥일기 작성 (사진 1장 이상 필수)
+-   같은 가게도 일기를 쓸 때마다 방문으로 인정 */
+-// 레벨이 오를수록 더 많이 가야 해요 (누적 방문 수 기준)
+-const LV_AT=[0,10,25,45,70,100,140,190,250,320];   // Lv.1~10 시작 방문 수
+-const lvStart=l=>l<=LV_AT.length?LV_AT[l-1]:LV_AT[LV_AT.length-1]+(l-LV_AT.length)*80;
+-const lvNeed=l=>lvStart(l+1)-lvStart(l);            // 이번 레벨에서 다음 레벨까지 필요한 방문 수
++/* ================= 혼밥 레벨 (일기를 쓸수록 오름) =================
++   남아 있는 일기 수로 정하고, 같은 가게는 하루 한 번만 센다. 일기를 지우면 함께 줄어든다.
++   (2026-11-30 팀 기준. 서버 diaries.meal_count와 같은 규칙) */
++// 레벨이 오를수록 더 많이 가야 해요 (일기 수 기준)
++const LV_AT=[0,1,3,6,10,15,25,45,70,100];   // Lv.1~10 시작 일기 수
++const lvStart=l=>LV_AT[Math.min(l,LV_AT.length)-1];
++const lvNeed=l=>l<LV_AT.length?lvStart(l+1)-lvStart(l):0;   // 다음 레벨까지 필요한 일기 수 (Lv.10은 끝이라 0)
+ const LVN=['혼밥 새싹','혼밥 입문자','혼밥 러너','혼밥 단골','혼밥 고수','혼밥 미식가','혼밥 마스터','혼밥 그랜드마스터','혼밥 레전드','혼밥의 신'];
+-const lvOf=n=>{let l=1;while(n>=lvStart(l+1))l++;return l};
++const lvOf=n=>LV_AT.filter(x=>n>=x).length;
+ const lvName=l=>LVN[Math.min(l,LVN.length)-1];
+ // 레벨이 오를수록 더 비싼 음식 이모지
+ const LVE=[['🍙','삼각김밥'],['🍜','라멘'],['🍲','국밥'],['🍱','정식 도시락'],['🍣','초밥'],['🍳','오므라이스'],['🥩','한우 스테이크'],['🦀','대게'],['🦞','랍스터'],['🍽','파인다이닝 코스']];
+ const lvEmo=l=>LVE[Math.min(l,LVE.length)-1][0];
+ const lvFood=l=>LVE[Math.min(l,LVE.length)-1][1];
+-const dayKey=ts=>{const d=new Date(ts);return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()};
+-const myLevel=()=>lvOf(S.visits.length);
+-function visitedToday(rid){const d=dayKey(Date.now());return S.visits.some(v=>v.rid===rid&&dayKey(v.ts)===d)}
+-function visitsToday(rid){const d=dayKey(Date.now());return S.visits.filter(v=>v.rid===rid&&dayKey(v.ts)===d).length}
+-function addVisit(rid,quiet){
+-  const before=myLevel();
+-  S.visits.push({rid,ts:Date.now()});save();syncProfile();renderMy();
++const dayKey=ts=>Math.floor((ts+9*3600000)/86400000);   // 한국 날짜
++const myDiaries=()=>SH.on?[...(SH.mine&&SH.mine.posts||[]),...SH.priv]:S.posts;
++// 레벨에 세는 끼니: 같은 가게는 하루 한 번
++const meals=()=>[...new Map(myDiaries().map(p=>[p.rid+'@'+dayKey(p.ts),{rid:p.rid,ts:p.ts}])).values()].sort((a,b)=>a.ts-b.ts);
++const myLevel=()=>lvOf(meals().length);
++function visitedToday(rid){const d=dayKey(Date.now());return myDiaries().some(p=>p.rid===rid&&dayKey(p.ts)===d)}
++// 일기를 저장하거나 지운 뒤: 레벨 그림을 남에게도 맞추고, 올랐으면 축하한다
++function levelChanged(before){
++  syncProfile();renderMy();
+   const after=myLevel();
+-  if(after>before)setTimeout(()=>levelUp(after),quiet?700:250);
+-  else if(!quiet)snack(`✅ 방문 기록! 다음 레벨까지 ${lvStart(after+1)-S.visits.length}번`);
+-  return true;
++  if(after>before)setTimeout(()=>levelUp(after),700);
+ }
+ // 방문 기록 = 혼밥일기 쓰기 (사진 1장 이상)
+ function checkIn(rid){
+@@ -645,7 +645,7 @@ function levelUp(l){
+     <div class="lvtag">LEVEL UP!</div>
+     <h3>${lvEmo(l)} Lv.${l} ${lvName(l)}</h3>
+     <div class="lvnew">${lvEmo(l-1)} ${lvFood(l-1)} → <b>${lvEmo(l)} ${lvFood(l)}</b> 업그레이드!</div>
+-    <p>밥톨이와 함께 혼밥 ${S.visits.length}번째 가게를 정복했어요!<br>다음 레벨까지 ${lvNeed(l)}번 더 가볼까요?</p>
++    <p>밥톨이와 함께 혼밥 ${meals().length}끼를 기록했어요!<br>${lvNeed(l)?`다음 레벨까지 ${lvStart(l+1)-meals().length}번 더 가볼까요?`:'가장 높은 레벨이에요!'}</p>
+     <button class="cta" id="lvOk">좋아요!</button></div>`;
+   el.hidden=false;
+   $('#lvOk').onclick=()=>{el.hidden=true};
+@@ -722,9 +722,9 @@ function detail(id){
+     <span>편의</span><span>${tagSummary(r)}</span>
+     ${r.checked?`<span>확인한 날</span><span>${esc(r.checked)}</span>`:''}</div>
+     <div class="btns" style="margin-bottom:8px">${visitedToday(r.id)
+-      ?`<button class="cta done" onclick="checkIn(${r.id})">✅ 오늘 방문 기록 완료 (${visitsToday(r.id)}번) · 한 번 더 기록하기</button>`
++      ?`<button class="cta done" onclick="checkIn(${r.id})">✅ 오늘 방문 기록 완료 · 일기 더 쓰기</button>`
+       :`<button class="cta" onclick="checkIn(${r.id})">🍚 오늘 방문 기록하기</button>`}</div>
+-    <div class="vhint" style="margin:0 16px 8px">혼밥일기(사진 1장 이상)를 쓸 때마다 방문이 기록돼요. 같은 가게도 여러 번 기록할 수 있어요.</div>
++    <div class="vhint" style="margin:0 16px 8px">혼밥일기(사진 1장 이상)를 쓰면 방문이 기록돼요. 같은 가게는 하루 한 번만 레벨에 세요.</div>
+     <div class="btns" style="margin-bottom:8px"><button class="cta ghost" onclick="toggleSave(${r.id});detail(${r.id})">${S.saved.includes(r.id)?'♥ 찜 해제':'♡ 찜하기'}</button></div>
+     <div class="btns" style="margin-bottom:16px"><a class="cta ghost" style="text-align:center;text-decoration:none" target="_blank" rel="noopener" href="(r.name)},${r.lat.toFixed(5)},${r.lng.toFixed(5)}">🧭 길찾기 (카카오맵)</a></div>
+     ${r.link&&/^https:\/\//.test(r.link)?`<div class="btns" style="margin-bottom:16px"><a class="cta ghost" style="text-align:center;text-decoration:none" target="_blank" rel="noopener" href="${esc(r.link)}">📍 지도에서 가게 정보 보기</a></div>`:''}
+@@ -801,7 +801,7 @@ const domId=k=>k.replace(/[^A-Za-z0-9_-]/g,'_');
+ 
+ /* ---- 공유 저장소 상태 ---- */
+ const SH={on:false,ready:false,slow:false,err:'',db:null,me:null,owner:false,write:true,assets:null,users:{},mine:null,priv:[],adopted:false};
+-function myDoc(){const m=SH.mine?clone(SH.mine):{posts:[],likes:[],comments:[]};m.posts=m.posts||[];m.likes=m.likes||[];m.shares=m.shares||[];m.comments=m.comments||[];m.nick=S.nick;m.av=lvEmo(myLevel());m.photo=S.photo||null;delete m.mbti;m.visits=S.visits.slice(-400);m.friends=S.friends.slice(0,500);return m}
++function myDoc(){const m=SH.mine?clone(SH.mine):{posts:[],likes:[],comments:[]};m.posts=m.posts||[];m.likes=m.likes||[];m.shares=m.shares||[];m.comments=m.comments||[];m.nick=S.nick;m.av=lvEmo(myLevel());m.photo=S.photo||null;delete m.mbti;delete m.visits;m.friends=S.friends.slice(0,500);return m}
+ const MIN_TEXT=15; // 후기 최소 글자 수 (앞뒤 공백 제외)
+ const MAX_IMGS=5;  // 혼밥일기 사진: 최소 1장, 최대 5장
+ const postImgs=p=>{const a=(Array.isArray(p.imgs)?p.imgs:[]).filter(okImg);return a.length?a:(okImg(p.img)?[p.img]:[])};
+@@ -935,9 +935,6 @@ function takeShared(r){
+   if(d&&!SH.adopted){
+     if(d.nick)S.nick=String(d.nick).slice(0,12);
+     if(!S.photo&&okImg(d.photo))S.photo=d.photo;
+-    const seen=new Set(S.visits.map(v=>v.rid+'@'+v.ts));
+-    (d.visits||[]).forEach(v=>{if(v&&byId(+v.rid)&&!seen.has(v.rid+'@'+v.ts))S.visits.push({rid:+v.rid,ts:+v.ts})});
+-    S.visits.sort((a,b)=>a.ts-b.ts);
+     (d.friends||[]).forEach(f=>{if(typeof f==='string'&&!S.friends.includes(f))S.friends.push(f)});
+     save();
+   }
+@@ -1164,7 +1161,7 @@ function delPost(p){
+       if(p.pub===false){SH.priv=SH.priv.filter(x=>x.id!==p.id);pushPriv()}
+       else{const m=myDoc();m.posts=m.posts.filter(x=>x.id!==p.id);m.comments=m.comments.filter(c=>c.post!==p.key);pushMine(m)}
+     }else{S.posts=S.posts.filter(x=>x.id!==p.id);save()}
+-    renderDiary();renderMy();snack('일기를 삭제했어요');
++    levelChanged(myLevel());renderDiary();snack('일기를 삭제했어요');
+   });
+ }
+ function modPost(p){
+@@ -1193,7 +1190,7 @@ function openWrite(rid,editKey){
+       :`<div class="vhint">이 화면에서는 사진을 올릴 권한이 없어서 일기를 쓸 수 없어요. 공유한 분께 편집 권한을 요청해 주세요.</div>`}
+     ${W.vis==='friends'?'<div class="vhint" id="wNbOnly">이 글은 예전에 이웃 공유로 써서 내가 이웃으로 추가한 사람에게만 보여요. <button type="button" class="help" id="wMakeAll">모두에게 공개로 바꾸기</button></div>':''}
+       
+-    <div class="wnote">📌 <b>유의사항</b><br>· 사진을 <b>1장 이상</b> 첨부해야 일기를 올릴 수 있어요.<br>· 일기를 쓰면 그 가게 방문으로 기록되고 밥톨이가 달려나가요. 같은 가게도 쓸 때마다 기록돼요.</div>
++    <div class="wnote">📌 <b>유의사항</b><br>· 사진을 <b>1장 이상</b> 첨부해야 일기를 올릴 수 있어요.<br>· 일기를 쓰면 그 가게 방문으로 기록되고 밥톨이가 달려나가요. 같은 가게는 하루 한 번만 레벨에 세고, 일기를 지우면 함께 줄어요.</div>
+     <button class="cta" id="wSave" ${photoOK?'':'disabled'}>${old?'수정 완료':'일기 올리기'}</button>
+   </div>`);
+   const drawW=()=>{
+@@ -1257,6 +1254,7 @@ async function saveWrite(){
+     catch(e){btn.disabled=false;btn.textContent='다시 시도';snack('사진을 올리지 못했어요. 잠시 후 다시 시도해 주세요');return}
+   }
+   const data={rid:W.rid,rate:W.rate,points:W.points,text,img:imgs[0]||null,imgs,vis:W.vis};
++  const before=myLevel(),counted=meals().length;
+   if(SH.on){
+     const m=myDoc(), id=W.editId||newId(), old=W.editId&&(m.posts.find(p=>p.id===id)||SH.priv.find(p=>p.id===id));
+     const post={id,ts:old?old.ts:Date.now(),...data};
+@@ -1276,10 +1274,10 @@ async function saveWrite(){
+   }
+   const edited=!!W.editId;
+   const fromPlace=W.fromPlace, rid=W.rid;
+-  const visited=!edited&&addVisit(rid,true);
+-  closeSheet();if(!edited){feedTab='new';feedScope='all'}go('diary');renderMy();
+-  if(fromPlace&&!edited){setTimeout(()=>{detail(rid);snack(visited?`방문 기록 완료! 🍚 (총 ${S.visits.length}번)`:'일기를 저장했어요')},300);return}
+-  snack(visited?`일기 저장 · 🍚 방문 기록 완료 (총 ${S.visits.length}번)`:edited?'일기를 수정했어요':W.vis==='friends'?'이웃에게만 일기를 공유했어요 👥':(SH.on?'모두에게 일기를 공유했어요 🎉':'일기를 저장했어요 🎉'));
++  closeSheet();if(!edited){feedTab='new';feedScope='all'}go('diary');levelChanged(before);
++  const n=meals().length,visited=!edited&&n>counted;
++  if(fromPlace&&!edited){setTimeout(()=>{detail(rid);snack(visited?`방문 기록 완료! 🍚 (총 ${n}번)`:'일기를 저장했어요. 이 가게는 오늘 이미 세었어요')},300);return}
++  snack(visited?`일기 저장 · 🍚 방문 기록 완료 (총 ${n}번)`:edited?'일기를 수정했어요':W.vis==='friends'?'이웃에게만 일기를 공유했어요 👥':(SH.on?'모두에게 일기를 공유했어요 🎉':'일기를 저장했어요 🎉'));
+ }
+ function writeDiary(id){closeSheet();go('diary');setTimeout(()=>{openWrite(id);if(W)W.fromPlace=true},260)}
+ 
+@@ -1515,17 +1513,17 @@ function renderMy(){
+   $('#photoIn').onchange=e=>{const f=e.target.files&&e.target.files[0];if(!f)return;
+     if(!/^image\//.test(f.type)){snack('사진 파일만 넣을 수 있어요');return}
+     squareImg(f,240,url=>{const old=S.photo;S.photo=url;if(!save()){S.photo=old;snack('저장 공간이 부족해요');return}renderMy();syncProfile();if(curView==='diary')renderDiary();snack('프로필 사진을 넣었어요 📷')})};
+-  const n=S.visits.length,l=myLevel(),need=lvNeed(l),inLv=n-lvStart(l),pct=inLv/need*100;
+-  const uniq=new Set(S.visits.map(v=>v.rid)).size;
+-  const recent=S.visits.slice(-3).reverse();
++  const eaten=meals(),n=eaten.length,l=myLevel(),need=lvNeed(l),inLv=n-lvStart(l),pct=need?inLv/need*100:100;
++  const uniq=new Set(eaten.map(v=>v.rid)).size;
++  const recent=eaten.slice(-3).reverse();
+   $('#myLevel').innerHTML=`<div class="mc-h"><span>🍚 나의 혼밥 레벨</span><small>올라갈수록 더 많이 가야 해요</small></div>
+     <div class="lvtitle"><span class="lvemo">${lvEmo(l)}</span><b>Lv.${l}</b> ${lvName(l)}</div>
+     <div class="track"><div class="tfill" style="width:${pct}%"></div><div class="runner" style="left:${pct}%">${bobSVG(l)}</div><span class="flag">🏁</span></div>
+-    <div class="tmeta"><span>${inLv} / ${need}</span><span>다음 <b>${lvEmo(l+1)} Lv.${l+1}</b>까지 ${need-inLv}번</span></div>
++    <div class="tmeta">${need?`<span>${inLv} / ${need}</span><span>다음 <b>${lvEmo(l+1)} Lv.${l+1}</b>까지 ${need-inLv}번</span>`:'<span>가장 높은 레벨이에요!</span>'}</div>
+     <div class="lvfoods">${LVE.map(([e,n],i)=>`<span class="${i<l?'got':''}${i===l-1?' now':''}" title="Lv.${i+1} ${n}">${e}</span>`).join('<i>›</i>')}</div>
+     <div class="vstat">총 방문 <b>${n}</b>번 · 가본 가게 <b>${uniq}</b>곳</div>
+     ${recent.length?`<div class="vlist">${recent.map(v=>{const r=byId(v.rid);return r?`<div onclick="detail(${r.id})">${r.ic} ${r.name}<small>${ago(v.ts)}</small></div>`:''}).join('')}</div>`:''}
+-      ${`<div class="vhint"><b>혼밥일기를 쓰면</b> 밥톨이가 앞으로 달려가요! 🏃<br><span class="note">📌 유의사항: 일기에는 <b>사진을 1장 이상</b> 꼭 첨부해야 해요. 같은 가게도 쓸 때마다 기록돼요.</span></div>`}`;
++      ${`<div class="vhint"><b>혼밥일기를 쓰면</b> 밥톨이가 앞으로 달려가요! 🏃<br><span class="note">📌 유의사항: 일기에는 <b>사진을 1장 이상</b> 꼭 첨부해야 해요. 같은 가게는 하루 한 번만 레벨에 세고, 일기를 지우면 함께 줄어요.</span></div>`}`;
+   $('#myAccount').innerHTML=`<div class="mc-h"><span>👤 계정</span><small>${isAdmin()?'관리자':'사용자'}</small></div>
+     <div class="vhint" style="margin-top:0">${AUTH?esc(AUTH.email):'로그인하지 않았어요'}</div>
+     ${AUTH?`<div class="ustat">오늘 남은 제미나이 <b data-gemleft>-</b></div>`:''}
+@@ -2001,7 +1999,7 @@ const APP_HELP=[
+   [/찜/,'가게 상세에서 ♡를 누르면 찜돼요. <b>마이</b> 탭에서 모아 볼 수 있어요.'],
+   [/취향/,'추천할 때마다 알콩이가 좋아하는 음식을 물어봐요. 그 추천에만 쓰고 저장하지 않아요.'],
+   [/순위|가중치/,'아래의 <b>🏅 순위 바꾸기</b>를 누르면 돼요. 1위 33% · 2위 27% · 3위 20% · 4위 13% · 5위 7%로 반영해요.'],
+-  [/레벨|밥톨이 ?키/,'혼밥일기를 쓰면 방문이 기록되고 <b>마이</b> 탭의 혼밥 레벨이 올라가요.'],
++  [/레벨|밥톨이 ?키/,'혼밥일기를 쓰면 방문이 기록되고 <b>마이</b> 탭의 혼밥 레벨이 올라가요. 같은 가게는 하루 한 번만 세요.'],
+   [/지도/,'아래 <b>지도</b> 탭에서 주변 혼밥 가게를 볼 수 있어요.'],
+ ];
+ const ASKING=/어떻게|어디|방법|뭐야|뭔가요|무엇|사용법|알려|\?$/;
+diff --git a/honbap-vercel/agents/diaries.py b/honbap-vercel/agents/diaries.py
+index e2af5ad..0071343 100644
+--- a/honbap-vercel/agents/diaries.py
++++ b/honbap-vercel/agents/diaries.py
+@@ -128,6 +128,12 @@ def clean_doc(d):
+             "likes": keys("likes"), "shares": keys("shares"), "comments": comments}
+ 
+ 
++def meal_count(doc):
++    """레벨에 쓰는 횟수: 남아 있는 일기(나만 보기 포함) 수. 같은 가게는 하루(한국 시각)에 한 번만 센다 (2026-11-30)"""
++    return len({(p.get("rid"), int((_num(p.get("ts")) + 9 * 3600_000) // 86_400_000))
++                for p in doc.get("posts", []) + doc.get("private", [])})
++
++
+ def view(data, me):
+     """me가 볼 수 있는 것만 담은 {계정 번호: 문서}"""
+     shown = {}
+@@ -143,7 +149,7 @@ def view(data, me):
+             out[uid] = {k: v for k, v in public.items() if k != "private"}
+             continue
+         out[uid] = {"nick": doc.get("nick"), "av": doc.get("av"), "photo": doc.get("photo"),
+-                    "visits": [{} for _ in doc.get("visits", [])],   # 레벨 계산용 횟수만, 언제 어디 갔는지는 안 보냄
++                    "visits": [{}] * meal_count(doc),   # 레벨 계산용 횟수만, 언제 어디 갔는지는 안 보냄
+                     "friends": [me] if me in doc.get("friends", []) else [],
+                     "posts": shown[uid],
+                     "likes": [k for k in doc.get("likes", []) if k in keys],
+diff --git a/honbap-vercel/agents/test_shared_rules.py b/honbap-vercel/agents/test_shared_rules.py
+index a39e824..f97e5f4 100644
+--- a/honbap-vercel/agents/test_shared_rules.py
++++ b/honbap-vercel/agents/test_shared_rules.py
+@@ -243,5 +243,46 @@ class SharedSeatTest(unittest.TestCase):
+         self.assertEqual(score(shared_seats={1002}) - score(), 0)    # 다른 가게는 그대로
+ 
+ 
++KST_MIDNIGHT = 1764514800000   # 2025-12-01 00:00 (한국 시각, 밀리초)
++SCREEN = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "honbap-live", "index.html")
++
++
++class LevelTest(unittest.TestCase):
++    """기준 14 (2026-11-30): 남아 있는 일기 수로 레벨 10단계. 같은 가게는 하루 한 번"""
++
++    def post(self, rid, ts):
++        return {"rid": rid, "ts": ts}
++
++    def test_same_store_counts_once_a_day(self):
++        hour = 3600_000
++        meals = [self.post(1, KST_MIDNIGHT), self.post(1, KST_MIDNIGHT + 23 * hour),   # 같은 날 같은 가게
++                 self.post(1, KST_MIDNIGHT - 1), self.post(1, KST_MIDNIGHT + 24 * hour),   # 전날 · 다음 날
++                 self.post(2, KST_MIDNIGHT)]                                           # 같은 날 다른 가게
++        self.assertEqual(diaries.meal_count({"posts": meals}), 4)
++
++    def test_private_diaries_count_and_old_visits_do_not(self):
++        doc = {"posts": [self.post(1, KST_MIDNIGHT)], "private": [self.post(2, KST_MIDNIGHT), self.post(1, KST_MIDNIGHT)],
++               "visits": [{"rid": 9, "ts": 1}] * 50}
++        self.assertEqual(diaries.meal_count(doc), 2)
++        self.assertEqual(diaries.meal_count({}), 0)
++
++    def test_others_see_only_the_number(self):
++        doc = {"nick": "a", "posts": [], "private": [self.post(1, KST_MIDNIGHT), self.post(2, KST_MIDNIGHT)]}
++        seen = diaries.view({"ua": doc, "ub": {}}, "ub")["ua"]
++        self.assertEqual(seen["visits"], [{}, {}])
++        self.assertNotIn("private", seen)
++
++    def test_deleting_a_diary_lowers_the_count(self):
++        doc = {"posts": [self.post(1, KST_MIDNIGHT), self.post(2, KST_MIDNIGHT)], "visits": [{"rid": 1, "ts": 1}] * 9}
++        doc["posts"].pop()
++        self.assertEqual(diaries.meal_count(doc), 1)
++
++    def test_screen_steps(self):
++        if not os.path.exists(SCREEN):
++            self.skipTest("화면 파일이 없는 곳 (배포 묶음)")
++        with open(SCREEN, encoding="utf-8") as file:
++            self.assertIn("const LV_AT=[0,1,3,6,10,15,25,45,70,100];", file.read())
++
++
+ if __name__ == "__main__":
+     unittest.main()

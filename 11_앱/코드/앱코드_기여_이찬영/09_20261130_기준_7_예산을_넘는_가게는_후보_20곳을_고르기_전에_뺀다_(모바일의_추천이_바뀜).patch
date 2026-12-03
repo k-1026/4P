@@ -1,0 +1,165 @@
+커밋 da7be8a · 2026-11-30 22:34 · 이찬영
+
+기준 7: 예산을 넘는 가게는 후보 20곳을 고르기 전에 뺀다 (모바일의 추천이 바뀜)
+
+가까운 20곳을 먼저 고르고 거르면 예산이 적을 때 추천이 세 곳을 못 채웠다. 예산을 말했으면 가격을 모르는 가게도 함께 뺀다.
+같은 요청 500건: 세 곳 미만 48건 -> 0건, 예산을 넘는 추천 0건, '상관없음' 70건은 그대로.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+---
+ honbap-vercel/agents/coordinator.py       |  6 ++++--
+ honbap-vercel/agents/price_agent.py       | 18 ++++++++++++++++++
+ honbap-vercel/agents/test_price.py        |  4 +++-
+ honbap-vercel/agents/test_shared_rules.py | 45 +++++++++++++++++++++++++++++++++++++++++++++
+ 4 files changed, 70 insertions(+), 3 deletions(-)
+
+diff --git a/honbap-vercel/agents/coordinator.py b/honbap-vercel/agents/coordinator.py
+index 9119ea8..8343172 100644
+--- a/honbap-vercel/agents/coordinator.py
++++ b/honbap-vercel/agents/coordinator.py
+@@ -294,11 +294,13 @@ def run(ctx=None, stores=None, agents=None, missing=None, assume_missing=False,
+ 
+     # ② 후보 → 메뉴 공유(share) → 후보를 받아 준비하는 에이전트(candidates: 거리는 도보 시간을 잰다)
+     section("② 후보 선정")
+-    for a in ready:  # 후보를 고르기 전에 가게를 빼는 에이전트 (메뉴: 1인 메뉴가 없는 2인분 가게)
++    screened = set()   # 후보를 고르기 전에 가게를 뺀 에이전트
++    for a in ready:  # 후보를 고르기 전에 가게를 빼는 에이전트 (메뉴: 1인 메뉴가 없는 2인분 가게, 가격: 예산을 넘는 가게)
+         screen = getattr(a["module"], "before_candidates", None)
+         if screen:
+             stores, said = screen(a["state"], stores, ctx)
+             if said:
++                screened.add(a["name"])
+                 say(a["name"], said)
+     wanted = f"{ctx['category']} 가게 중에서 " if ctx.get("category") else ""
+     finder = "거리" if any(a["name"] == "거리" for a in ready) else "조율자"  # 후보를 찾았다고 말하는 에이전트
+@@ -306,7 +308,7 @@ def run(ctx=None, stores=None, agents=None, missing=None, assume_missing=False,
+         say("조율자", f"거리 에이전트, 1km 안 {wanted}가까운 가게를 찾아 주세요.")
+     candidates, radius, in_first = pick_with_expansion(stores, ctx["area"])
+     ctx["radius_m"] = radius   # 거리 에이전트가 쓴 범위 (리포트에 남긴다)
+-    kind = f"{ctx['category']} " if ctx.get("category") else ""
++    kind = ("예산에 맞는 " if "가격" in screened else "") + (f"{ctx['category']} " if ctx.get("category") else "")
+     if not candidates:
+         return end(f"{km(radius)} 안에도 {kind}후보가 없어요.", failed=failed)
+     if radius > RADIUS_STEPS[0]:
+diff --git a/honbap-vercel/agents/price_agent.py b/honbap-vercel/agents/price_agent.py
+index 5f676d5..ee73d7e 100644
+--- a/honbap-vercel/agents/price_agent.py
++++ b/honbap-vercel/agents/price_agent.py
+@@ -6,6 +6,7 @@
+   1인 가격  메뉴 에이전트가 알려 준 1인 메뉴 가격의 중앙값 (없으면 가게 대표 가격)
+             4,000원 미만의 꼬치·접시·초밥류·"3ea" 메뉴는 낱개 값이라 한 끼 가격으로 치지 않는다
+   상한      말한 예산, 말하지 않았으면 13,000원. 넘으면 탈락
++            넘는 가게는 후보 20곳을 고르기 전에 뺀다 (before_candidates)
+   점수      후보 중 가장 싼 곳 10점, 그보다 2,000원 비쌀 때마다 1점씩 빼고 최소 2점
+             (예: 가장 싼 곳이 4,000원이면 6,000원 9점, 10,000원 7점, 18,000원 3점)
+   모름      예산을 정했으면 탈락. 예산이 없거나 상관없으면 아는 후보들의 평균 점수, 확실도 낮음
+@@ -19,6 +20,7 @@ import re
+ import statistics
+ from datetime import datetime
+ 
++import menu_agent
+ from taste import josa
+ 
+ NAME = "가격"
+@@ -87,6 +89,22 @@ def opinion(state, ctx):
+     return "1인 가격을 후보끼리 비교해 볼게요."
+ 
+ 
++def _with_menu(menus, store):
++    """메뉴 에이전트가 share()에서 붙일 값을 미리 붙인 가게. 나중의 check와 같은 가격으로 거르려고."""
++    solo, removed, from_main = menu_agent.menus_of(menus, store)
++    return {**store, **menu_agent.summarize(store, solo, removed, from_main)} if solo else store
++
++
++def before_candidates(state, stores, ctx):
++    """후보 20곳을 고르기 전에 check에서 탈락할 가게(상한을 넘거나, 예산을 말했는데 가격을 모름)를 뺀다.
++    가까운 20곳을 먼저 고르고 거르면, 예산 안 가게가 바로 옆에 더 있어도 추천이 빈다."""
++    if ctx.get("budget_any"):
++        return stores, ""
++    menus = menu_agent.prepare(ctx)
++    kept = [s for s in stores if check(state, _with_menu(menus, s), ctx)[0]]
++    return (stores, "") if len(kept) == len(stores) else (kept, f"1인 {_won(cap_of(ctx))}을 넘는 가게는 빼고 찾아 주세요.")
++
++
+ def candidates(state, stores, ctx):
+     """후보 전체의 1인 가격을 모은다. 상대 점수는 이 목록 안에서 정한다."""
+     prices = [v for v in map(person_price, stores) if v is not None]
+diff --git a/honbap-vercel/agents/test_price.py b/honbap-vercel/agents/test_price.py
+index 3f8e432..b0013b8 100644
+--- a/honbap-vercel/agents/test_price.py
++++ b/honbap-vercel/agents/test_price.py
+@@ -136,7 +136,9 @@ class WithCoordinator(unittest.TestCase):
+ 
+     def test_over_budget_dropped(self):
+         result = self.run_one(10000)
+-        self.assertEqual([s["name"] for s, _ in result["dropped"]], ["E 덮밥"])
++        self.assertNotIn("E 덮밥", [row["store"]["name"] for row in result["ranking"]])
++        self.assertEqual(result["dropped"], [])   # 후보를 고르기 전에 빠져서 탈락 표에는 없다
++        self.assertIn("1만 원을 넘는 가게는 빼고", result["text"])
+         self.assertEqual(result["ranking"][0]["store"]["name"], "D 돈까스")
+ 
+ 
+diff --git a/honbap-vercel/agents/test_shared_rules.py b/honbap-vercel/agents/test_shared_rules.py
+index 20a7f84..4b13e3d 100644
+--- a/honbap-vercel/agents/test_shared_rules.py
++++ b/honbap-vercel/agents/test_shared_rules.py
+@@ -1,7 +1,10 @@
+ """웹과 모바일이 함께 쓰는 추천 기준 (앱 통합에서 하나씩 정한 것). 값을 바꾸려면 팀이 먼저 정한다."""
+ import unittest
+ 
++import coordinator
++import phone_app
+ import price_agent
++import real_stores
+ import taste_agent
+ 
+ 
+@@ -122,5 +125,47 @@ class AnyBudgetTest(unittest.TestCase):
+         self.assertEqual(price_agent.score(self.state, self.STORES[2], ctx)["score"], 5)
+ 
+ 
++class BudgetBeforeCandidatesTest(unittest.TestCase):
++    """기준 7 (2026-11-30): 예산을 넘는 가게(예산을 말했으면 가격을 모르는 가게도)는 후보 20곳을 고르기 전에 뺀다"""
++    HERE = {"lat": 35.869317, "lng": 128.597574}
++
++    def setUp(self):
++        for module, name in ((phone_app.rough_weather, "prepare"), (phone_app.diaries, "seat_stores")):
++            self.addCleanup(setattr, module, name, module.__dict__[name])
++        phone_app.rough_weather.prepare = staticmethod(lambda ctx: None)
++        phone_app.diaries.seat_stores = lambda *a: set()
++
++    def kept(self, stores, **ctx):
++        return [s["name"] for s in price_agent.before_candidates(price_agent.prepare(ctx), stores, ctx)[0]]
++
++    def test_only_what_fits_is_left(self):
++        stores = [{"id": i, "name": n, "price": p} for i, (n, p) in enumerate((("싼", 7000), ("딱", 10000), ("비싼", 10001), ("모름", None)))]
++        self.assertEqual(self.kept(stores, budget=10000), ["싼", "딱"])
++        self.assertEqual(self.kept(stores), ["싼", "딱", "비싼", "모름"])               # 말하지 않으면 13,000원, 모름은 남긴다
++        self.assertEqual(self.kept(stores, budget=5000, budget_any=True), ["싼", "딱", "비싼", "모름"])
++        self.assertEqual([s["name"] for s in stores], ["싼", "딱", "비싼", "모름"])      # 받은 목록은 그대로
++
++    def test_menu_prices_decide_like_the_later_check(self):
++        """메뉴 에이전트가 나중에 붙일 값과 같은 가격으로 거른다: 거른 뒤 예산 때문에 다시 탈락하는 가게가 없다"""
++        for budget in (8000, 10000, 15000):
++            result = phone_app.recommend({"location": self.HERE, "budget": budget})
++            why = [w for row in result["table"] for w in row["dropped"]]
++            self.assertFalse([w for w in why if "상한" in w or "가격을 몰라" in w], budget)
++
++    def test_a_small_budget_still_gets_three(self):
++        for dx in (-0.003, 0, 0.003):
++            result = phone_app.recommend({"location": {**self.HERE, "lng": self.HERE["lng"] + dx}, "budget": 8000})
++            self.assertGreaterEqual(len(result["ranking"]), 3, dx)
++
++    def test_the_twenty_are_the_nearest_that_fit(self):
++        result = phone_app.recommend({"location": self.HERE, "budget": 10000})
++        stores = real_stores.agent_stores(self.HERE)
++        ctx = {"budget": 10000, "menus": real_stores.menus()[0]}
++        fits, _ = price_agent.before_candidates(price_agent.prepare(ctx), stores, ctx)
++        fits, _ = __import__("menu_agent").before_candidates(__import__("menu_agent").prepare(ctx), fits, ctx)
++        want, _, _ = coordinator.pick_with_expansion(fits)
++        self.assertEqual({row["store"] for row in result["table"]}, {s["name"] for s in want})
++
++
+ if __name__ == "__main__":
+     unittest.main()

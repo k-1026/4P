@@ -1,0 +1,66 @@
+커밋 3423ce6 · 2026-11-30 22:41 · 이찬영
+
+기준 9 고정: 반론을 고르면 순서만 바꾸고 점수는 그대로 (시험 추가, 코드 변경 없음)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+---
+ honbap-vercel/agents/test_shared_rules.py | 46 ++++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 46 insertions(+)
+
+diff --git a/honbap-vercel/agents/test_shared_rules.py b/honbap-vercel/agents/test_shared_rules.py
+index 4b13e3d..ab47759 100644
+--- a/honbap-vercel/agents/test_shared_rules.py
++++ b/honbap-vercel/agents/test_shared_rules.py
+@@ -167,5 +167,51 @@ class BudgetBeforeCandidatesTest(unittest.TestCase):
+         self.assertEqual({row["store"] for row in result["table"]}, {s["name"] for s in want})
+ 
+ 
++class PickChangesOrderOnlyTest(unittest.TestCase):
++    """기준 9 (2026-11-30): 반론을 고르면 점수는 그대로 두고 순서만 바꾼다. 1순위와 1점 넘게 차이 나면 내세우지 않는다"""
++
++    def setUp(self):
++        for module, name in ((phone_app.rough_weather, "prepare"), (phone_app.diaries, "seat_stores")):
++            self.addCleanup(setattr, module, name, module.__dict__[name])
++        phone_app.rough_weather.prepare = staticmethod(lambda ctx: None)
++        phone_app.diaries.seat_stores = lambda *a: set()
++
++    def asked(self):
++        """반론이 나온 요청들: (요청, 묻기 전 답)"""
++        for i, order in enumerate(("VBDNW", "BVDWN", "DVBNW", "NBVDW", "WDBVN", "BDNVW")):
++            for budget in (10000, 15000):
++                body = {"location": {"lat": 35.8693, "lng": 128.594 + i * 0.0007}, "budget": budget, "order": list(order),
++                        "pref": {"likes": ["국밥·탕"], "dislikes": []}}
++                result = phone_app.recommend(body)
++                if result["choice"] and not result["choice"].get("tie"):
++                    yield body, result
++
++    def test_scores_stay_and_only_the_order_moves(self):
++        count = 0
++        for body, before in self.asked():
++            store = before["choice"]["store"]
++            scores = lambda r: sorted((x["name"], x["total"], sorted(x["scores"].items())) for x in r["ranking"])
++            picked = phone_app.recommend({**body, "choice": f"pick:{store}"})
++            kept = phone_app.recommend({**body, "choice": f"keep:{store}"})
++            self.assertEqual(scores(picked), scores(before))
++            self.assertEqual(kept["ranking"], before["ranking"])
++            names = [x["name"] for x in before["ranking"]]
++            place = next(i for i, x in enumerate(before["ranking"]) if x["name"] == store and i)
++            self.assertEqual([x["name"] for x in picked["ranking"]], [store] + names[:place] + names[place + 1:])
++            self.assertIn("점수는 바꾸지 않았어요", " ".join(picked["final"][0]["notes"]))
++            count += 1
++        self.assertGreater(count, 3)   # 정말 반론을 시험했다
++
++    def test_only_close_stores_are_offered(self):
++        for _, r in self.asked():
++            gap = r["ranking"][0]["total"] - max(x["total"] for x in r["ranking"][1:] if x["name"] == r["choice"]["store"])
++            self.assertLessEqual(round(gap, 2), 1.0)
++
++    def test_old_raise_answer_does_nothing(self):   # 예전 웹이 보내던 답
++        for body, before in self.asked():
++            again = phone_app.recommend({**body, "choice": f"raise:{before['choice']['store']}"})
++            self.assertEqual((again["ranking"], again["chosen"]), (before["ranking"], None))
++
++
+ if __name__ == "__main__":
+     unittest.main()
