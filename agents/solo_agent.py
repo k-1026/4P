@@ -1,13 +1,15 @@
 """🪑 혼밥 에이전트: 혼자 가기 좋은 정도를 점수로 매긴다.
 
 기준: 혼밥팀 최종본(2026-11-26)의 혼밥점수.py와 같은 계산. 10점 만점.
-  후기점수 (8)  조율자가 넘긴 후보들을 네이버 '혼밥하기 좋아요' 수로 줄 세워 올림(8 × (가게수 − 순위 + 1) ÷ 가게수)
-                20곳이면 1~3등 8점 … 19~20등 1점. 수가 같으면 같은 순위. 후보가 달라지면 점수도 달라진다.
+  후기점수 (8)  네이버 '혼밥하기 좋아요' 수로 늘 같은 척도 (12-03, 후보끼리 줄 세우지 않음)
+                5명 이하 0 · 10명 1 · 20명 2 · 40명 3 · 75명 4 · 140명 5 · 270명 6 · 520명 7 · 1,000명 이상 8 (로그 척도, 정수 반올림)
   1인석 (2)     1인석·바 좌석이 혼밥DB(일기·정보탭), 내 혼밥일기, 다른 혼밥러가 공유한 일기에서 확인되면 +2, 없음·모름은 0
   탈락          2인분부터만 주문되는 가게 (혼밥DB 가게는 모두 1인분 가능)
   반론          점수 차 3점 이상이거나 1인석 여부가 달라 점수가 벌어지면 후기 수를 들어 동의/반대
   함께 반론     다른 에이전트가 반론할 때, 1순위보다 혼밥 점수가 높은 가게가 있으면 같이 반론한다
 """
+import math
+
 from taste import josa
 
 NAME = "혼밥"
@@ -26,7 +28,7 @@ def prepare(ctx):
 
 
 def opinion(state, ctx):
-    said = "'혼밥하기 좋아요' 수로 후보끼리 줄을 세우고, 1인석이 확인되면 2점을 더할게요."
+    said = "'혼밥하기 좋아요' 수로 점수를 매기고(1,000명 이상이면 8점), 1인석이 확인되면 2점을 더할게요."
     if state["diary_seat"]:
         said += f" 혼밥일기에서 1인석 기록을 찾았어요: {', '.join(sorted(state['diary_seat']))}."
     if state.get("shared_seat"):
@@ -35,7 +37,7 @@ def opinion(state, ctx):
 
 
 def candidates(state, stores, ctx):
-    """후보 전체의 후기 수를 모은다. 순위는 이 안에서 정한다."""
+    """후보 전체의 후기 수를 모은다 (말하기용. 점수는 review_points의 고정 척도)"""
     counts = [s["cnt"] for s in stores if s.get("cnt") is not None]
     said = f"후보 {len(counts)}곳의 '혼밥하기 좋아요'는 {min(counts):,}~{max(counts):,}명이에요." if counts else ""
     return {**state, "counts": counts}, said
@@ -56,12 +58,19 @@ def rank_of(state, store):
     return 1 + sum(1 for c in counts if c > count), len(counts)
 
 
+FLOOR_CNT, TOP_CNT = 5, 1000   # 12-03: DB 기준 5명(들어오는 최소) 0점 ~ 1,000명 이상 8점, 로그 척도
+
+
+def review_points(count):
+    """'혼밥하기 좋아요' 수 -> 0~8 정수. 후보끼리 줄 세우지 않고 늘 같은 척도로 본다
+    5명 0 · 10명 1 · 20명 2 · 40명 3 · 75명 4 · 140명 5 · 270명 6 · 520명 7 · 1,000명 이상 8"""
+    if count is None or count <= FLOOR_CNT:
+        return 0
+    return min(REVIEW_TOP, math.floor(REVIEW_TOP * math.log(count / FLOOR_CNT) / math.log(TOP_CNT / FLOOR_CNT) + 0.5))
+
+
 def points(state, store):
-    ranked = rank_of(state, store)
-    review = 0
-    if ranked:
-        rank, n = ranked
-        review = -(-REVIEW_TOP * (n - rank + 1) // n)  # 정수 올림
+    review = review_points(store.get("cnt")) if rank_of(state, store) else 0
     return review + (SEAT_POINTS if has_seat(state, store) else 0)
 
 
@@ -83,9 +92,8 @@ def score(state, store, ctx):
     tail = " 1인석도 확인됐어요." if seat else ""
     if not ranked:
         return {"score": points(state, store), "확실도": "낮음", "why": "혼밥 후기 수를 몰라요." + tail}
-    rank, n = ranked
     return {"score": points(state, store), "확실도": "높음" if seat else "중간",
-            "why": f"'혼밥하기 좋아요' {store['cnt']:,}명으로 후보 {n}곳 중 {rank}위예요." + tail}
+            "why": f"'혼밥하기 좋아요' {store['cnt']:,}명이라 후기 점수 {review_points(store['cnt'])}점이에요." + tail}
 
 
 def _line(state, store):

@@ -189,7 +189,7 @@ def score(report, food_type, names=()):
     table = SCORES[direction]
     confirmed = food_type in table
     base = table[food_type if confirmed else "평범"]
-    word = matched_menu(direction, names) if base > 0 else None
+    word = matched_menu(direction, names) if base > 0 and direction != "없음" else None   # 12-03: 날씨가 순한 날은 가산점 없음
     return {"agent": "날씨", "score": base + (BONUS if word else 0), "confirmed": confirmed, "bonus": word}
 
 
@@ -199,7 +199,7 @@ def rebut(report, sender, proposed, proposed_type, current, current_type, propos
     direction = report["direction"]
     ours = score(report, proposed_type, (proposed, *proposed_menus))
     theirs = score(report, current_type, (current, *current_menus))
-    # "상관없음" 날씨라도 추천 메뉴가 있는 가게가 끼면 점수 차이가 생기므로 비교한다
+    # 12-03부터 '없음' 날은 가산점이 없어 날씨로 비교하지 않는다
     fit = direction != "없음" or ours["bonus"] or theirs["bonus"]
     new = ours["score"] if ours["confirmed"] else None
     old = theirs["score"] if theirs["confirmed"] else None
