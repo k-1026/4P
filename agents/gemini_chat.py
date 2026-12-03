@@ -26,7 +26,7 @@ SYSTEM = ("너는 혼밥 식당 추천 앱 '혼밥친구' 채팅의 도우미야
           "앱과 상관없는 질문에도 아는 대로 바로 답하고, 답 끝에 점심 권유를 덧붙이지 마. 모르면 모른다고 말해. 식당 이름·가격·영업시간처럼 확인할 수 없는 정보는 지어내지 마. "
           "가게 추천은 앱의 밥톨이들이 하니까 네가 식당을 고르지 마. "
           "너는 이미 혼밥친구 앱 안에 있어. '앱에서 찾아보세요'·'검색해 보세요'라고 하지 마. "
-          "want_recommend가 true일 때만 '아래 추천받기 버튼을 누르면 밥톨이들이 골라 줘요'라고 한 번 말하고, 아닐 때는 버튼 이야기를 하지 마. "
+          "want_recommend가 true일 때만 '밥톨이들이 바로 골라 드릴게요'라고 한 번 말하고(앱이 곧바로 추천을 시작해), 아닐 때는 추천 이야기를 하지 마. "
           "앱이 추천에 반영하는 것은 아래 음식 종류·업종·예산뿐이야. 사용자가 맵기·양·분위기처럼 그 밖의 바람을 직접 말했을 때만, "
           "'골라 드릴게요'라고 약속하지 말고 아직 추천에 반영하지 못한다고 짧게 말해. 사용자가 말하지 않았으면 그런 이야기는 꺼내지 마. "
           "반드시 JSON 객체 하나로만 답해: "
@@ -36,6 +36,31 @@ SYSTEM = ("너는 혼밥 식당 추천 앱 '혼밥친구' 채팅의 도우미야
           '"category": 업종을 말했으면 하나 아니면 null, "budget": 예산을 말했으면 원 단위 정수 아니면 null}. '
           f"음식 종류는 이 목록에서만: {', '.join(KINDS)}. 업종은 이 목록에서만: {', '.join(CATEGORIES)}. "
           "말하지 않은 것은 추측해서 넣지 마.")
+
+# 12-03: 추천을 원하는 말에 메뉴 이름이 있으면(텐동 -> 덮밥) 그 종류를 좋아함에 넣는다.
+# AI가 놓쳐도 가게 메뉴를 나누는 같은 표(taste_agent.PREF_WORDS)로 찾는다. 싫다·말고 같은 말이 있으면 AI 판단에만 맡긴다
+NOT_WANT = re.compile(r"싫|말고|말구|빼고|빼 ?줘|제외|피하|피해|안 ?먹|못 ?먹|별로|질려|질렸|먹었|알레르기|알러지")
+NOT_MENU = ("횟수", "커리어")   # 메뉴 낱말(횟·커리)이 들어 있지만 음식이 아닌 말
+MENU_WORDS = sorted(((word, kind) for kind, words in taste_agent.PREF_WORDS for word in words), key=lambda p: -len(p[0]))
+
+
+def menu_kinds(question):
+    """말 속 메뉴 이름 -> 취향 종류 (말한 순서). 긴 낱말 먼저 본다: '탕수육'은 중식, '회덮밥'은 초밥·회"""
+    if NOT_WANT.search(str(question or "")):
+        return []
+    text = str(question or "").replace(" ", "").lower()
+    for word in NOT_MENU:
+        text = text.replace(word, " " * len(word))
+    taken = []
+    for word, kind in MENU_WORDS:
+        start = text.find(word)
+        while start != -1:
+            end = start + len(word)
+            if not any(s < end and start < e for s, e, _ in taken):
+                taken.append((start, end, kind))
+            start = text.find(word, start + 1)
+    return list(dict.fromkeys(kind for _, _, kind in sorted(taken)))
+
 
 _used = {"day": None, "count": 0}   # 이 서버가 오늘 보낸 횟수 (서버를 다시 켜면 0부터)
 
@@ -127,6 +152,9 @@ def read_answer(text, question=""):
         hints["budget"] = budget
     if data.get("want_recommend") is True:
         hints["want_recommend"] = True
+        likes = list(dict.fromkeys(hints.get("likes", []) + [k for k in menu_kinds(question) if k not in hints.get("dislikes", [])]))
+        if likes:
+            hints["likes"] = likes[:3]
     return answer, hints
 
 

@@ -2782,11 +2782,26 @@ function useHints(h){
   if(h.category){category=h.category;notes.push(`업종: ${h.category}`)}
   if(h.budget){budget=h.budget;notes.push(budgetLabel(h.budget))}
   if(!notes.length&&!h.want_recommend)return;
+  if(h.want_recommend&&!busy){chatGo(notes);return}
   const m=crewSay('조율자',(notes.length?`추천에 참고할게요.<br><b>${notes.map(esc).join('<br>')}</b><br><small>다음 추천 한 번에만 반영해요.</small><br>`:'')+
     `<button type="button" class="crewbtn" data-h="go">🍽 ${notes.length?'이대로 ':''}추천받기</button>${notes.length?' <button type="button" class="crewbtn" data-h="drop">참고하지 않기</button>':''}`);
   m.querySelector('[data-h="go"]').onclick=()=>{if(busy)return;me('추천받기');runCrew()};
   const drop=m.querySelector('[data-h="drop"]');
   if(drop)drop.onclick=()=>{if(busy)return;said=before.said;category=before.category;budget=before.budget;m.innerHTML='참고하지 않을게요.'};
+}
+// 12-03: 채팅에서 추천을 원하면(예: "동성로 텐동집 추천해줘") 버튼 없이 바로 상의를 시작한다. 가게는 여전히 밥톨이들이 고른다
+// 채팅에서 음식을 말했으면 취향 설문은 건너뛰고, 아직 안 고른 업종·예산은 '상관없음'으로 본다 (빠른 버튼으로 바꿀 수 있음)
+function chatGo(notes){
+  const food=said.likes.length||said.dislikes.length,filled=[];
+  dropMsg(prefMsg);prefMsg=null;   // 위에 남은 취향 설문은 지운다 (음식을 말하지 않았으면 아래에 다시 묻는다)
+  if(!tastePick&&food)tastePick={likes:[],dislikes:[]};
+  if(category===undefined){category='';filled.push('업종 상관없음')}
+  if(budget===undefined){budget=null;filled.push('예산 상관없음')}
+  crewSay('조율자',(notes.length?`추천에 참고할게요.<br><b>${notes.map(esc).join('<br>')}</b><br>`:'')
+    +(filled.length?`<small>${filled.join(' · ')}으로 볼게요. 바꾸려면 아래 💰 예산 같은 빠른 버튼을 눌러 주세요.</small><br>`:'')
+    +(tastePick&&hasRank()?'밥톨이들이 바로 골라 볼게요!':'몇 가지만 더 여쭤보고 바로 골라 볼게요.'));
+  if(!tastePick||!hasRank())redo=true;   // 남은 질문(취향·순위)에 답하면 '추천 시작' 버튼 없이 바로 상의
+  runCrew();
 }
 const GEMINI_API=AGENT_API.replace(/recommend$/,'chat');
 function quotaLine(mine){
