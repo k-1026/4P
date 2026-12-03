@@ -1,0 +1,35 @@
+.env
+.env.*
+__pycache__
+*.bak
+
+# 배포에는 앱 서버(api · agents · data · public)만 올린다
+.claude/
+.github/
+docs/
+tests/
+tools/
+supabase/
+brand/
+run.py
+run.bat
+CLAUDE.md
+git-convention.md
+
+# 실행하면 생기는 로컬 데이터
+data/users.json
+data/passwords.json
+data/members.json
+data/revoked.json
+data/ads.json
+data/usage.json
+data/diaries.json
+data/diaries.json.tmp
+data/storephotos.json
+data/photos/
+data/private_photos/
+data/backup/
+agents/api_key.txt
+agents/앱데이터.json
+agents/취향요약.json
+agents/weather_result.json
