@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><title>혼밥 매주 개·폐업 확인 자동화 — 점검·실행 결과 보고서</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400..800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="설계서.css">
+<style>
+.page { width: 338.67mm; min-height: 190.5mm; padding: 11mm 15mm 11mm; }
+.cover { min-height: 168mm; }
+.cover h1 { font-size: 38px; }
+.blk { break-inside: avoid; page-break-inside: avoid; margin-bottom: 6px; }
+table.t th.r, table.t td.r { text-align: right; }
+pre.flow { font-family: Consolas, 'D2Coding', 'Malgun Gothic', monospace; font-size: 13px; line-height: 1.6; background: var(--soft); border-radius: 10px; padding: 12px 16px; white-space: pre-wrap; margin: 8px 0 14px; }
+@media print {
+  @page { size: 338.67mm 190.5mm; margin: 10mm 14mm 10mm; }
+  .page { width: auto; min-height: 0; padding: 0; }
+  .page + .page { break-before: page; }
+  .cover { min-height: 165mm; }
+  .blk > h2 { margin-top: 0; }
+  .blk + .blk { margin-top: 10px; }
+}
+</style><style>
+/* 여백 줄이기: 긴 표는 다음 쪽으로 이어지게(머리줄 반복, 줄은 안 잘림), 짧은 것만 한 덩어리로 */
+.blk { break-inside: auto !important; page-break-inside: auto !important; }
+.blk.keep { break-inside: avoid !important; page-break-inside: avoid !important; }
+tr { break-inside: avoid; page-break-inside: avoid; }
+thead { display: table-header-group; }
+h2, h3, .tname { break-after: avoid; page-break-after: avoid; }
+@media print {
+  h2 { margin-top: 14px; }
+  h3 { margin-top: 12px; }
+  .blk + .blk { margin-top: 2px; }
+  table.t { margin-bottom: 10px; }
+}
+</style>
+</head><body>
+<div class="page cover">
+  <div class="bar"></div>
+  <p class="kicker">혼밥 · 팀 4P · 운영 점검</p>
+  <h1>혼밥 매주 개·폐업 확인 자동화</h1>
+  <p class="lead">점검·실행 결과 보고서</p>
+  <table class="meta"><tr><td>작성: 이재훈 (데이터 · 자동화 · Supabase) · 2026-12-03 (목) 15:18 실행</td></tr><tr><td>대상: Supabase 예약 작업 <code>honbap-weekly</code> → Edge Function <code>honbap-weekly</code> (매주 월 09:00, 한국 시간)</td></tr><tr><td>실행 방식: <b>시험 실행(<code>?dry=1</code>)</b> — 공공데이터를 실제로 받아 비교까지 다 하되, DB는 바꾸지 않음</td></tr><tr><td>이 문서에는 프로젝트 주소·키·인증값을 적지 않았습니다.</td></tr></table>
+</div>
+<div class="page">
+<div class="blk">
+<h2>1. 요약</h2>
+<table class="t"><thead><tr><th class="">항목</th><th class="">결과</th></tr></thead><tbody><tr><td class="">자동화 점검 (예약 · 비밀값 · 접근 막기 · 지난 실행)</td><td class=""><b>정상</b> — 7개 항목 모두 통과</td></tr><tr><td class="">이번 시험 실행</td><td class=""><b>성공</b> (응답 200, 1분 안에 끝남)</td></tr><tr><td class="">새로 바뀐 인허가 자료</td><td class="">11-27 이후 대구 중구 28줄 → 동성로 길 20줄 → 새 영업 신고 2곳</td></tr><tr><td class="">새 가게 후보</td><td class="">2곳 (모일회 교동직영점, 빵주까 동성로점) — <b>둘 다 11-30에 이미 확인한 가게</b></td></tr><tr><td class="">폐업으로 뺄 DB 가게</td><td class=""><b>0곳</b> (391곳 그대로)</td></tr><tr><td class="">후기 다시 볼 가게 · 못 찾은 가게 다시 찾기</td><td class="">0곳 (첫 날짜가 아직 안 옴: 다시 찾기 12-14, 후기 다시 보기 12-25~26)</td></tr><tr><td class="">DB 변화</td><td class=""><b>없음</b> (실행 전후 숫자 같음)</td></tr></tbody></table>
+</div>
+<div class="blk">
+<h2>2. 자동화가 하는 일</h2>
+<pre class="flow">매주 월 09:00 (pg_cron)
+  └─ Edge Function honbap-weekly (열쇠가 맞을 때만 돎)
+       1) 공공데이터 인허가 API: 지난 비교일 3일 전부터 바뀐 &#x27;대구 중구&#x27; 일반음식점 자료를 100건씩 받음 (실패하면 3번 다시 시도)
+       2) 동성로 목록(1,348곳)·혼밥 DB(391곳)와 비교
+            - 폐업·취소 + 이름·주소가 DB 가게와 같음 → 폐업 기록 남기고 DB에서 뺌
+            - 새 영업 신고 + 동성로 길 + 기존 가게와 150m 안 + 술집·카페 아님 → &#x27;확인 대기&#x27;에 쌓음
+       3) 볼 때가 된 &#x27;후기 다시 보기&#x27;(2·4·8주, 그 뒤 매달)와 &#x27;못 찾은 새 가게 다시 찾기&#x27;(2·4·8주)도 쌓음
+       4) 실행 기록(weekly_runs)과 요약(settings &#x27;매주갱신&#x27;, &#x27;last_compare&#x27;)을 남김
+  └─ 확인 대기는 사람이 네이버·카카오 지도로 보고 결과(찾음 예·애매·아니오)를 적음</pre>
+</div>
+<div class="blk">
+<h2>3. 자동화 점검 결과</h2>
+<table class="t"><thead><tr><th class="">#</th><th class="">점검 항목</th><th class="">기대</th><th class="">실제</th><th class="">판정</th></tr></thead><tbody><tr><td class="">1</td><td class="">예약 작업 <code>honbap-weekly</code></td><td class="">켜짐, 매주 월 00:00 UTC (= 09:00 한국)</td><td class="">켜짐, <code>0 0 * * 1</code></td><td class="">통과</td></tr><tr><td class="">2</td><td class="">지난 예약 실행</td><td class="">성공</td><td class="">11-30(월) 09:00 실행 <b>성공</b></td><td class="">통과</td></tr><tr><td class="">3</td><td class="">지난 실행 기록</td><td class="">'끝'</td><td class="">run 1: 끝, 새 가게 후보 8곳, 폐업 0곳</td><td class="">통과</td></tr><tr><td class="">4</td><td class="">비밀값 (인허가 인증키 · 예약 열쇠)</td><td class="">Vault에 2개</td><td class="">2개 있음 (값은 보지 않음)</td><td class="">통과</td></tr><tr><td class="">5</td><td class="">열쇠 없이 부르기</td><td class="">거절</td><td class="">틀린 열쇠로 부르면 <b>403 forbidden</b></td><td class="">통과</td></tr><tr><td class="">6</td><td class="">시험 실행(dry)</td><td class="">결과만 돌려주고 DB는 그대로</td><td class="">200 응답, 실행 전후 DB 숫자 같음</td><td class="">통과</td></tr><tr><td class="">7</td><td class="">술집 빼기 규칙 (12-01 추가)</td><td class="">홀덤펍 등은 후보에서 빠짐</td><td class="">11-30에 쌓였던 '오피티(OPT)홀덤펍'은 '멈춤' 처리, 이번 실행엔 후보로 안 나옴</td><td class="">통과</td></tr></tbody></table>
+</div>
+<div class="blk">
+<h2>4. 이번 시험 실행 결과 (12-03 15:18)</h2>
+<table class="t"><thead><tr><th class="">단계</th><th class="r">수</th><th class="">설명</th></tr></thead><tbody><tr><td class="">받은 인허가 자료</td><td class="r">28줄</td><td class="">11-27 이후 바뀐 대구 중구 일반음식점</td></tr><tr><td class="">동성로 길에 있는 곳</td><td class="r">20줄</td><td class="">동성로 목록에 있는 도로명과 같은 길</td></tr><tr><td class="">새 영업 신고</td><td class="r">2곳</td><td class="">영업 중 + 인허가일이 11-27 이후</td></tr><tr><td class="">새 가게 후보</td><td class="r">2곳</td><td class="">모일회 교동직영점(일식, 11-27 인허가) · 빵주까 동성로점(기타, 11-27 인허가)</td></tr><tr><td class="">폐업으로 뺄 가게</td><td class="r">0곳</td><td class="">DB 391곳 중 폐업 신고와 이름·주소가 맞는 곳 없음</td></tr><tr><td class="">후기 다시 보기</td><td class="r">0곳</td><td class="">124곳 모두 '기존' 가게라 처음 본 날(11-25~26)부터 한 달 뒤(12-25~26)가 첫 차례</td></tr><tr><td class="">못 찾은 새 가게 다시 찾기</td><td class="r">0곳</td><td class="">11-30에 못 찾은 6곳의 첫 다시 찾기는 12-14</td></tr></tbody></table>
+<p><b>실제 실행이었다면:</b> 후보 2곳은 같은 관리번호가 이미 '완료'로 있어서 다시 쌓지 않습니다(중복 막기). 즉 확인 대기 추가 0곳, 폐업 0곳이고, 비교일(last_compare)만 12-03으로 바뀝니다.</p>
+</div>
+<div class="blk">
+<h2>5. 지금까지의 확인 대기 처리 결과 (11-30 첫 실행분 8곳)</h2>
+<table class="t"><thead><tr><th class="">가게</th><th class="">업태</th><th class="">인허가일</th><th class="">결과</th><th class="">메모 요약</th></tr></thead><tbody><tr><td class="">아르모니아(ARMONIA)</td><td class="">외국음식</td><td class="">11-24</td><td class=""><b>찾음</b></td><td class="">카카오맵에만 있음(봉산문화길). 메뉴·영업정보 없어 메뉴 미확인</td></tr><tr><td class="">스타케밥</td><td class="">기타</td><td class="">11-27</td><td class="">애매</td><td class="">같은 이름이 다른 주소(국채보상로 지하)에만 있음</td></tr><tr><td class="">츄럭스 망원점</td><td class="">기타</td><td class="">11-26</td><td class="">애매</td><td class="">같은 이름은 서울 마포구에만 있음</td></tr><tr><td class="">모일회 교동직영점</td><td class="">일식</td><td class="">11-27</td><td class="">못 찾음</td><td class="">수성구·동구 지점만 있음</td></tr><tr><td class="">빵주까 동성로점</td><td class="">기타</td><td class="">11-27</td><td class="">못 찾음</td><td class="">네이버·카카오 모두 없음</td></tr><tr><td class="">케이(K)푸드</td><td class="">분식</td><td class="">11-26</td><td class="">못 찾음</td><td class="">같은 이름은 다른 구의 식품 업체뿐</td></tr><tr><td class="">감영뜰국수</td><td class="">한식</td><td class="">11-24</td><td class="">못 찾음</td><td class="">검색 결과 없음</td></tr><tr><td class="">오피티(OPT)홀덤펍 동성로점</td><td class="">기타</td><td class="">11-25</td><td class="">뺌(멈춤)</td><td class="">술집 — 12-01 술집 빼기 규칙으로 제외</td></tr></tbody></table>
+<ul><li>새로 신고한 가게는 지도에 아직 안 올라온 경우가 많습니다. 그래서 못 찾은 6곳은 <b>12-14 · 12-28 · 1-25</b>에 자동으로 다시 찾습니다.</li><li>찾은 '아르모니아'는 메뉴 정보가 없어 1인분 여부를 판단할 수 없어 아직 DB에 넣지 않았습니다.</li></ul>
+</div>
+<div class="blk">
+<h2>6. 다음 실행과 남은 일</h2>
+<table class="t"><thead><tr><th class="">언제</th><th class="">무엇</th></tr></thead><tbody><tr><td class="">12-07(월) 09:00</td><td class="">정기 실행. 11-30 이후 바뀐 인허가 자료로 새 가게 · 폐업 확인 (실제 반영)</td></tr><tr><td class="">12-14(월)</td><td class="">못 찾은 새 가게 6곳 1차 다시 찾기</td></tr><tr><td class="">12-28(월)</td><td class="">'후기 다시 보기' 124곳이 한 달 차(12-25~26)가 되어 처음 쌓임 (한 번에 최대 30곳)</td></tr></tbody></table>
+<ul><li><b>주의:</b> 실제 실행은 폐업 가게를 DB에서 바로 뺍니다(폐업 기록은 남음). 그래서 이번 점검은 시험 실행으로만 했습니다.</li><li><b>별도 문제:</b> 앱 저장소 주간 백업(GitHub Actions)이 12-01~12-02에 연달아 실패했습니다. 매주 갱신과는 다른 작업이지만 운영 점검 항목이라 같이 적습니다.</li></ul>
+</div>
+</div>
+</body></html>

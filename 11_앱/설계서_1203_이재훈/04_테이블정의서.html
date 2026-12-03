@@ -63,6 +63,20 @@ table.list td { padding: 2px 7px; line-height: 1.45; border-bottom: 1px solid va
 table.list td.m { font-family: Consolas, monospace; font-weight: 700; color: var(--navy); }
 table.list tr.grp td { background: var(--soft); font-weight: 700; color: var(--navy); }
 </style>
+<style>
+/* 여백 줄이기: 긴 표는 다음 쪽으로 이어지게(머리줄 반복, 줄은 안 잘림), 짧은 것만 한 덩어리로 */
+.blk { break-inside: auto !important; page-break-inside: auto !important; }
+.blk.keep { break-inside: avoid !important; page-break-inside: avoid !important; }
+tr { break-inside: avoid; page-break-inside: avoid; }
+thead { display: table-header-group; }
+h2, h3, .tname { break-after: avoid; page-break-after: avoid; }
+@media print {
+  h2 { margin-top: 14px; }
+  h3 { margin-top: 12px; }
+  .blk + .blk { margin-top: 2px; }
+  table.t { margin-bottom: 10px; }
+}
+</style>
 </head>
 <body>
 
@@ -223,7 +237,7 @@ table.list tr.grp td { background: var(--soft); font-weight: 700; color: var(--n
 
 <!-- =================== 매주 갱신 =================== -->
 <div class="page">
-<div class="blk">
+<div class="blk keep">
 <h2>2. 매주 갱신 표</h2>
 <p class="muted">매주 월요일 09:00(한국) 예약 작업 <code>honbap-weekly</code>가 공공 인허가 자료를 받아 새 가게·폐업을 비교하고, 확인할 일을 쌓습니다. 이 표들은 <b>관리자만 읽을 수 있고</b>, 갱신 함수가 서비스 키로 씁니다. 아직 DB에 없는 가게나 이미 지운 가게를 다루므로 restaurants와 외래키로 잇지 않았습니다.</p>
 
@@ -317,7 +331,7 @@ table.list tr.grp td { background: var(--soft); font-weight: 700; color: var(--n
 </table>
 </div>
 
-<div class="blk">
+<div class="blk keep">
 <div class="tname"><b>honbap.settings</b><span>설정</span><em>10줄 · 읽기 누구나</em></div>
 <table class="col">
   <thead><tr><th>No</th><th>칸 이름</th><th>논리명</th><th>형식</th><th>NULL</th><th>키</th><th>기본값</th><th>제약 · 허용 값</th><th>설명 · 예시</th></tr></thead>
@@ -329,7 +343,7 @@ table.list tr.grp td { background: var(--soft); font-weight: 700; color: var(--n
 
 <!-- =================== 회원과 운영 =================== -->
 <div class="page">
-<div class="blk">
+<div class="blk keep">
 <h2>3. 회원과 운영</h2>
 
 <div class="tname" style="margin-top:6px"><b>auth.users</b><span>구글 계정</span><em>10줄 · Supabase Auth가 관리 (앱이 쓰는 칸만)</em></div>
@@ -355,7 +369,7 @@ table.list tr.grp td { background: var(--soft); font-weight: 700; color: var(--n
 </table>
 </div>
 
-<div class="blk">
+<div class="blk keep">
 <div class="tname"><b>private.admins</b><span>관리자 명단</span><em>4줄 · RLS 켬, 규칙 없음(서비스 키만) · 확인은 private.is_admin()</em></div>
 <table class="col">
   <thead><tr><th>No</th><th>칸 이름</th><th>논리명</th><th>형식</th><th>NULL</th><th>키</th><th>기본값</th><th>제약 · 허용 값</th><th>설명 · 예시</th></tr></thead>
@@ -387,7 +401,7 @@ table.list tr.grp td { background: var(--soft); font-weight: 700; color: var(--n
 </table>
 </div>
 
-<div class="blk">
+<div class="blk keep">
 <h2>4. 앱 저장소 표</h2>
 <div class="tname" style="margin-top:6px"><b>public.kv</b><span>앱 저장소</span><em>47줄 · RLS 켬, 규칙 없음(앱 서버 서비스 키만) · 매주 월 09:40 암호화 백업, 14일 보관</em></div>
 <table class="col">
@@ -402,7 +416,7 @@ table.list tr.grp td { background: var(--soft); font-weight: 700; color: var(--n
 
 <!-- =================== kv JSON =================== -->
 <div class="page kv">
-<div class="blk">
+<div class="blk keep">
 <h2>5. 앱 저장소 키별 JSON 칸 정의 (논리 테이블)</h2>
 <p class="muted">kv 한 줄 = 아래 논리 테이블의 한 줄입니다. 형식은 JSON 형식(string, int, bool, array, object), 제한은 앱 서버가 저장 전에 자르거나 거르는 값입니다.</p>
 
@@ -483,7 +497,7 @@ table.list tr.grp td { background: var(--soft); font-weight: 700; color: var(--n
 </table>
 </div>
 
-<div class="blk">
+<div class="blk keep">
 <h2>6. 사진 저장함 (Storage)</h2>
 <table class="col">
   <thead><tr><th>No</th><th>저장함</th><th>논리명</th><th>공개</th><th>개수</th><th></th><th></th><th>제한</th><th>설명</th></tr></thead>
@@ -491,7 +505,7 @@ table.list tr.grp td { background: var(--soft); font-weight: 700; color: var(--n
 </table>
 </div>
 
-<div class="blk">
+<div class="blk keep">
 <h2>7. 가게 번호 짝 (앱 서버 파일)</h2>
 <p>가게 DB의 <code>restaurant_id</code>(상가정보 번호 20자)와 앱이 쓰는 짧은 번호 <code>rid</code>(1001부터)의 짝은 앱 서버 <code>data/store_ids.json</code>에 고정해 둡니다. kv의 <code>saved</code>, <code>visits</code>, <code>p.rid</code>, <code>totals.&lt;rid&gt;</code>, app.events의 <code>rid</code>는 모두 이 앱 번호입니다. 앱 서버는 가게 DB와 같은 내용의 SQLite 사본(<code>혼밥_동성로.db</code>: 식당 · 근거 · 주요메뉴 · 검색기록 · 설정 · 혼밥가게 보기)을 배포에 넣어 읽습니다.</p>
 </div>

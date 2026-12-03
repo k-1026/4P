@@ -11,8 +11,8 @@
 * { box-sizing: border-box; margin: 0; }
 html, body { background: #fff; }
 body { font-family: 'Noto Sans KR', 'Malgun Gothic', sans-serif; color: var(--ink); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-#c { position: relative; width: 1800px; height: 1200px; background: #fff; overflow: hidden; }
-svg#wires { position: absolute; left: 0; top: 0; width: 1800px; height: 1200px; pointer-events: none; z-index: 1; }
+#c { position: relative; width: 2134px; height: 1200px; background: #fff; overflow: hidden; }
+svg#wires { position: absolute; left: 0; top: 0; width: 2134px; height: 1200px; pointer-events: none; z-index: 1; }
 
 /* 머리 */
 .head { position: absolute; left: 32px; top: 24px; right: 32px; height: 70px; display: flex; align-items: flex-end; justify-content: space-between; border-bottom: 3px solid var(--navy); padding-bottom: 12px; }
@@ -28,11 +28,11 @@ svg#wires { position: absolute; left: 0; top: 0; width: 1800px; height: 1200px; 
 .zone { position: absolute; border-radius: 16px; z-index: 0; }
 .zone .zt { position: absolute; left: 16px; top: 10px; font-size: 17px; font-weight: 800; }
 .zone .zs { position: absolute; left: 16px; top: 34px; font-size: 12.5px; color: var(--gray); }
-.zA { left: 24px; top: 108px; width: 760px; height: 1068px; background: #F3F6FA; }
+.zA { left: 28px; top: 108px; width: 901px; height: 1068px; background: #F3F6FA; }
 .zA .zt { color: var(--navy); }
-.zB { left: 800px; top: 108px; width: 390px; height: 700px; background: #F1F7F3; }
+.zB { left: 948px; top: 108px; width: 462px; height: 700px; background: #F1F7F3; }
 .zB .zt { color: var(--green); }
-.zC { left: 1206px; top: 108px; width: 570px; height: 1068px; background: #F5F3FA; }
+.zC { left: 1430px; top: 108px; width: 676px; height: 1068px; background: #F5F3FA; }
 .zC .zt { color: var(--purple); }
 
 /* 표 카드 */
@@ -67,7 +67,7 @@ svg#wires { position: absolute; left: 0; top: 0; width: 1800px; height: 1200px; 
 .lbl { font: 600 11.5px 'Noto Sans KR', sans-serif; fill: var(--ink); paint-order: stroke; stroke: #fff; stroke-width: 4px; stroke-linejoin: round; }
 .card { font: 800 11px 'Noto Sans KR', sans-serif; }
 
-@media print { @page { size: 1800px 1200px; margin: 0; } }
+@media print { @page { size: 2134px 1200px; margin: 0; } }
 </style>
 </head>
 <body>
@@ -87,7 +87,7 @@ svg#wires { position: absolute; left: 0; top: 0; width: 1800px; height: 1200px; 
   <!-- ===== 영역 A: 가게 DB ===== -->
   <div class="zone zA"><p class="zt">① 가게 DB · honbap / taste</p><p class="zs">동성로 혼밥 가게 원본. 누구나 읽기, 고치기는 관리자만. 매주 월 09:00 자동 갱신</p></div>
 
-  <div class="tb" id="evidence" style="left:44px; top:170px; width:226px">
+  <div class="tb" id="evidence" style="left:52px; top:170px; width:268px">
     <div class="th"><b>evidence</b><span>근거 (782)</span></div>
     <table>
       <tr><td class="k"><span class="pk">PK</span></td><td class="n">evidence_id</td><td class="t">bigint</td></tr>
@@ -102,7 +102,7 @@ svg#wires { position: absolute; left: 0; top: 0; width: 1800px; height: 1200px; 
     </table>
   </div>
 
-  <div class="tb" id="restaurants" style="left:300px; top:170px; width:236px; border-width:2.5px">
+  <div class="tb" id="restaurants" style="left:356px; top:170px; width:280px; border-width:2.5px">
     <div class="th"><b>restaurants</b><span>혼밥 가게 (391)</span></div>
     <table>
       <tr><td class="k"><span class="pk">PK</span></td><td class="n">restaurant_id</td><td class="t">text</td></tr>
@@ -118,7 +118,7 @@ svg#wires { position: absolute; left: 0; top: 0; width: 1800px; height: 1200px; 
     </table>
   </div>
 
-  <div class="tb" id="solo" style="left:556px; top:170px; width:214px">
+  <div class="tb" id="solo" style="left:659px; top:170px; width:254px">
     <div class="th"><b>taste.solo_seats</b><span>1인석 (0)</span></div>
     <table>
       <tr><td class="k"><span class="pk">PK</span></td><td class="n">seat_id</td><td class="t">bigint</td></tr>
@@ -128,7 +128,7 @@ svg#wires { position: absolute; left: 0; top: 0; width: 1800px; height: 1200px; 
     </table>
   </div>
 
-  <div class="tb" id="menus" style="left:44px; top:470px; width:226px">
+  <div class="tb" id="menus" style="left:52px; top:470px; width:268px">
     <div class="th"><b>main_menus</b><span>대표 메뉴 (1,127)</span></div>
     <table>
       <tr><td class="k"><span class="pk">PK</span></td><td class="n">main_menu_id</td><td class="t">bigint</td></tr>
@@ -140,7 +140,7 @@ svg#wires { position: absolute; left: 0; top: 0; width: 1800px; height: 1200px; 
     </table>
   </div>
 
-  <div class="tb" id="search" style="left:300px; top:520px; width:236px">
+  <div class="tb" id="search" style="left:356px; top:520px; width:280px">
     <div class="th"><b>search_log</b><span>지도 검색 (391)</span></div>
     <table>
       <tr><td class="k"><span class="pk">PK</span></td><td class="n">log_id</td><td class="t">bigint</td></tr>
@@ -150,7 +150,7 @@ svg#wires { position: absolute; left: 0; top: 0; width: 1800px; height: 1200px; 
     </table>
   </div>
 
-  <div class="tb" id="rtarget" style="left:556px; top:400px; width:214px">
+  <div class="tb" id="rtarget" style="left:659px; top:400px; width:254px">
     <div class="th"><b>recheck_targets</b><span>다시 볼 곳 (124)</span></div>
     <table>
       <tr><td class="k"><span class="pk">PK</span></td><td class="n">target_key</td><td class="t">text</td></tr>
@@ -160,7 +160,7 @@ svg#wires { position: absolute; left: 0; top: 0; width: 1800px; height: 1200px; 
     </table>
   </div>
 
-  <div class="tb" id="rlog" style="left:556px; top:600px; width:214px">
+  <div class="tb" id="rlog" style="left:659px; top:600px; width:254px">
     <div class="th"><b>recheck_log</b><span>기록 (0)</span></div>
     <table>
       <tr><td class="k"><span class="pk">PK</span></td><td class="n">log_id</td><td class="t">bigint</td></tr>
@@ -170,12 +170,12 @@ svg#wires { position: absolute; left: 0; top: 0; width: 1800px; height: 1200px; 
     </table>
   </div>
 
-  <div class="tb ghost" id="summary" style="left:300px; top:690px; width:236px">
+  <div class="tb ghost" id="summary" style="left:356px; top:690px; width:280px">
     <div class="th"><b>restaurant_summary</b><span>보기(VIEW)</span></div>
     <div class="desc">가게 + 1인분 메뉴 + 혼밥 후기 수 + 1인석을 한 줄로. 앱이 쓰는 모양</div>
   </div>
 
-  <div class="list" id="weekly" style="left:44px; top:800px; width:722px">
+  <div class="list" id="weekly" style="left:52px; top:800px; width:856px">
     <h4>매주 갱신용 표 (가게와 선을 잇지 않음: 아직 DB에 없는 가게나 지운 가게를 다룸)</h4>
     <ul>
       <li><b>known_shops (1,348)</b><span>처음 수집 때 본 동성로 가게 전체. 새 가게인지 가리는 데 씀 · PK collect_id</span></li>
@@ -186,7 +186,7 @@ svg#wires { position: absolute; left: 0; top: 0; width: 1800px; height: 1200px; 
     </ul>
   </div>
 
-  <div class="note" style="left:44px; top:1010px; width:722px">
+  <div class="note" style="left:52px; top:1010px; width:856px">
     <b>혼밥 점수 함수</b> <code>honbap_score(ids)</code>: 넘긴 가게들 안에서 혼밥 후기 수 순위 8칸(8~1점) + 1인석 있으면 2점 = 10점 만점.<br>
     <b>사본</b>: 같은 내용을 SQLite 파일(<code>혼밥_동성로.db</code>)로 만들어 앱 서버 배포에 넣고, 추천은 이 사본을 읽습니다.
   </div>
@@ -194,7 +194,7 @@ svg#wires { position: absolute; left: 0; top: 0; width: 1800px; height: 1200px; 
   <!-- ===== 영역 B: 회원과 운영 ===== -->
   <div class="zone zB"><p class="zt">② 회원과 운영 · auth / app / private</p><p class="zs">구글 로그인 계정, 가입 동의, 관리자, 익명 이용 통계</p></div>
 
-  <div class="tb green" id="users" style="left:880px; top:170px; width:230px">
+  <div class="tb green" id="users" style="left:1043px; top:170px; width:273px">
     <div class="th"><b>auth.users</b><span>구글 계정 (10)</span></div>
     <table>
       <tr><td class="k"><span class="pk">PK</span></td><td class="n">id</td><td class="t">uuid</td></tr>
@@ -203,7 +203,7 @@ svg#wires { position: absolute; left: 0; top: 0; width: 1800px; height: 1200px; 
     </table>
   </div>
 
-  <div class="tb green" id="consents" style="left:816px; top:330px; width:196px">
+  <div class="tb green" id="consents" style="left:967px; top:330px; width:232px">
     <div class="th"><b>app.consents</b><span>동의 (10)</span></div>
     <table>
       <tr><td class="k"><span class="pk">PK</span><span class="fk">FK</span></td><td class="n">user_id</td><td class="t">uuid</td></tr>
@@ -215,7 +215,7 @@ svg#wires { position: absolute; left: 0; top: 0; width: 1800px; height: 1200px; 
     </table>
   </div>
 
-  <div class="tb green" id="admins" style="left:1022px; top:330px; width:160px">
+  <div class="tb green" id="admins" style="left:1212px; top:330px; width:190px">
     <div class="th"><b>private.admins</b><span>(4)</span></div>
     <table>
       <tr><td class="k"><span class="pk">PK</span><span class="fk">FK</span></td><td class="n">user_id</td><td class="t">uuid</td></tr>
@@ -224,7 +224,7 @@ svg#wires { position: absolute; left: 0; top: 0; width: 1800px; height: 1200px; 
     </table>
   </div>
 
-  <div class="tb green" id="events" style="left:816px; top:560px; width:362px">
+  <div class="tb green" id="events" style="left:967px; top:560px; width:429px">
     <div class="th"><b>app.events</b><span>이용 통계 (446) · 400일 뒤 자동 삭제</span></div>
     <table>
       <tr><td class="k"><span class="pk">PK</span></td><td class="n">event_id</td><td class="t">bigint</td></tr>
@@ -237,7 +237,7 @@ svg#wires { position: absolute; left: 0; top: 0; width: 1800px; height: 1200px; 
   </div>
 
   <!-- 다리: 가게 번호 짝 -->
-  <div class="tb warm" id="ids" style="left:816px; top:860px; width:362px">
+  <div class="tb warm" id="ids" style="left:967px; top:860px; width:429px">
     <div class="th"><b>가게 번호 짝 store_ids</b><span>앱 서버 파일</span></div>
     <table>
       <tr><td class="k"></td><td class="n">restaurant_id (가게 DB)</td><td class="t">MA0101…</td></tr>
@@ -249,7 +249,7 @@ svg#wires { position: absolute; left: 0; top: 0; width: 1800px; height: 1200px; 
   <!-- ===== 영역 C: 앱 저장소 ===== -->
   <div class="zone zC"><p class="zt">③ 앱 저장소 · public.kv (47) + Storage</p><p class="zs">kv 표는 칸 3개(key · value jsonb · updated_at). 아래 상자는 key 종류별로 풀어 그린 논리 구조</p></div>
 
-  <div class="tb purple" id="kuser" style="left:1226px; top:170px; width:176px">
+  <div class="tb purple" id="kuser" style="left:1453px; top:170px; width:209px">
     <div class="th"><b>user:</b><span>계정 (11)</span></div>
     <div class="desc">auth.users와 같은 구글 메일(해시)</div>
     <table>
@@ -259,7 +259,7 @@ svg#wires { position: absolute; left: 0; top: 0; width: 1800px; height: 1200px; 
     </table>
   </div>
 
-  <div class="tb purple" id="revoked" style="left:1418px; top:170px; width:166px">
+  <div class="tb purple" id="revoked" style="left:1681px; top:170px; width:197px">
     <div class="th"><b>revoked:</b><span>(8)</span></div>
     <table>
       <tr><td class="k"><span class="pk">PK</span></td><td class="n">revoked:메일 해시</td><td class="t"></td></tr>
@@ -267,7 +267,7 @@ svg#wires { position: absolute; left: 0; top: 0; width: 1800px; height: 1200px; 
     </table>
   </div>
 
-  <div class="tb purple" id="usage" style="left:1600px; top:170px; width:160px">
+  <div class="tb purple" id="usage" style="left:1897px; top:170px; width:190px">
     <div class="th"><b>usage:</b><span>AI 횟수 (10)</span></div>
     <table>
       <tr><td class="k"><span class="pk">PK</span></td><td class="n">usage:날짜:키</td><td class="t"></td></tr>
@@ -275,7 +275,7 @@ svg#wires { position: absolute; left: 0; top: 0; width: 1800px; height: 1200px; 
     </table>
   </div>
 
-  <div class="tb purple" id="diary" style="left:1226px; top:360px; width:236px">
+  <div class="tb purple" id="diary" style="left:1453px; top:360px; width:280px">
     <div class="th"><b>diary:&lt;uid&gt;</b><span>계정 일기장 (10)</span></div>
     <table>
       <tr><td class="k"><span class="pk">PK</span></td><td class="n">diary:u + 해시 20자</td><td class="t"></td></tr>
@@ -289,7 +289,7 @@ svg#wires { position: absolute; left: 0; top: 0; width: 1800px; height: 1200px; 
     </table>
   </div>
 
-  <div class="tb purple" id="fb" style="left:1520px; top:360px; width:240px">
+  <div class="tb purple" id="fb" style="left:1802px; top:360px; width:285px">
     <div class="th"><b>fb:</b><span>관리자에게 말하기 (1)</span></div>
     <table>
       <tr><td class="k"><span class="pk">PK</span></td><td class="n">fb:번호</td><td class="t"></td></tr>
@@ -298,7 +298,7 @@ svg#wires { position: absolute; left: 0; top: 0; width: 1800px; height: 1200px; 
     </table>
   </div>
 
-  <div class="tb purple" id="post" style="left:1226px; top:690px; width:236px">
+  <div class="tb purple" id="post" style="left:1453px; top:690px; width:280px">
     <div class="th"><b>dpost:&lt;uid&gt;:&lt;글&gt;</b><span>일기 글 (2)</span></div>
     <table>
       <tr><td class="k"><span class="pk">PK</span></td><td class="n">dpost:uid:글번호</td><td class="t"></td></tr>
@@ -311,7 +311,7 @@ svg#wires { position: absolute; left: 0; top: 0; width: 1800px; height: 1200px; 
     </table>
   </div>
 
-  <div class="tb purple" id="gtotals" style="left:1520px; top:560px; width:240px">
+  <div class="tb purple" id="gtotals" style="left:1802px; top:560px; width:285px">
     <div class="th"><b>diary:gtotals</b><span>가게 합계</span></div>
     <div class="desc">지운 일기·탈퇴한 사람의 별점·태그를 이름 없이 숫자로</div>
     <table>
@@ -322,7 +322,7 @@ svg#wires { position: absolute; left: 0; top: 0; width: 1800px; height: 1200px; 
     </table>
   </div>
 
-  <div class="tb purple" id="photos" style="left:1520px; top:800px; width:240px">
+  <div class="tb purple" id="photos" style="left:1802px; top:800px; width:285px">
     <div class="th"><b>Storage photos</b><span>사진 (4)</span></div>
     <table>
       <tr><td class="k"><span class="pk">PK</span></td><td class="n">32자 이름.jpg</td><td class="t"></td></tr>
@@ -331,7 +331,7 @@ svg#wires { position: absolute; left: 0; top: 0; width: 1800px; height: 1200px; 
     </table>
   </div>
 
-  <div class="list" style="left:1226px; top:972px; width:534px; border-color:var(--purple)">
+  <div class="list" style="left:1453px; top:972px; width:633px; border-color:var(--purple)">
     <h4 style="color:var(--purple)">그 밖의 키</h4>
     <ul>
       <li><b>ads (1)</b><span>광고 가게와 배너 (관리자 설정)</span></li>
