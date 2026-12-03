@@ -31,6 +31,31 @@
   .blk > h2:first-child { margin-top: 0; }
 }
 </style>
+<style>
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 8mm; align-items: start; break-inside: avoid; }
+.two .fig svg { max-width: 100% !important; width: 100% !important; height: auto; max-height: 112mm; }
+.two h3 { margin-top: 6px; }
+.two21 { display: grid; grid-template-columns: 1.7fr 1fr; gap: 7mm; align-items: start; break-inside: avoid; }
+.two21 > .blk:last-child { margin-top: 34px; }
+.fig.f21 svg { max-width: 100% !important; width: 100% !important; height: auto; max-height: 120mm !important; }
+.erdhead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; border-bottom: 2px solid var(--navy); margin-bottom: 3mm; }
+.erdhead h2 { border: 0; margin: 0; padding: 0 0 3px; }
+.erdhead h2 span { font-size: 15px; color: var(--gray); font-weight: 600; margin-left: 10px; }
+.erdhead p { margin: 0; font-size: 11px; color: var(--gray); }
+img.erdfull { display: block; width: 100%; height: 153mm; object-fit: contain; margin: 0 auto; }
+/* 여백 줄이기: 긴 표는 다음 쪽으로 이어지게(머리줄 반복, 줄은 안 잘림), 짧은 것만 한 덩어리로 */
+.blk { break-inside: auto !important; page-break-inside: auto !important; }
+.blk.keep { break-inside: avoid !important; page-break-inside: avoid !important; }
+tr { break-inside: avoid; page-break-inside: avoid; }
+thead { display: table-header-group; }
+h2, h3, .tname { break-after: avoid; page-break-after: avoid; }
+@media print {
+  h2 { margin-top: 14px; }
+  h3 { margin-top: 12px; }
+  .blk + .blk { margin-top: 2px; }
+  table.t { margin-bottom: 10px; }
+}
+</style>
 </head>
 <body>
 
@@ -166,19 +191,16 @@
 </div>
 
 <div class="page wide">
-<h2>2. ERD</h2>
-<div class="blk">
-<h3 style="margin:8px 0 4px">2-0. 전체 DB 설계도 (한 장)</h3>
-<div class="fig" style="padding:6px;margin:6px 0 4px"><img src="혼밥친구_DB설계도.png" alt="혼밥친구 DB 설계도" style="height:128mm;width:auto;max-width:100%;display:block;margin:0 auto"></div>
-</div>
-<p class="muted" style="font-size:12px;margin:4px 0 0">세 구역: <b>A 가게 DB</b>(남색) · <b>B 회원과 운영</b>(초록) · <b>C 앱 저장소 kv 논리 구조</b>(보라). 실선 = DB 외래키, 점선 = 앱 서버가 지키는 관계. 가운데 주황 점선은 가게 번호 짝(store_ids: 식당ID ↔ 앱 가게 번호). 아래 2-1~2-3은 구역별 ERD.</p>
+<div class="erdhead"><h2>2. ERD <span>2-0. 전체 DB 설계도 (한 장)</span></h2></div>
+<img class="erdfull" src="혼밥친구_DB설계도_169.png" alt="혼밥친구 DB 설계도">
 </div>
 
 <div class="page">
 
-<div class="blk">
+<div class="two21">
+<div class="blk keep">
 <h3>2-1. 가게 DB (honbap · taste)</h3>
-<div class="fig">
+<div class="fig f21">
 <pre class="mermaid">
 erDiagram
   restaurants ||--o{ evidence : "근거"
@@ -242,7 +264,7 @@ erDiagram
 </div>
 </div>
 
-<div class="blk">
+<div class="blk keep">
 <p><b>따로 서 있는 표</b>(가게와 선이 없는 표)는 일부러 떼어 둔 것입니다.</p>
 <table class="t">
   <tr><th style="width:22%">표</th><th>왜 따로 있나</th></tr>
@@ -253,8 +275,10 @@ erDiagram
   <tr><td class="k">restaurant_summary (보기)</td><td>가게 + 1인분 메뉴 + 혼밥 후기 수 + 1인석을 한 줄로 모은 보기. 앱이 쓰는 모양</td></tr>
 </table>
 </div>
+</div>
 
-<div class="blk">
+<div class="two">
+<div class="blk keep">
 <h3>2-2. 회원과 운영 (auth · app · private · Storage)</h3>
 <div class="fig">
 <pre class="mermaid">
@@ -288,10 +312,7 @@ erDiagram
 <p class="cap">그림 3. 회원과 운영. 이용 통계(<code>events</code>)는 계정과 잇지 않고 익명 방문자 번호로만 셉니다.</p>
 </div>
 </div>
-</div>
-
-<div class="page">
-<div class="blk">
+<div class="blk keep">
 <h3>2-3. 앱 저장소 (public.kv) — 논리 ERD</h3>
 <p>Supabase 화면에서 ERD를 뽑으면 <code>kv</code>는 선 없는 상자 하나(칸 3개)로만 보입니다. 아래는 그 안에 <b>실제로 어떤 데이터가 어떻게 이어져 있는지</b>를 키 규칙에서 풀어 그린 논리 ERD입니다.</p>
 <div class="fig">
@@ -344,6 +365,7 @@ erDiagram
   }
 </pre>
 <p class="cap">그림 4. 앱 저장소의 논리 구조. 실제로는 각 상자가 <code>kv</code> 표의 한 줄(키 + JSON)입니다.</p>
+</div>
 </div>
 </div>
 
@@ -456,7 +478,7 @@ erDiagram
 </table>
 </div>
 
-<div class="blk">
+<div class="blk keep">
 <h3>app.consents — 가입 동의 <small>(10줄)</small></h3>
 <table class="t">
   <tr><th style="width:22%">칸</th><th style="width:15%">형식</th><th style="width:16%">조건</th><th>설명</th></tr>
@@ -483,7 +505,7 @@ erDiagram
 </table>
 </div>
 
-<div class="blk">
+<div class="blk keep">
 <h3>private.admins — 관리자 명단 <small>(4줄)</small></h3>
 <table class="t">
   <tr><th style="width:22%">칸</th><th style="width:15%">형식</th><th style="width:12%">조건</th><th>설명</th></tr>
@@ -493,7 +515,7 @@ erDiagram
 </table>
 </div>
 
-<div class="blk">
+<div class="blk keep">
 <h3>public.kv — 앱 저장소 <small>(47줄)</small></h3>
 <table class="t">
   <tr><th style="width:22%">칸</th><th style="width:15%">형식</th><th style="width:12%">조건</th><th>설명</th></tr>
@@ -541,7 +563,7 @@ erDiagram
 </table>
 </div>
 
-<div class="blk">
+<div class="blk keep">
 <h3>예약 작업 (pg_cron)</h3>
 <table class="t">
   <tr><th style="width:28%">이름</th><th style="width:26%">언제 (한국 시각)</th><th>하는 일</th></tr>
@@ -568,7 +590,7 @@ erDiagram
 </div>
 
 <div class="page">
-<div class="blk">
+<div class="blk keep">
 <h2>6. 지금 구조의 한계와 다음 단계</h2>
 <table class="t">
   <tr><th style="width:24%">항목</th><th style="width:38%">지금</th><th>다음 단계</th></tr>
