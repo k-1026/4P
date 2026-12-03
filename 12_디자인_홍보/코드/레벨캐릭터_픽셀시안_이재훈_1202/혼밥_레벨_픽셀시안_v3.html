@@ -1,0 +1,1122 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>혼밥 레벨 픽셀 시안 (10단계)</title>
+
+<style>
+  :root{
+    --brand:#b8430f; --brand-dark:#8f3208; --brand-soft:#fdeee4;
+    --bg:#faf6f2; --line:#efe6de; --text:#2a211c; --sub:#8a7b70;
+    --px:"Pretendard","Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:"Pretendard","Apple SD Gothic Neo","Malgun Gothic",sans-serif;background:var(--bg);color:var(--text);padding:28px 20px 60px}
+  canvas{image-rendering:pixelated;display:block}
+  .wrap{max-width:1180px;margin:0 auto}
+  h1{font-family:var(--px);font-size:26px;color:var(--brand)}
+  .lead{color:var(--sub);font-size:13.5px;margin:8px 0 16px;line-height:1.6}
+  h2{font-family:var(--px);font-size:17px;margin:30px 0 12px}
+  .tg{font-family:var(--px);font-size:12px;border:2px solid var(--text);background:#fff;padding:6px 10px;box-shadow:3px 3px 0 var(--text);cursor:pointer;color:var(--text)}
+  .tg.on{background:var(--brand);color:#fff;border-color:var(--brand-dark);box-shadow:3px 3px 0 var(--brand-dark)}
+  .tg:active{transform:translate(2px,2px);box-shadow:1px 1px 0 var(--text)}
+
+  /* ===== 등급 색 ===== */
+  .t1{--tc:#a89584;--tcd:#6f5f52;--tbg:#f4eee7;--r1:#e9dfd3;--r2:#fff}
+  .t2{--tc:#b8733a;--tcd:#7a4518;--tbg:#f8eadb;--r1:#f3cf9e;--r2:#fff3e2}
+  .t3{--tc:#8c9cad;--tcd:#4f5e6e;--tbg:#eef3f8;--r1:#c9d6e4;--r2:#ffffff}
+  .t4{--tc:#d9a520;--tcd:#8a6406;--tbg:#fff5d6;--r1:#ffd84a;--r2:#fff8dc}
+  .t5{--tc:#2bb3b0;--tcd:#106b69;--tbg:#e3fbf9;--r1:#7ff5ef;--r2:#ffe27a}
+  .t6{--tc:#c9a227;--tcd:#5a4510;--tbg:#120d08;--r1:#ffd86b;--r2:#fff3c4}
+
+  /* ===== 무대 (짜라란 연출) ===== */
+  .stage{position:relative;overflow:hidden;display:grid;place-items:center;background:var(--tbg);isolation:isolate}
+  .stage > *{position:absolute}
+  .stage .glow{width:70%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,var(--r2) 0,var(--r1) 35%,transparent 70%);opacity:0}
+  .stage .rays,.stage .rays2{inset:-60%;opacity:0;
+    -webkit-mask-image:radial-gradient(circle,#000 18%,transparent 62%);mask-image:radial-gradient(circle,#000 18%,transparent 62%)}
+  .stage .ring{width:30%;aspect-ratio:1;border-radius:50%;border:4px solid var(--r1);opacity:0}
+  .stage .food{z-index:5;opacity:0}
+  .stage .shadow{z-index:4;opacity:0}
+  .stage .sfx{z-index:8;top:8%;font-family:var(--px);color:var(--tcd);white-space:nowrap;opacity:0;text-shadow:2px 2px 0 #fff}
+  .t6 .stage .sfx,.stage.t6 .sfx{color:#ffd86b;text-shadow:0 0 10px rgba(255,216,107,.55);letter-spacing:.18em;font-weight:700}
+  .stage .flash{inset:0;background:#fff;opacity:0;z-index:9;pointer-events:none}
+  .stage .bit{width:6px;height:6px;z-index:6;opacity:0}
+  .stage .sp{width:12px;height:12px;z-index:7;opacity:0}
+  .stage .sp::before,.stage .sp::after{content:"";position:absolute;background:var(--spc,#ffd84a)}
+  .stage .sp::before{left:4px;top:0;width:4px;height:12px}
+  .stage .sp::after{left:0;top:4px;width:12px;height:4px}
+  /* Lv.10 은빛 뚜껑 무대 */
+  .stage .spot{left:0;right:0;top:-5%;bottom:0;z-index:1;opacity:0;pointer-events:none;
+    background:linear-gradient(180deg,rgba(255,232,160,.05),rgba(255,232,160,.28) 70%,rgba(255,232,160,.4));clip-path:polygon(43% 0,57% 0,88% 100%,12% 100%)}
+  .stage .pool{width:80%;height:30%;bottom:4%;z-index:1;opacity:0;border-radius:50%;background:radial-gradient(ellipse,rgba(255,226,140,.55),rgba(255,226,140,0) 70%)}
+  .stage .cloche{z-index:6;opacity:0}
+  .stage .dust{width:3px;height:3px;background:#ffd86b;z-index:7;opacity:0;box-shadow:0 0 4px #ffd86b}
+  .stage .dust.s{width:2px;height:2px;background:#fff3c4}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  @keyframes rot{to{transform:rotate(360deg)}}
+  @keyframes rotr{to{transform:rotate(-360deg)}}
+  @keyframes tw{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.2;transform:scale(.5)}}
+  @keyframes idle{50%{transform:translateY(-3px)}}
+
+  /* ===== 연출 극장 ===== */
+  .theater{display:grid;grid-template-columns:1fr 260px;gap:16px;align-items:stretch}
+  @media (max-width:860px){.theater{grid-template-columns:1fr}}
+  .big{height:380px;border:4px solid var(--tc);box-shadow:6px 6px 0 var(--tcd)}
+  .side{background:#fff;border:3px solid var(--text);box-shadow:5px 5px 0 var(--text);padding:14px;display:flex;flex-direction:column;gap:10px}
+  .side .lvbtns{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+  .side .lvbtns button{font-family:var(--px);font-size:13px;padding:7px 0;border:2px solid var(--tc);background:#fff;color:var(--tcd);cursor:pointer}
+  .side .lvbtns button.on{background:var(--tc);color:#fff}
+  .side h3{font-family:var(--px);font-size:17px}
+  .side .fx{font-size:12px;color:var(--sub);line-height:1.7}
+  .side .fx b{color:var(--text)}
+
+  /* ===== 레벨 카드 ===== */
+  .grid{display:grid;grid-template-columns:repeat(5,1fr);gap:16px}
+  @media (max-width:1000px){.grid{grid-template-columns:repeat(3,1fr)}}
+  @media (max-width:640px){.grid{grid-template-columns:repeat(2,1fr)}}
+  .card{background:#fff;border:3px solid var(--tc);box-shadow:5px 5px 0 var(--tcd);cursor:pointer;position:relative}
+  .card:hover{transform:translate(-2px,-2px);box-shadow:7px 7px 0 var(--tcd)}
+  .card.sel{outline:3px dashed var(--brand);outline-offset:4px}
+  .card .stage{height:190px;border-bottom:3px solid var(--tc)}
+  .tier{position:absolute;left:0;top:0;z-index:10;font-family:var(--px);font-size:10.5px;color:#fff;background:var(--tc);padding:3px 7px 4px}
+  .lvno{position:absolute;right:6px;top:4px;z-index:10;font-family:var(--px);font-size:20px;color:var(--tcd);text-shadow:2px 2px 0 #fff}
+  .t6 .lvno{color:#ffd86b;text-shadow:2px 2px 0 #000}
+  .t6.card{box-shadow:5px 5px 0 var(--tcd),0 0 18px rgba(201,162,39,.45)}
+  .body{padding:10px 11px 12px}
+  .fname{font-family:var(--px);font-size:14.5px;white-space:nowrap}
+  .lname{font-size:11.5px;color:var(--sub);margin-top:2px}
+  .price{font-family:var(--px);font-size:15px;margin-top:8px;color:var(--tcd)}
+  .price small{font-size:10px;color:var(--sub);margin-left:3px}
+  .pbar{height:8px;background:#f1ebe5;margin-top:5px;position:relative}
+  .pbar i{position:absolute;left:0;top:0;bottom:0;background:var(--tc);background-image:repeating-linear-gradient(90deg,transparent 0 6px,rgba(255,255,255,.45) 6px 8px)}
+  .meter{display:flex;gap:2px;margin-top:8px}
+  .meter b{flex:1;height:6px;background:#eee4da}
+  .meter b.f{background:var(--tc)}
+
+  /* ===== 웹에 넣었을 때 ===== */
+  .prev{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}
+  @media (max-width:860px){.prev{grid-template-columns:1fr}}
+  .phone{background:var(--bg);border:1px solid var(--line);border-radius:22px;padding:18px 0;max-width:390px;width:100%;box-shadow:0 8px 30px rgba(0,0,0,.08)}
+  .mycard{margin:0 16px 12px;background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px}
+  .mc-h{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;font-weight:800;margin-bottom:8px}
+  .mc-h small{font-weight:400;color:var(--sub);font-size:11.5px}
+  .lvtitle{display:flex;align-items:center;gap:10px;font-size:19px;font-weight:800}
+  .lvtitle b{color:var(--brand)}
+  .lvbadge{font-family:var(--px);font-size:11px;background:#2a211c;color:#fff;padding:2px 6px}
+  .track{height:12px;background:#f4ece4;margin:12px 0 6px}
+  .tfill{height:100%;background:var(--brand);background-image:repeating-linear-gradient(90deg,transparent 0 8px,rgba(255,255,255,.35) 8px 10px)}
+  .tmeta{display:flex;justify-content:space-between;font-size:11.5px;color:var(--sub)}
+  .lvfoods{display:flex;align-items:center;justify-content:space-between;margin-top:12px;background:#faf5f0;border-radius:10px;padding:8px 6px}
+  .lvfoods canvas{filter:grayscale(1);opacity:.3}
+  .lvfoods canvas.got{filter:none;opacity:1}
+  .lvfoods canvas.now{transform:scale(1.3)}
+  .pf{display:flex;gap:10px;align-items:center;margin:0 16px 12px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px 12px;font-size:13px}
+  .pf .av{width:46px;height:46px;border-radius:50%;background:var(--brand-soft);display:grid;place-items:center;overflow:hidden}
+  .chip{font-family:var(--px);font-size:10.5px;padding:2px 6px;color:#fff;background:var(--tc)}
+  .lvup{background:rgba(42,33,28,.55);border-radius:22px;padding:30px 22px;max-width:390px;width:100%;display:grid;place-items:center}
+  .lvcard{background:#fff;border:3px solid var(--tc);box-shadow:6px 6px 0 var(--tcd);width:100%;text-align:center;padding:16px}
+  .lvcard .stage{height:210px;border:3px solid var(--tc)}
+  .lvtag{font-family:var(--px);font-size:24px;color:var(--brand);text-shadow:2px 2px 0 #f6c9a8;margin-top:8px}
+  .lvcard h3{font-size:17px;margin:6px 0 10px}
+  .chg{display:flex;align-items:center;justify-content:center;gap:10px;background:#faf5f0;padding:8px;margin-bottom:10px}
+  .chg .ar{font-family:var(--px);font-size:18px;color:var(--brand)}
+  .lvcard p{font-size:12.5px;color:#5b4d43;line-height:1.6;margin-bottom:12px}
+  .cta{width:100%;border:0;background:var(--brand);color:#fff;font-family:var(--px);font-size:14px;padding:12px;box-shadow:0 4px 0 var(--brand-dark);cursor:pointer}
+
+  /* ===== 가격 계단 ===== */
+  .stairs{display:flex;align-items:flex-end;gap:8px;height:250px;background:#fff;border:3px solid var(--text);box-shadow:5px 5px 0 var(--text);padding:16px 16px 0}
+  .st{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%}
+  .st .col{width:100%;background:var(--tc);border:2px solid var(--tcd);border-bottom:0;background-image:repeating-linear-gradient(0deg,transparent 0 10px,rgba(255,255,255,.25) 10px 12px)}
+  .st .v{font-family:var(--px);font-size:10.5px;color:var(--tcd);margin-bottom:3px;white-space:nowrap}
+  .axis{display:flex;gap:8px;padding:6px 16px 0;font-family:var(--px);font-size:10.5px;color:var(--sub)}
+  .axis span{flex:1;text-align:center}
+  table{border-collapse:collapse;width:100%;background:#fff;font-size:12.5px;margin-top:14px;border:2px solid var(--line)}
+  th,td{padding:7px 9px;border-bottom:1px solid var(--line);text-align:left}
+  th{background:#faf5f0}
+  td.n{text-align:right;font-variant-numeric:tabular-nums}
+  .warn{background:#fff8ec;border:1px solid #f3dfbf;padding:10px 12px;font-size:12.5px;line-height:1.6;margin-top:12px}
+  h1,h2,.tg,.tier,.lvno,.fname,.price,.sfx,.lvbadge,.chip,.lvtag,.cta,.side h3,.side .lvbtns button,.st .v,.axis{font-weight:800;letter-spacing:-.01em}
+  @media (prefers-reduced-motion:reduce){.stage *{animation:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>혼밥 레벨 픽셀 시안 · 10단계</h1>
+  <p class="lead">레벨이 오르면 음식 뒤 배경이 <b>"짜라란" 하고 펼쳐지며</b> 더 비싼 음식이 등장해요. 연출도 단계마다 한 칸씩 커져요.<br>
+  Lv.1은 톡 하고 나오기만 하고, Lv.10은 어두운 무대에 조명이 켜지고 은빛 뚜껑이 열리며 금박 한우 코스가 나와요. 카드나 버튼을 누르면 다시 재생돼요.</p>
+
+  <h2>▶ 연출 극장</h2>
+  <div class="theater">
+    <div class="stage big" id="big"></div>
+    <div class="side" id="side"></div>
+  </div>
+
+  <h2>▶ 10단계 한눈에 보기</h2>
+  <div class="grid" id="grid"></div>
+
+  <h2>▶ 우리 웹에 넣으면 (마이 탭 · 레벨업 창)</h2>
+  <div class="prev">
+    <div class="phone"><div class="pf" id="pf"></div><div class="mycard" id="my"></div></div>
+    <div class="lvup"><div id="lvup" style="width:100%"></div></div>
+  </div>
+
+  <h2>▶ 가격 계단</h2>
+  <div class="stairs" id="stairs"></div>
+  <div class="axis" id="axis"></div>
+  <table id="tbl"></table>
+  <div class="warn">
+    <b>지금 웹(1_앱/public/index.html)과 다른 점</b><br>
+    · 지금 순서: 삼각김밥 → 라멘 → 국밥 → 도시락 → 초밥 → <b>오므라이스</b> → 스테이크 → 대게 → 랍스터 → 파인다이닝<br>
+    · 오므라이스(6)가 초밥(5)보다 싸서 "점점 비싸지는" 느낌이 깨져요. 이 시안은 <b>김밥 · 돈가스 · 장어덮밥</b>을 넣고 라멘 · 도시락 · 오므라이스를 뺐어요.<br>
+    · 가격은 시안용 대략값이에요 (실제 가게 데이터 아님).
+  </div>
+</div>
+
+<script>
+window.SPRITES = window.SPRITES || {};
+window.SPRITES[1] = {
+  food: '삼각김밥',
+  palette: {"K":"#2a1a12","N":"#171512","D":"#17452f","W":"#fbfaf5","G":"#dedbd2","R":"#bf4c36"},
+  rows: [
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    ".....................KKKKKK.....................",
+    "..................KKKWWWWWWKKKK.................",
+    ".................KWWWWWWWWWWWWWK................",
+    "................KWWWWWWWWWWWWWWWK...............",
+    "...............KWWWWWWWWWWWWWWWWWK..............",
+    "..............KWWWWWWWWWWWWWWWWWWWK.............",
+    ".............KWWWWWWWWWWWWWWWWWWWWWK............",
+    "............KWWWWWWWWWWWWWWWWWWWWWWWK...........",
+    "............KWWWWWWWWWWWWWWWWWWWWWWWK...........",
+    "...........KWWWWWWWWWWWWWWWWWWWWWWWWWK..........",
+    "..........KWWWWWWWWWWWWWWWWWGWWWWWWWWWK.........",
+    ".........KWWWWWWWWWWWWWWWWWWWWWWWWWWWWWK........",
+    ".........KWWWWWWWWGWWWWWWWWWWWWWWWWWWWWK........",
+    "........KWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWK.......",
+    "........KWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWK......",
+    ".......KWWWWWWWWWWWWWWWWWWWWWWWWWWGWWWWWWK......",
+    ".......KWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWK.....",
+    "......KWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWK.....",
+    "......KWWWKKKWWWWWWWWWWWWWWWWWWWWWWWKKKWWWWK....",
+    ".....KWWWKDDDKKKKWWWWWWWWWWWWWWWKKKKDDDKWWWK....",
+    ".....KWKKDDDDDDDDKKWWWWGWWWWWWKKDDDDDDDDKKWWK...",
+    "....KWKDDDNNNNNNNDDKKWWWWWWWKKDDNNNNNNNDDDKWK...",
+    "....KKDDDNNNNNNNNNNDDKKKKKKKDDDNNNNNNNNNDDDKK...",
+    "....KKDNNNNNNNNNNNNNNDDDDDDDDNNNNNNNNNNNNDDKK...",
+    "....KKDDNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNDDKK...",
+    "....KKDDNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNDDKK...",
+    "....KKRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRKWK...",
+    "....KWRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRKWK...",
+    "....KWRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRKWK...",
+    "....KWKDNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNDKWK...",
+    ".....KKDNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNDDKK....",
+    ".....KWKDNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNDDKWK....",
+    "......KWKDNNNNNNNNNNNNNNNNNNNNNNNNNNNNDDKWK.....",
+    "......KWKDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDKWK.....",
+    ".......KWKDDDDDDDDDDDDDDDDDDDDDDDDDDDDDKWK......",
+    ".......KWWKKKKKKKKKKKKKKKKKKKKKKKKKKKKKWWK......",
+    "........KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK.......",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................"
+  ]
+};
+window.SPRITES[2] = {
+  food: '김밥',
+  palette: {"K":"#2a1a12","N":"#28221d","S":"#b9b7b0","G":"#e7e3d9","W":"#fbfaf5","R":"#bd6242","C":"#f1c66c","L":"#67824a","D":"#75432d"},
+  rows: [
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    ".............KKKKKKKKKKKKKKKKKKKKKKK............",
+    "............KSSSSSSSSSSSSSSSSSSSSSSSK...........",
+    "..........KKSSKKKKKKKKKKKKKKKKKKKKKSSKK.........",
+    ".........KKKKKKGGGGGKKKNNNKKKGGGGGKKKKKK........",
+    "........KKKNNNKKKGGKKNKKKKKNKKGGKKKNNNKKK.......",
+    ".......KKNKKKKKNKKGKNKKWWWKKNKGKKNKKKKKNKK......",
+    ".......KNKKWWWKKNKKKKKWWWWWKKKKKNKKWWWKKNK......",
+    "......KKKKWWWWWKKKKNKWWRWCWWKNKKKKWWWWWKKKK.....",
+    "......KNKWWRWCWWKNKNKWRRRWWWKNKNKWWRWCWWKNK.....",
+    "......KNKWRRRWWWKNKNKWWRLWWWKNKNKWRRRWWWKNK.....",
+    "......KNKWWRLWWWKNKKKKWWWWWKKKKNKWWRLWWWKNK.....",
+    "......KKKKWWWWWKKKKKNKKWWWKKNKKKKKWWWWWKKKK.....",
+    ".....KSKNKKWWWKKKKKKKNKKKKKNKKKKKKKWWWKKNKSK....",
+    ".....KSKKNKKKKKKKNNNKKKNNNKKKNNNKKKKKKKNKKSK....",
+    ".....KSKKKKNNKKNKKKKKNKKKKKNKKKKKNKKNNKKKKSK....",
+    "......KSKGKKKKNKKWWWKKNKGKNKKWWWKKNKKKKGKSK.....",
+    "......KSKGGGKKKKWWWWWKKKKKKKWWWWWKKKKGGGKSK.....",
+    "......KSSKGGKNKWWRWCWWKNKNKWWRWCWWKNKGGKSSK.....",
+    "......KSSKGGKNKWRRRWWWKNKNKWRRRWWWKNKGGKSSK.....",
+    ".......KSSKGKNKWWRLWWWKNKNKWWRLWWWKNKGKSSK......",
+    ".......KSSSKKKKKWWWWWKKKKKKKWWWWWKKKKKSSSK......",
+    "........KSSSKKNKKWWWKKNKKKNKKWWWKKNKKSSSK.......",
+    ".........KSSSKKNKKKKKNKKSKKNKKKKKNKKSSSK........",
+    "..........KSSSKKKNNNKKKSSSKKKNNNKKKSSSK.........",
+    "...........KKKKKKKKKKKKKKKKKKKKKKKKKKK..........",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................"
+  ]
+};
+window.SPRITES[3] = {
+  food: '돼지국밥',
+  palette: {"K":"#2a1a12","N":"#292322","B":"#48413c","C":"#a85834","M":"#e4c69a","L":"#7a9a51","G":"#b5d0cf","W":"#fbfaf5"},
+  rows: [
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "...................G............................",
+    "..................G....G........................",
+    ".................G.....G.......G................",
+    ".................G......G......G................",
+    ".................G.............G................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "..................KKKKKKKKKKKKK.................",
+    "..............KKKKKKKKKKKKKKKKKKKKK.............",
+    "...........KKKKKKKKKKKKKKKKKKKKKKKKKKK..........",
+    ".........KKKKKKKKKKKMMMMMMMKCCCCKKKKKKKK........",
+    "........KKKKKMMKLLCCKMMMMMKCCCCCKLLMKKKKK.......",
+    ".......KKKKMMMLLCCCLLKKKKKKCCCCLLMMMMMKKKK......",
+    "......KKKKMMLLKCCLLKMKCCCCKKKLLKMMMMMMMKKKK.....",
+    ".....KKKWKKMMMMLLKKKKKKCCCKLLMMMMMMMMMKKWKKK....",
+    ".....KBKKWKKKMLMMMKCCCCKCKMMMMMMMMMMKKKWKKBK....",
+    "....KKBBKWWWKKKKKKCCCCCKKKMMMMMKKKKKKWWWKBBKK...",
+    "....KKBBBKKWWWWWWKCCCCKKKKKKKKKKWWWWWWKKBBBKK...",
+    "....KKKBBBKKKKWWWWKKKKKWWWWWWWWWWWWKKKKBBBKKK...",
+    "....KNKBBBBBBKKKKKWWWWWWWWWWWWWKKKKKBBBBBBKNK...",
+    "....KKNKBBBBBBBBBKKKKKKKKKKKKKKKBBBBBBBBBKNKK...",
+    ".....KNNKKBBBBBBBBBBBBBBBBBBBBBBBBBBBBBKKNNK....",
+    ".....KKNNKKKNBBBBBBBBBBBBBBBBBBBBBBBNKKKNNKK....",
+    "......KKNNNKKNBBBBBBBBBBBBBBBBBBBBBNKKNNNKK.....",
+    ".......KKKNNNNNKKKKBBBBBBBBBBBKKKKNNNNNKKK......",
+    ".........KKKNNNNNNKKKKKKKKKKKKKNNNNNNKKK........",
+    "...........KKKNNNNNNNNNNNNNNNNNNNNNKKK..........",
+    "..............KKKKNNNNNNNNNNNNNKKKK.............",
+    "..................KKKKKKKKKKKKK.................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................"
+  ]
+};
+window.SPRITES[4] = {
+  food: '돈가스 정식',
+  palette: {"K":"#2a1a12","W":"#ffffff","G":"#d8d2ca","N":"#2a1a12","B":"#d99236","T":"#eab452","C":"#f0c060","L":"#a7cc6a","R":"#5a2e14","D":"#b8741f","A":"#dff0bb","M":"#f6e3bf","U":"#b56f1d","Y":"#f6d34b"},
+  rows: [
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "....................TTTTTTTTTTTTTTTTTTTTTT......",
+    "...................NBBBBRRBCBBRRBBRRBBBBRRN.....",
+    ".........NNNNNNN..NRRBBBBRRRRRRBBBBRRRRRRBBN.RR.",
+    ".......NNNAAAAANNNNBBRRRRBBBBBMRRRRBMBBBDRRRR...",
+    "......NNAAALLAAAANNBBRRBMBBRRBMDBBBBMBBBBBBN....",
+    ".....NAALLLAAALLAANBBBBRRRRBBBMBBBBBMBBBBBBN....",
+    "....NNALAAAAALAAAANBBBBBMBBBBBMBBBBBMBBBBCBN....",
+    "....NAAAAAAAAAAAAANBBDBBMBBBBBMBBCBBMBBBBBBN....",
+    "....NAAAALLAALLAAANBBBBBMBCBBBMBBBBBMBBBBBBN....",
+    "....NAAALAAALAAALLNBBBBBMBBBBBMBBBBBMBBCBBBNG...",
+    "....NNAAAAAAAAALAANBBBBBMBBBBDMBBBBBMBBBBBBNG...",
+    "...GWNAAAAALLAAAAANBBBCBBBBBBBBBBBBDBBBBBBBNWG..",
+    "...GWWNNAALAAAAAANNNUUUUUUUUUUUUUUUUUUUUUUNWWG..",
+    "..GWWWWNNNAAAAANNNWWNNNNNNNNNNNNNNNNNNNNNNWWWWG.",
+    "...GWWWWWNNNNNNNWWWWWWWWWWWWWWWWWWWWWWWWWWWWWG..",
+    "...GWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWG..",
+    "....GWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWG...",
+    "....GGWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWGG...",
+    ".....GGWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWYYWGG....",
+    ".......GGWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWGG......",
+    ".........GGWWWWWWWWWWWWWWWWWWWWWWWWWWWGG........",
+    "...........GGGGWWWWWWWWWWWWWWWWWWWGGGG..........",
+    "...............GGGGGGGGGWGGGGGGGGG..............",
+    "........................G.......................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................"
+  ]
+};
+window.SPRITES[5] = {
+  food: '모둠 초밥',
+  palette: {"K":"#2a1a12","D":"#94683a","B":"#c99a5e","T":"#e0b77c","W":"#fbfaf5","O":"#f2894a","R":"#c8283a","S":"#f6cf3a","N":"#1f2a22","G":"#ece6d8","L":"#8cc04a","P":"#ffd6b8","H":"#e65a66","Q":"#f39a6b","E":"#ffffff","C":"#d9412b","I":"#f4b7c0","V":"#b5854c"},
+  rows: [
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "........KKKK......KKKK......KKKK......KKKK......",
+    ".......KOOOOK....KHHHHK....KQQQQK....KNNSSK.....",
+    "......KOOPOOOK..KRRRRRRK..KEEEEEEK..KSNNSSSK....",
+    "......KOPOOPPK..KRRRRRRK..KQQQQQQCK.KSNNSSSK....",
+    "......KOPOPOPK..KRRRRRRK..KEEEEEECK.KSNNSSSK....",
+    "......KPOOPPOK..KRRRRRRK..KQQQQQQCK.KSNNSSSK....",
+    ".....KKKKPKKKK.KKKKKKKKK.KKKKKKKKK.KKKNNKKKK....",
+    ".....KWWWWWWWK.KWWWWWWWK.KWWWWWWWK.KWWNNWWWK....",
+    ".....KWWWWWWWK.KWWWWWWWK.KWWWWWWWK.KWWNNWWWWK...",
+    "...KKLLLWWWWWK.KWWWWWWWK.KWWWWWWWK.KWWNNWWKIIK..",
+    "....KLKKKKKKKK.KKKKKKKKK.KKKKKKKKK.KKKKKKKKIK...",
+    "....KKK......K.K.......K.K.......K.K......KKK...",
+    "...KTTTKKKKKKTKTKKKKKKKTKTKKKKKKKTKTKKKKKKTTK...",
+    "...KBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBK...",
+    "...KBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBK...",
+    "...KVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVK...",
+    "...KBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBK...",
+    "...KKKKVVVVKKKKKKKKKKKKKKKKKKKKKKKKKKKKKVVVVK...",
+    ".......KDDK.............................KDDK....",
+    ".......KDDK.............................KDDK....",
+    ".......KKKK.............................KKKK....",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................"
+  ]
+};
+
+</script>
+<script>
+window.SPRITES = window.SPRITES || {};
+
+window.SPRITES[6] = {
+  food: "장어덮밥",
+  palette: {
+    "K": "#2a1a12",
+    "B": "#1c1414",
+    "b": "#3a2a2a",
+    "R": "#b3261e",
+    "W": "#fbfaf5",
+    "E": "#7a3a12",
+    "H": "#b86a2c",
+    "G": "#3f1c06",
+    "S": "#fff2d8",
+    "P": "#6fae3c",
+    "Y": "#d4a640",
+    "C": "#c58a4a"
+  },
+  rows: [
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "...................................KKKKK........",
+    "...................................KCKCKK.......",
+    "...................................KKCKCKK......",
+    "....................................KKCKCKK.....",
+    ".....................................KKCKCKK....",
+    "......................................KKCKCKK...",
+    "..........KKKKK......KKKKK......KKKKK..KKCKCKK..",
+    ".......KKKKSSEKKKKKKKKSSEKKKKKKKKSSEKKKKKKCKCKK.",
+    ".......KHHGHHHGHHHKHHGHHHGHHHKHHGHHHGHHHKKKCKCKK",
+    ".......KHHGHHHGHHHKHHGHHHGHHHKHHGHHHGHHHKKKKCKCK",
+    ".......KHHHGHGHHHHEHHHGHGHHHHEHHHGHGHHHHEK.KKCKK",
+    ".......KEEHGHGEEEEEEEHGHGEEEEEEEHGHGEEEEEK..KKCK",
+    ".......KEEPEGEEEEEEEEPEGEEEEEEEEPEGEEEEEEK...KKK",
+    "....KKKKEEEEGEEEEEEEEEEGEEEEEEEEEEGEEEEEEKKK....",
+    "....KBBBEEEGEGEEPEEEEEGEGEEPEEEEEGEGEEPEEBBK....",
+    "....KBBBBEEGEGEEEEBBEEGEGEEEEBBEEGEGEEEEBBBK....",
+    "....KBBRRREEEEEEERRRREEEEEEERRRREEEEEEERRBBK....",
+    "....KBBRWWWWWEWWWWWWWWWWEWWWWWWWWWWEWWWWRBBK....",
+    "....KBBRWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWRBBK....",
+    "....KBBRWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWRBBK....",
+    "....KbBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBK....",
+    "....KbBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBK....",
+    "....KYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYK....",
+    "....KbBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBK....",
+    "....KbBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBK....",
+    "....KbBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBK....",
+    "....KbBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBK....",
+    "....KbBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBK....",
+    "....KbBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBK....",
+    "....KbBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBK....",
+    "....KbBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBK....",
+    "....KbBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBK....",
+    "....KYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYK....",
+    "....KbBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBK....",
+    "....KbBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBK....",
+    "....KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK....",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+  ]
+};
+
+window.SPRITES[7] = {
+  food: "한우 스테이크",
+  palette: {
+    "K": "#2a1a12",
+    "W": "#f7efe1",
+    "w": "#d6cbbb",
+    "I": "#24272a",
+    "i": "#44484a",
+    "S": "#74797a",
+    "s": "#a8ada8",
+    "G": "#d5a643",
+    "g": "#f2cf69",
+    "U": "#9e5433",
+    "u": "#b97548",
+    "T": "#a63342",
+    "t": "#db6471",
+    "P": "#ef9ca0",
+    "p": "#ffd4ca",
+    "L": "#51804b",
+    "l": "#87b965",
+    "H": "#fffdf1",
+    "Y": "#f2bd49",
+    "B": "#6d3728",
+    "b": "#8f5134",
+    "C": "#e6d5b5",
+    "c": "#bba57d"
+  },
+  rows: [
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    ".......KKKKKK.KKK...............................",
+    ".......KlLLLKKKLK...............................",
+    ".......KKllLLLLKK...............................",
+    ".......KlLLlLKKLK...............................",
+    ".......KKllLLLLKK.............KKKK..............",
+    ".......KlKLlLLLLKKKKKK........KHgK..............",
+    ".......KKllLLLLKKKuHHKKKKK....KKKK..............",
+    "........KKKlLLLLuHHuuUUUBKKKKKKKKK..............",
+    "..........KKLLLLuuuuuUUUbbbKUUpUKKKKKK..........",
+    ".......KKKKKKLLLuuuuUUbbbbbKUUPKUUpUKKKKKK......",
+    ".......KHgKKKBuuuuUUbbbbbbbKUUUKUUPKUUpUKKKK....",
+    ".......KKKIIKKBBBUbbbbbbbbBKKKUKUUHKUUPPHgKK....",
+    "......KKKIIIiKBBBBbbbbbbBBBKKKKKHHHHHUUUUUKK....",
+    ".....KKKIIiiiKKKBBbbbbBBBKKKsKKCCCHCCCUUUUKK....",
+    "...KKKKKKIiiSSKYKKKKBKKKKKKsssssCCCCCKKKKKKKKK..",
+    ".KKKKKKKKiiiiSYHYKKKKKKKKssssssssSCSiKKKKKKKKKKK",
+    ".KKKKKKKKIiiiYYYYYssKssssssssssSSSSiiiiIKKKKKKKK",
+    ".KKKKKKKIIiiiiYYYSSSSSSSsSSSSSSSSSiiiiiIIKKKKKKK",
+    ".KKKKKKIIIIIiiiYiSSSSSSSSSSSSSSSiiiiiIIIIIKKKKKK",
+    ".KKKKKKKIIIIIiiiiiiiiiiiSiiiiiiiiiiiIIIIIKKKKKKK",
+    "....KKKKKIIIIIIIiiiiiiiiiiiiiiiiiIIIIIIIKKKKK...",
+    "...KKUUKKKIIIIIIIIIIIIIIiIIIIIIIIIIIIIIKKKUUKK..",
+    "...KUUUUUKKKKIIIIIIIIIIIIIIIIIIIIIIIKKKKUUUUUK..",
+    "...KBUUUUUKKKKKKIIIIIIIIIIIIIIIIIKKKKKKUUUUUBK..",
+    "...KKBBUUUUUUKKKKKKKKKKKIKKKKKKKKKKKUUUUUUBBKK..",
+    "....KKBBBBBUUUUUKKKKKKKKKKKKKKKKKUUUUUBBBBBKK...",
+    ".....KKKBBBBBBBBBBBBBBBBKBBBBBBBBBBBBBBBBKKK....",
+    ".......KKKKKBBBBBBBBBBBBBBBBBBBBBBBBBKKKKK......",
+    "...........KKKKKKKKKKKKKBKKKKKKKKKKKKK..........",
+    ".......................KKK......................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+  ]
+};
+
+window.SPRITES[8] = {
+  food: "대게",
+  palette: {
+    "K": "#2a1a12",
+    "S": "#89959b",
+    "s": "#c1c9c9",
+    "W": "#eef1e9",
+    "w": "#d6ddd9",
+    "G": "#e8c761",
+    "g": "#fff09a",
+    "R": "#a93236",
+    "r": "#d84b46",
+    "D": "#76282d",
+    "O": "#ef8067",
+    "o": "#ffb19a",
+    "C": "#fff4cd",
+    "c": "#f6d84f",
+    "L": "#477b48",
+    "l": "#8fb55f",
+    "H": "#fffdf4",
+    "B": "#3b5361",
+    "b": "#6d8992",
+    "P": "#edcdb8"
+  },
+  rows: [
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "...KKKKK.................................KKKKK..",
+    "...KDDDKKK.............................KKKDDDK..",
+    "...KDrDDDKKK.........................KKKDDDrDK..",
+    "...KDDrrDDDKKK.........KKK.........KKKDDDrrDDK..",
+    "...KKDDDrrRPRKKK...KKKKKRKKKKK...KKKRPRrrDDDKK..",
+    "....KKKDDDPPPRRKK.KKDRRRrRRRDKK.KKHoPPPDDDKKK...",
+    "......KKKDRPRRRRKKKRRrrrrrrrRRKKKRRRRPRDKKK.....",
+    "..KKKKKKKKKRRRRRRKRHoOOOOOOOHoRKRRRRRRKKKKKKKKK.",
+    "..KDDDDKKKKKKRRRRDROOOOOOOOOOrRDRRRRKKKKKKDDDDK.",
+    "..KDrrDDDDKKKKRRRDrOOHOOOOOOOrrDRRRKKKKDDDDrrDK.",
+    "..KDDDrrrRPRRRRRRRRrrrrrrrrorrRRRRRRRRPRrrrDDDK.",
+    "..KKKDDDDPPPRRRRDDRrrrrrrrrrrrRDDRRRRPPPDDDDKKK.",
+    "....KKKKDRPRRRRRRDRRRrrrrrrrRRRDRRRRRRLLLKKKK...",
+    ".......KHoKKKRRRRDRRRRRRrRRRRRRDRRRRKLLLLK......",
+    ".......KKKKKSRRRRDDRRRRRRRRRRRDDRLSSSLLLLKK.....",
+    "....KKKKSDRPRRRRRRDDDRRRRRRRDDDRRRLLLLLLSlKKK...",
+    "...KKSDDDDPPGRRRRRRDDDDDRDDDDDRRRRRRLLLllWSSKK..",
+    "..KKDDDrrrGGcGGRRRRRDDDDDDDDDRRRRRRLLLlDDDDWSKK.",
+    "..KSDrrDDGccccHGRRRRssssDssssRRRRRsLLLLrrrDDDSK.",
+    "..KKDDDDGcccHHccGRRsssssssssssRRRRRLLLDDDDrrDKK.",
+    "...KKSSSSGHHcccGRSSSSSSSsSSSSSSRRRPRSSSSSDDDDK..",
+    "....KKKKSSGGcGGRSSSSSSSSSSSSSSSSRPPPDSSSSKKKKK..",
+    ".......KKDDrGDDSSSSSSSSSSSSSSSSSSRPrDDDKKK......",
+    ".......KDDrDDDKKKKKKKKKKSKKKKKKKKKDDrrDDKK......",
+    ".......KDrDDKKK........KKK.......KKDDDrDDK......",
+    ".......KDDDKK.....................KKKDDrDK......",
+    ".......KKKKK........................KKDDDK......",
+    ".....................................KKKKK......",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+  ]
+};
+
+window.SPRITES[9] = {
+  food: "랍스터",
+  palette: {
+    "K": "#1c1a18",
+    "G": "#d9ae3a",
+    "g": "#f2d675",
+    "H": "#fff1b8",
+    "R": "#c8321e",
+    "D": "#8e1e10",
+    "O": "#e8553a",
+    "A": "#a82816",
+    "L": "#f6dd3a",
+    "Y": "#e0b020",
+    "P": "#5fb04a"
+  },
+  rows: [
+    "................................................",
+    "........KKK.....................................",
+    "........KAK.....................................",
+    "..KKK...KAK.....................................",
+    "..KAK...KAKK....................................",
+    "..KAKK..KKAK....................................",
+    "..KKAK...KAK....................................",
+    "...KAKK..KAK....................................",
+    "...KKAK..KAK....................................",
+    "....KAK..KAK....................................",
+    "....KAKK.KAKK...................................",
+    "....KKAK.KKAK...................................",
+    ".....KAK..KAK...................................",
+    ".....KAKK.KAK...................................",
+    ".....KKAK.KAK...................................",
+    "......KAKKKAKK..................................",
+    "......KKAKKKAK..................................",
+    ".......KAK.KAK..................................",
+    ".......KAKKKAK..................................",
+    ".......KKAKKAK..................................",
+    "........KAKKAK..................................",
+    "........KAKKAKK..KKK............................",
+    "........KKAKKAKKKKRKKKKKKKKKKK..............KKKK",
+    ".........KAKKARRRORRRRRKKOOOOKKKKKKKKK......KRRR",
+    ".........KKAKAOOOOOOOORRKRRRROOOOOOOOKKKKK.KKRDR",
+    "..........KAOOOOOOOOOOORRRRRRRRRRRRRROOOOKKKRRRR",
+    "....KKK...KOOKOOOOOOOOOORRRRRRRRRRRRRRRRROOORRDR",
+    "..KKKRKKK.KROOOOOOOOOOORRRRRRRRRRRRRRRRRRRRRRDRR",
+    ".KKRRRRRKKKRROOOOOOOOORRRRRRRRRRRRRRRRRRRRRRRRRR",
+    ".KRRRRRRRKRRRRRRRORRRRRRRRRRRRRRRRRRRRRRRRRRDRRR",
+    ".KRRRDRRRKKRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRDRRR",
+    "KKRDDRDDRKKRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRDRR",
+    "KRDRRRRRDRKRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRDRR",
+    "KKRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRDKKKKKKRRDR",
+    ".KRRRRRRRRRRRRRRRRRRRRRRgRRRRRRRRDGGGGGGGKKKKRDR",
+    ".KRRRRRRRRRRRgRRRRRRRRAggAgggggggggPgGGGGGGGKRRR",
+    ".KKRRRRRRRRggggRARRAgggAggAgggggggPgPgYggGGGGKKK",
+    ".KKGGRRRRgRgggRRRARgAggAggAgggggggggYYLYYggGGGKK",
+    ".KGGGgggRRDRRgRRRAggAggggggggggggggYLLLLLYggGGGK",
+    ".KKGGGgRDDRDDRRRRgggggggggggggggggggYYLYYggGGGKK",
+    "..KKGGRDRRRRRDRRRgggggggggggggggggggggYggGGGGKK.",
+    "...KKGGRRRRRRRRRgggggggggggggggggggggGGGGGGGKK..",
+    "....KKKKRRRRRGGGGGGGGGGGgGGGGGGGGGGGGGGGGKKKK...",
+    ".......KKKRKGGGGGGGGGGGGGGGGGGGGGGGGGKKKKK......",
+    ".........KKKKKKKKKKKKKKKGKKKKKKKKKKKKK..........",
+    "................................................",
+    "................................................",
+    "................................................",
+  ]
+};
+
+window.SPRITES[10] = {
+  food: "파인다이닝",
+  palette: {
+    "K": "#2a1a12",
+    "G": "#c9a227",
+    "H": "#f3d77a",
+    "g": "#8a6a12",
+    "W": "#fbf8f2",
+    "I": "#efe9df",
+    "B": "#6b3418",
+    "b": "#8a4a22",
+    "R": "#e58f8f",
+    "r": "#c9505e",
+    "M": "#f6d4d8",
+    "Y": "#ffd84a",
+    "y": "#fff1a8",
+    "T": "#2a2320",
+    "t": "#4a3f3a",
+    "C": "#1d1d2a",
+    "c": "#3a3a52",
+    "S": "#6b1a2e",
+    "O": "#e0a33a",
+    "L": "#5fb04a",
+    "l": "#8fd16a",
+    "A": "#b87b30",
+    "a": "#f0c65a",
+    "P": "#9b3d52",
+    "p": "#ed8996",
+    "D": "#713b32",
+    "d": "#9b5749",
+    "X": "#fffdf8",
+    "Q": "#3e1a0c"
+  },
+  rows: [
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    ".................................KKK............",
+    ".............................KKKKKLK............",
+    ".............................KLKKLKK............",
+    ".............................KKLKLlK............",
+    "..............................KKllKK............",
+    "..............................KLKKK.............",
+    ".............KKKKKKKKKKKKKKKKKKLKKKK............",
+    ".............KBbbbbBbbbbBbbbbBLbbbBK............",
+    ".............KBRRrrBRRrrBRRrrBRRrrBK............",
+    "............KKBRRyYBRRrrBRRyYBRRrrBK............",
+    "............KBRMrYYRtTTBRMrYYRMrrBKK............",
+    "............KBRRrrQRTTTQRRrrQRRrrBK.............",
+    "...........KKBRRrrQRTTTQRRrrQRRrrBK.............",
+    "...........KBRRrMBQRrrBQRrMBQRrrBKKKKK..........",
+    ".......KKKKKBRRrrBQRrrBQRrrBQRrrBGGGGKKKKK......",
+    "....KKKKGGGGBBBBBBQBBBBQBBBBQBBBBGGGGGGGGKKKK...",
+    "...KKGGGGGHHHHHHWWWWWWWWWWWWWWWWWHHHHHWGGGGGKK..",
+    "..KKGGGHHHWWWWWWIIIIIIIIIIIIIIIIIWWWSWHHHWGGGKK.",
+    ".KKGGGWWWWcYCIIIIIIIIIIIIIIIIIIIIIISSSWSWWWGGGKK",
+    ".KGGGWXWWCCCcCIIIIIIIIIIIIIIIIIIIIIISISSOXWWGGGK",
+    ".KgGGGWWWWCCCIIIIIIIIIIIIIIIIIIIIIIIIWWSWSWGGGgK",
+    ".KKgGGGWWWWWWWWWIIIIIIIIIIIIIIIIIWWWWWWWWWOGGgKK",
+    "..KggGGGGGWWWWWWWWXWWWWWWWWWWXWWWWWWWWWGGGGGggK.",
+    "..KKKggggggGGGGGWWWWWWWWWWWWWWWWWGGGGGggggggKKK.",
+    "....KKggggggggggGGGGGGGGGGGGGGGGGggggggggggKK...",
+    ".....KKKKgggggggggggggggGgggggggggggggggKKKK....",
+    "........KKKKKgggggggggggggggggggggggKKKKK.......",
+    "................................................",
+    "................................................",
+    "................................................",
+  ]
+};
+
+window.SPRITE_CLOCHE = {
+  food: "은빛 뚜껑",
+  palette: {
+    "K": "#2a1a12",
+    "S": "#f4f6f8",
+    "s": "#dde2e8",
+    "M": "#b9c1ca",
+    "D": "#7d8792",
+    "d": "#4f5862",
+    "W": "#ffffff",
+    "G": "#9aa3ad",
+    "Y": "#c9a227",
+    "H": "#c9cfd6"
+  },
+  rows: [
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    ".......................WW.......................",
+    "......................DHHD......................",
+    "......................DDDD......................",
+    "......................DDDD......................",
+    "................................................",
+    "................................................",
+    ".......................MD.......................",
+    "......................MMDD......................",
+    ".................W...MMMDDD.....................",
+    ".................W..MMMMDDDD....................",
+    "..............W..W.sMMMMDDDDD...................",
+    "..............W..WssMMMMDDDDDDd.................",
+    "..............WSSWssMMMMDDDDDDddd...............",
+    ".............SWSSWssMMMMDDDDDDddddd.............",
+    "...........SSSWSSWssMMMMDDDDDDddddddd...........",
+    "..........SSSSWSSWssMMMMDDDDDDdddddddd..........",
+    ".........SSSSSWSSWssMMMMDDDDDDddddddddd.........",
+    "........SSSSSSWSSWssMMMMDDDDDDdddddddddd........",
+    "........SSSSSSWSSWssMMMMDDDDDDdddddddddd........",
+    ".......SSSSSSSWSSWssMMMMDDDDDDddddddddddd.......",
+    ".......SSSSSSSWSSWssMMMMDDDDDDddddddddddd.......",
+    ".......SSSSSSSWSSWssMMMMDDDDDDddddddddddd.......",
+    ".......SSSSSSSWSSSssMMMMDDDDDDddddddddddd.......",
+    ".......SSSSSSSWSSSssMMMMDDDDDDddddddddddd.......",
+    ".......SSSSSSSSSSSssMMMMDDDDDDddddddddddd.......",
+    ".......SSSSSSSSSSSssMMMMdDDDDDddddddddddd.......",
+    ".......SSSSSddddddddddddGdddddddddddddddd.......",
+    "........YYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYY.......",
+    ".......dGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGd......",
+    "........dsssssssssssssssssssssssssssssssd.......",
+    "............ddddddddddddGdddddddddddd...........",
+    "........................d.......................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+    "................................................",
+  ]
+};
+
+</script>
+<script>
+/* ================= 레벨 정보 ================= */
+const LV=[
+ {food:'삼각김밥',name:'혼밥 새싹',price:1500,tier:1},
+ {food:'김밥',name:'혼밥 입문자',price:4000,tier:1},
+ {food:'돼지국밥',name:'혼밥 러너',price:9000,tier:2},
+ {food:'돈가스 정식',name:'혼밥 단골',price:13000,tier:2},
+ {food:'모둠 초밥',name:'혼밥 고수',price:22000,tier:3},
+ {food:'장어덮밥',name:'혼밥 미식가',price:38000,tier:3},
+ {food:'한우 스테이크',name:'혼밥 마스터',price:65000,tier:4},
+ {food:'대게',name:'혼밥 그랜드마스터',price:120000,tier:4},
+ {food:'랍스터',name:'혼밥 레전드',price:180000,tier:5},
+ {food:'파인다이닝',name:'혼밥의 신',price:300000,tier:6}
+];
+const TIER={1:'분식',2:'든든한 한 끼',3:'일식 특선',4:'고급 요리',5:'최고급',6:'전설'};
+
+/* ================= 단계별 짜라란 연출표 =================
+   rays 빛줄기 수 · dbl 두 겹 빛줄기 · ring 빛 고리 · spark 반짝이 · bits 꽃가루
+   flash 번쩍 세기 · shake 흔들림(px) · enter 등장 방식 · wait 등장 전 뜸 들이기(ms) */
+const FX=[
+ {sfx:'톡',          rays:0, dbl:0,ring:0,spark:0, bits:0, flash:0,  shake:0,enter:'pop',   wait:0,   glow:0},
+ {sfx:'뿅!',         rays:0, dbl:0,ring:0,spark:2, bits:0, flash:0,  shake:0,enter:'pop',   wait:60,  glow:1},
+ {sfx:'짠!',         rays:8, dbl:0,ring:1,spark:3, bits:0, flash:0,  shake:0,enter:'pop',   wait:150, glow:1},
+ {sfx:'짜잔!',       rays:10,dbl:0,ring:1,spark:5, bits:8, flash:0,  shake:0,enter:'bounce',wait:200, glow:1},
+ {sfx:'짜라란!',     rays:12,dbl:0,ring:2,spark:6, bits:14,flash:0,  shake:0,enter:'bounce',wait:250, glow:1},
+ {sfx:'짜라란~!',    rays:14,dbl:1,ring:2,spark:8, bits:20,flash:.3, shake:0,enter:'drop',  wait:300, glow:1},
+ {sfx:'빠밤! 짜라란!',rays:16,dbl:1,ring:3,spark:10,bits:28,flash:.5, shake:3,enter:'drop',  wait:380, glow:1},
+ {sfx:'빠바밤!! 짜라란!',rays:20,dbl:1,ring:3,spark:14,bits:38,flash:.65,shake:4,enter:'drop',wait:450,glow:1},
+ {sfx:'두구두구… 짜라란!!',rays:24,dbl:1,ring:4,spark:18,bits:50,flash:.85,shake:6,enter:'slam',wait:650,glow:1},
+ {sfx:'혼밥의 신',mode:'cloche',rays:14,ring:1,spark:6,bits:40,wait:0}
+];
+const FXTXT=i=>{const f=FX[i],a=[];
+  if(f.mode==='cloche')return['어두운 무대에 조명이 딸깍 켜짐','은빛 뚜껑 덮인 접시가 내려와 살짝 들썩','뚜껑이 열리며 금빛 빛줄기 '+f.rays+'개','금가루 '+f.bits+'개가 천천히 내려옴','고기 위 금박 반짝 '+f.spark+'개','금색·검정만 써서 고급스럽게'];
+  a.push(f.rays?`빛줄기 ${f.rays}개${f.dbl?' (두 겹, 반대로 돎)':''}`:'빛줄기 없음');
+  if(f.ring)a.push(`빛 고리 ${f.ring}번`);if(f.spark)a.push(`반짝이 ${f.spark}개`);if(f.bits)a.push(`꽃가루 ${f.bits}개`);
+  if(f.flash)a.push(`번쩍 ${Math.round(f.flash*100)}%`);if(f.shake)a.push(`흔들림 ${f.shake}px`);
+  a.push({pop:'톡 튀어나옴',bounce:'통통 튀며 등장',drop:'위에서 떨어짐',slam:'크게 쾅 내려찍음'}[f.enter]);
+  if(f.wait)a.push(`뜸 들이기 ${f.wait/1000}초`);return a};
+
+/* ================= 스프라이트 그리기 ================= */
+const PH={food:'?',palette:{K:'#2a1a12',G:'#d8cfc6'},rows:Array.from({length:48},(_,y)=>Array.from({length:48},(_,x)=>(x>=14&&x<34&&y>=12&&y<40)?((x===14||x===33||y===12||y===39)?'K':'G'):'.').join(''))};
+const spr=i=>(window.SPRITES&&window.SPRITES[i+1])||PH;
+function food(i,scale=3,cls='',obj){
+  const s=obj||spr(i),k=Math.ceil(scale),c=document.createElement('canvas');
+  c.width=c.height=48*k;c.style.width=c.style.height=48*scale+'px';if(cls)c.className=cls;
+  const x=c.getContext('2d');
+  s.rows.forEach((r,y)=>{for(let X=0;X<48;X++){const col=s.palette[r[X]];if(r[X]!=='.'&&col){x.fillStyle=col;x.fillRect(X*k,y*k,k,k)}}});
+  return c}
+function shadow(scale){const c=document.createElement('canvas');c.width=48;c.height=6;c.style.width=48*scale+'px';c.style.height=6*scale+'px';
+  const x=c.getContext('2d');x.fillStyle='rgba(60,35,20,.22)';for(let y=0;y<6;y++){const w=Math.round(18*Math.sqrt(1-((y-2.5)/3)**2));x.fillRect(24-w,y,w*2,1)}return c}
+const won=n=>n.toLocaleString('ko-KR')+'원';
+const rnd=(i,k)=>{const v=Math.sin(i*928.37+k*131.71)*43758.5453;return v-Math.floor(v)};  // 매번 같은 난수
+
+/* ================= 무대 만들기 + 재생 ================= */
+function buildStage(el,i,scale){
+  const f=FX[i],t=LV[i].tier;el.classList.add('t'+t);el.innerHTML='';el._i=i;el._scale=scale;
+  const add=(cls,css)=>{const d=document.createElement('div');d.className=cls;if(css)Object.assign(d.style,css);el.appendChild(d);return d};
+  if(f.mode==='cloche')return buildCloche(el,i,scale,add);
+  add('glow');
+  if(f.rays){const a=360/f.rays;
+    add('rays',{background:`repeating-conic-gradient(from 0deg,var(--r1) 0 ${a/2}deg,transparent ${a/2}deg ${a}deg)`});
+    if(f.dbl)add('rays2',{background:`repeating-conic-gradient(from ${a/4}deg,var(--r2) 0 ${a/4}deg,transparent ${a/4}deg ${a}deg)`})}
+  for(let k=0;k<f.ring;k++)add('ring');
+  const fy=scale*4;  // 음식을 살짝 아래로
+  const sh=shadow(scale);sh.className='shadow';sh.style.top=`calc(50% + ${scale*21}px)`;el.appendChild(sh);
+  const c=food(i,scale,'food');c.style.top=`calc(50% - ${scale*24-fy}px)`;el.appendChild(c);
+  const pal=t===6?['#ff5d5d','#ffb84d','#ffe94d','#5be37d','#4dc3ff','#8c6bff','#ff5dd2']:t===5?['#7ff5ef','#ffe27a','#ffffff','#2bb3b0']:t===4?['#ffd84a','#fff3b0','#d9a520','#ffffff']:t===3?['#c9d6e4','#ffffff','#8c9cad','#e65a66']:['#f3cf9e','#b8733a','#ffffff'];
+  for(let k=0;k<f.bits;k++){const b=add('bit');b.style.background=pal[k%pal.length];b.style.width=b.style.height=(rnd(i,k)<.5?4:6)+'px'}
+  for(let k=0;k<f.spark;k++){const s=add('sp');s.style.setProperty('--spc',t>=5?(k%2?'#ffffff':pal[k%pal.length]):(t===1?'#d8c9b8':'#ffd84a'));
+    const a=rnd(i,k+50)*Math.PI*2,r=.28+rnd(i,k+90)*.2;s.style.left=`calc(${50+Math.cos(a)*r*100}% - 6px)`;s.style.top=`calc(${50+Math.sin(a)*r*90}% - 6px)`}
+  const sf=add('sfx');sf.textContent=FX[i].sfx;sf.style.fontSize=(scale>=4?Math.round((14+i*2.2)*scale/5):Math.min(15,10+i*.7))+'px';
+  add('flash');
+}
+function play(el){
+  const i=el._i,f=FX[i],sc=el._scale;if(i==null)return;
+  if(f.mode==='cloche'){el.getAnimations({subtree:true}).forEach(a=>a.cancel());return playCloche(el)}
+  el.getAnimations({subtree:true}).forEach(a=>a.cancel());
+  const q=s=>[...el.querySelectorAll(s)],W=f.wait,st=n=>`steps(${n})`;
+  const A=(node,kf,o)=>node.animate(kf,Object.assign({fill:'both'},o));
+  // 1) 뜸 들이기: 배경이 살짝 어두워졌다가
+  if(W>300)A(el,[{filter:'brightness(1)'},{filter:'brightness(.55)'},{filter:'brightness(1)'}],{duration:W+80,easing:st(6)});
+  // 2) 번쩍
+  if(f.flash)q('.flash').forEach(n=>A(n,[{opacity:f.flash},{opacity:0}],{duration:260+f.flash*200,delay:W,easing:st(5)}));
+  // 3) 뒤 배경이 쫙 펼쳐짐
+  q('.glow').forEach(n=>{if(!f.glow)return;A(n,[{opacity:0,transform:'scale(.2)'},{opacity:1,transform:'scale(1.15)'},{opacity:.85,transform:'scale(1)'}],{duration:500,delay:W,easing:st(6)});
+    n.animate([{opacity:.85},{opacity:1},{opacity:.85}],{duration:1400,delay:W+500,iterations:Infinity,easing:st(4),composite:'replace'})});
+  q('.rays').forEach(n=>{A(n,[{opacity:0,transform:'scale(.1) rotate(-40deg)'},{opacity:1,transform:'scale(1) rotate(0deg)'}],{duration:450,delay:W,easing:st(8)})
+    .finished.then(()=>n.animate([{transform:'rotate(0deg)',opacity:1},{transform:'rotate(360deg)',opacity:1}],{duration:Math.max(6000,16000-i*1100),iterations:Infinity,easing:st(48),fill:'both'})).catch(()=>{})});
+  q('.rays2').forEach(n=>{A(n,[{opacity:0,transform:'scale(.1)'},{opacity:.85,transform:'scale(1)'}],{duration:450,delay:W+80,easing:st(8)})
+    .finished.then(()=>n.animate([{transform:'rotate(0deg)',opacity:.85},{transform:'rotate(-360deg)',opacity:.85}],{duration:11000,iterations:Infinity,easing:st(48),fill:'both'})).catch(()=>{})});
+  q('.ring').forEach((n,k)=>A(n,[{opacity:1,transform:'scale(.3)',borderWidth:'6px'},{opacity:0,transform:`scale(${3+k*.6})`,borderWidth:'2px'}],{duration:650,delay:W+120+k*140,easing:st(8)}));
+  // 4) 음식 등장
+  const fd=q('.food')[0],sh=q('.shadow')[0],T=W+(f.rays?180:0);
+  const ENTER={
+    pop:[{opacity:0,transform:'scale(0)'},{opacity:1,transform:'scale(1.15)'},{opacity:1,transform:'scale(1)'}],
+    bounce:[{opacity:0,transform:'translateY(30px) scale(.6)'},{opacity:1,transform:'translateY(-22px) scale(1.08)',offset:.45},{opacity:1,transform:'translateY(0) scale(.95)',offset:.7},{opacity:1,transform:'translateY(-6px) scale(1)',offset:.85},{opacity:1,transform:'none'}],
+    drop:[{opacity:1,transform:'translateY(-260px)'},{opacity:1,transform:'translateY(0) scaleY(.82) scaleX(1.12)',offset:.6},{opacity:1,transform:'translateY(-14px)',offset:.8},{opacity:1,transform:'none'}],
+    slam:[{opacity:0,transform:'scale(2.6)'},{opacity:1,transform:'scale(2.6)',offset:.05},{opacity:1,transform:'scale(.85)',offset:.55},{opacity:1,transform:'scale(1.08)',offset:.8},{opacity:1,transform:'none'}]};
+  const dur={pop:320,bounce:620,drop:620,slam:560}[f.enter];
+  A(fd,ENTER[f.enter],{duration:dur,delay:T,easing:st(f.enter==='pop'?4:10)})
+    .finished.then(()=>fd.animate([{transform:'none'},{transform:`translateY(-${Math.round(sc)}px)`},{transform:'none'}],{duration:1000,iterations:Infinity,easing:st(2),fill:'both'})).catch(()=>{});
+  A(sh,[{opacity:0},{opacity:1}],{duration:200,delay:T+dur*.5,easing:st(3)});
+  const hit=T+dur*(f.enter==='slam'?.55:f.enter==='drop'?.6:.45);
+  // 5) 쾅! 흔들림
+  if(f.shake){const s=f.shake;A(el,[{transform:'none'},{transform:`translate(${s}px,${-s}px)`},{transform:`translate(${-s}px,${s/2}px)`},{transform:`translate(${s/2}px,${s}px)`},{transform:`translate(${-s/2}px,${-s/2}px)`},{transform:'none'}],{duration:320,delay:hit,easing:st(5)})}
+  // 6) 꽃가루 터짐
+  q('.bit').forEach((n,k)=>{const a=rnd(i,k)*Math.PI*2,r=(.5+rnd(i,k+7)*.7)*sc*40,dx=Math.cos(a)*r,dy=Math.sin(a)*r*.8,fall=60+rnd(i,k+3)*80;
+    A(n,[{opacity:1,transform:'translate(0,0) rotate(0)'},{opacity:1,transform:`translate(${dx}px,${dy-30}px) rotate(${180+k*40}deg)`,offset:.4},{opacity:0,transform:`translate(${dx*1.25}px,${dy+fall}px) rotate(${360+k*60}deg)`}],{duration:1300+rnd(i,k+11)*500,delay:hit+rnd(i,k+5)*120,easing:st(14)})});
+  // 7) 반짝이: 터지고 계속 반짝
+  q('.sp').forEach((n,k)=>A(n,[{opacity:0,transform:'scale(0)'},{opacity:1,transform:'scale(1.4)'},{opacity:1,transform:'scale(1)'}],{duration:300,delay:hit+60+k*45,easing:st(3)})
+    .finished.then(()=>n.animate([{opacity:1,transform:'scale(1)'},{opacity:.2,transform:'scale(.5)'},{opacity:1,transform:'scale(1)'}],{duration:1100+(k%4)*200,iterations:Infinity,easing:st(3),fill:'both'})).catch(()=>{}));
+  // 8) 효과음 글자
+  q('.sfx').forEach(n=>A(n,[{opacity:0,transform:'translateY(10px) scale(.5)'},{opacity:1,transform:'translateY(0) scale(1.2)'},{opacity:1,transform:'scale(1)'}],{duration:300,delay:hit+40,easing:st(3)}));
+}
+
+/* ================= Lv.10: 은빛 뚜껑 열기 ================= */
+function buildCloche(el,i,scale,add){
+  const f=FX[i];
+  add('spot');add('pool');
+  add('rays',{background:`repeating-conic-gradient(from 0deg,rgba(255,216,107,.5) 0 2.5deg,transparent 2.5deg ${360/f.rays}deg)`});
+  add('ring');
+  const top=`calc(50% - ${scale*24-scale*4}px)`;
+  const sh=shadow(scale);sh.className='shadow';sh.style.top=`calc(50% + ${scale*21}px)`;el.appendChild(sh);
+  const c=food(i,scale,'food');c.style.top=top;el.appendChild(c);
+  if(window.SPRITE_CLOCHE){const cl=food(i,scale,'cloche',window.SPRITE_CLOCHE);cl.style.top=top;el.appendChild(cl)}
+  for(let k=0;k<f.spark;k++){const s=add('sp');s.style.setProperty('--spc',k%2?'#fff3c4':'#ffd86b');
+    s.style.left=`calc(50% + ${(rnd(i,k+50)-.5)*scale*22}px - 6px)`;s.style.top=`calc(50% + ${(rnd(i,k+90)-.3)*scale*14}px - 6px)`}
+  for(let k=0;k<f.bits;k++){const d=add('dust'+(k%3?'':' s'));d.style.left=(4+rnd(i,k)*92)+'%';d.style.top='-4%'}
+  const sf=add('sfx');sf.textContent='LEVEL 10 · 혼밥의 신';sf.style.fontSize=(scale>=4?16:11)+'px';
+  add('flash');
+}
+function playCloche(el){
+  const i=el._i,f=FX[i],sc=el._scale,q=s=>[...el.querySelectorAll(s)],A=(n,kf,o)=>n.animate(kf,Object.assign({fill:'both'},o)),st=n=>`steps(${n})`;
+  // 1) 어둠 속에서 조명 딸깍 (깜빡 → 켜짐)
+  q('.spot,.pool').forEach(n=>A(n,[{opacity:0},{opacity:.7,offset:.2},{opacity:.1,offset:.35},{opacity:1}],{duration:600,delay:250,easing:st(6)}));
+  // 2) 뚜껑 덮인 접시가 조명 아래로 내려옴
+  const fd=q('.food')[0],cl=q('.cloche')[0],sh=q('.shadow')[0];
+  A(fd,[{opacity:0,transform:'translateY(-18px)'},{opacity:1,transform:'none'}],{duration:450,delay:850,easing:st(6)});
+  A(sh,[{opacity:0},{opacity:1}],{duration:300,delay:1100,easing:st(3)});
+  const LIFT=2200;
+  if(cl){
+    A(cl,[{opacity:0,transform:'translateY(-18px)'},{opacity:1,transform:'none',offset:.25},
+      {opacity:1,transform:'none',offset:.62},{opacity:1,transform:'translateY(-3px) rotate(-2deg)',offset:.7},{opacity:1,transform:'none',offset:.78},
+      {opacity:1,transform:'translateY(-3px) rotate(2deg)',offset:.86},{opacity:1,transform:'none'}],{duration:LIFT-850,delay:850,easing:st(14)})
+    .finished.then(()=>A(cl,[{opacity:1,transform:'none'},{opacity:1,transform:`translateY(-${sc*14}px)`,offset:.45},{opacity:0,transform:`translateY(-${sc*30}px)`}],{duration:900,easing:st(10)})).catch(()=>{});
+  }
+  // 3) 뚜껑이 열리는 순간: 금빛 번쩍 + 빛줄기 + 빛 고리
+  q('.flash').forEach(n=>{n.style.background='#fff3c4';A(n,[{opacity:.55},{opacity:0}],{duration:450,delay:LIFT+120,easing:st(5)})});
+  q('.rays').forEach(n=>A(n,[{opacity:0,transform:'scale(.3)'},{opacity:.9,transform:'scale(1)'}],{duration:700,delay:LIFT+100,easing:st(8)})
+    .finished.then(()=>n.animate([{transform:'rotate(0deg)',opacity:.9},{transform:'rotate(360deg)',opacity:.9}],{duration:60000,iterations:Infinity,easing:st(120),fill:'both'})).catch(()=>{}));
+  q('.ring').forEach(n=>{n.style.borderColor='#ffd86b';A(n,[{opacity:.9,transform:'scale(.4)',borderWidth:'3px'},{opacity:0,transform:'scale(3.4)',borderWidth:'1px'}],{duration:1100,delay:LIFT+150,easing:st(10)})});
+  // 4) 고기 위 금박 반짝
+  q('.sp').forEach((n,k)=>A(n,[{opacity:0,transform:'scale(0)'},{opacity:1,transform:'scale(1)'}],{duration:240,delay:LIFT+500+k*160,easing:st(3)})
+    .finished.then(()=>n.animate([{opacity:1,transform:'scale(1)'},{opacity:0,transform:'scale(.3)'},{opacity:0,transform:'scale(.3)'},{opacity:1,transform:'scale(1)'}],{duration:2400+k*300,iterations:Infinity,easing:st(4),fill:'both'})).catch(()=>{}));
+  // 5) 금가루가 천천히 내려옴 (계속)
+  q('.dust').forEach((n,k)=>{const dx=(rnd(i,k+20)-.5)*40,h=el.clientHeight*1.1;
+    n.animate([{opacity:0,transform:'translate(0,0)'},{opacity:1,transform:`translate(${dx*.3}px,${h*.15}px)`,offset:.12},{opacity:.9,transform:`translate(${dx}px,${h*.85}px)`,offset:.85},{opacity:0,transform:`translate(${dx*1.1}px,${h}px)`}],
+      {duration:4200+rnd(i,k+30)*3200,delay:LIFT+200+rnd(i,k+40)*4000,iterations:Infinity,easing:st(40),fill:'backwards'})});
+  // 6) 제목은 마지막에 조용히
+  q('.sfx').forEach(n=>A(n,[{opacity:0,letterSpacing:'.5em'},{opacity:1,letterSpacing:'.18em'}],{duration:800,delay:LIFT+700,easing:st(8)}));
+}
+
+/* ================= 화면 ================= */
+let SEL=9;
+function renderTheater(){
+  const big=document.getElementById('big');big.className='stage big';buildStage(big,SEL,5);
+  const side=document.getElementById('side'),L=LV[SEL];side.className='side t'+L.tier;
+  side.innerHTML=`<div class="lvbtns">${LV.map((x,k)=>`<button class="t${x.tier}${k===SEL?' on':''}" data-k="${k}">${k+1}</button>`).join('')}</div>
+    <h3>Lv.${SEL+1} ${L.food}</h3><div style="font-size:12px;color:var(--sub)">${L.name} · ${TIER[L.tier]} · ${won(L.price)}쯤</div>
+    <div class="fx">${FXTXT(SEL).map(s=>'· '+s).join('<br>')}</div>
+    <button class="tg on" id="replay">▶ 다시 재생</button><button class="tg" id="tour">▶ Lv.1 → 10 차례로 보기</button>`;
+  side.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{SEL=+b.dataset.k;renderAll()});
+  side.querySelector('#replay').onclick=()=>play(big);
+  side.querySelector('#tour').onclick=tour;
+  requestAnimationFrame(()=>play(big));
+}
+let tourT=null;
+function tour(){clearTimeout(tourT);let k=0;const go=()=>{SEL=k;renderAll(false);k++;if(k<10)tourT=setTimeout(go,1400+FX[k-1].wait*1.5)};go()}
+function renderCards(){
+  const g=document.getElementById('grid');cardT.forEach(clearTimeout);g.querySelectorAll('.stage').forEach(st=>st.getAnimations({subtree:true}).forEach(x=>x.cancel()));g.innerHTML='';const maxP=Math.log(300);
+  LV.forEach((L,i)=>{const c=document.createElement('div');c.className='card t'+L.tier+(i===SEL?' sel':'');
+    c.innerHTML=`<div class="stage"></div><span class="tier">${TIER[L.tier]}</span><span class="lvno">${i+1}</span>
+      <div class="body"><div class="fname">Lv.${i+1} ${L.food}</div><div class="lname">${L.name}</div>
+      <div class="price">${won(L.price)}<small>쯤</small></div>
+      <div class="pbar"><i style="width:${Math.max(4,Math.log(L.price/1000)/maxP*100)}%"></i></div>
+      <div class="meter">${Array.from({length:10},(_,k)=>`<b class="${k<=i?'f':''}"></b>`).join('')}</div></div>`;
+    const st=c.querySelector('.stage');buildStage(st,i,3);
+    c.onclick=()=>{SEL=i;renderAll(false);play(st)};g.appendChild(c)});
+}
+let cardT=[];
+function playCards(){cardT.forEach(clearTimeout);const s=[...document.querySelectorAll('#grid .stage')];cardT=s.map((st,k)=>setTimeout(()=>{if(st.isConnected)play(st)},k*180))}
+function renderPrev(){
+  const i=SEL,L=LV[i],lv=i+1,AT=[0,10,25,45,70,100,140,190,250,320,400],n=AT[i]+Math.round((AT[i+1]-AT[i])*.4),need=AT[i+1]-AT[i],inLv=n-AT[i];
+  const pf=document.getElementById('pf');pf.className='pf t'+L.tier;
+  pf.innerHTML=`<div class="av"></div><div><b>혼밥러 밥순이</b><div style="margin-top:3px"><span class="chip">Lv.${lv} ${L.food}</span> <small style="color:var(--sub)">${L.name}</small></div></div>`;
+  pf.querySelector('.av').appendChild(food(i,.9));
+  const my=document.getElementById('my');
+  my.innerHTML=`<div class="mc-h"><span>🍚 나의 혼밥 레벨</span><small>올라갈수록 더 많이 가야 해요</small></div>
+    <div class="lvtitle"><span class="ic"></span><div><span class="lvbadge">LV.${lv}</span> <b>${L.name}</b><div style="font-size:12px;color:var(--sub);font-weight:400;margin-top:3px">지금 레벨 음식: <b style="color:var(--text)">${L.food}</b></div></div></div>
+    <div class="track"><div class="tfill" style="width:${lv===10?100:inLv/need*100}%"></div></div>
+    <div class="tmeta"><span>혼밥일기 ${n}번</span><span>${lv===10?'최고 레벨!':`다음 레벨까지 ${need-inLv}번`}</span></div>
+    <div class="lvfoods"></div>`;
+  my.querySelector('.ic').appendChild(food(i,1.3));
+  const lf=my.querySelector('.lvfoods');LV.forEach((_,k)=>lf.appendChild(food(k,.66,(k<=i?'got':'')+(k===i?' now':''))));
+  const up=document.getElementById('lvup'),p=Math.max(0,i-1);
+  up.innerHTML=`<div class="lvcard t${L.tier}"><div class="stage"></div>
+    <div class="lvtag">LEVEL UP!</div><h3>Lv.${lv} ${L.name}</h3>
+    <div class="chg"><span class="a"></span><span class="ar">▶▶</span><span class="b"></span><div style="text-align:left;font-size:12.5px">${i?LV[p].food:'처음'} → <b style="color:var(--brand)">${L.food}</b><br><small style="color:var(--sub)">${i?won(LV[p].price)+' → ':''}${won(L.price)}쯤</small></div></div>
+    <p>혼밥 ${AT[i]}번째 가게를 정복했어요!<br>${lv===10?'혼밥의 신이 되었어요 👑':`다음 레벨까지 ${need}번 더 가볼까요?`}</p>
+    <button class="cta">좋아요!</button></div>`;
+  const st=up.querySelector('.stage');buildStage(st,i,3.4);requestAnimationFrame(()=>play(st));
+  if(i)up.querySelector('.a').appendChild(food(p,.8));up.querySelector('.b').appendChild(food(i,1));
+}
+function renderStairs(){
+  const s=document.getElementById('stairs'),ax=document.getElementById('axis');s.innerHTML='';ax.innerHTML='';const maxL=Math.log(300);
+  LV.forEach((L,i)=>{const d=document.createElement('div');d.className='st t'+L.tier;
+    d.innerHTML=`<span class="v">${L.price>=10000?(L.price/10000)+'만':L.price.toLocaleString()}</span>`;
+    d.appendChild(food(i,.9));const col=document.createElement('div');col.className='col';col.style.height=Math.max(6,Math.log(L.price/1000)/maxL*150)+'px';d.appendChild(col);s.appendChild(d);
+    ax.innerHTML+=`<span>Lv.${i+1}</span>`});
+  document.getElementById('tbl').innerHTML=`<tr><th>레벨</th><th>음식</th><th>레벨 이름</th><th>등급</th><th style="text-align:right">대략 가격</th><th style="text-align:right">앞 단계보다</th><th>짜라란 연출</th></tr>`+
+    LV.map((L,i)=>`<tr><td>Lv.${i+1}</td><td>${L.food}</td><td>${L.name}</td><td>${TIER[L.tier]}</td><td class="n">${won(L.price)}</td><td class="n">${i?'×'+(L.price/LV[i-1].price).toFixed(1):'-'}</td><td>"${FX[i].sfx}" — ${FXTXT(i).join(', ')}</td></tr>`).join('');
+}
+function renderAll(cards=true){renderTheater();if(cards){renderCards();playCards()}else document.querySelectorAll('#grid .card').forEach((c,k)=>c.classList.toggle('sel',k===SEL));renderPrev()}
+renderAll();renderStairs();
+</script>
+</body>
+</html>
