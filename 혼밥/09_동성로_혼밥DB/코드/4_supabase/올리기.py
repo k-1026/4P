@@ -21,7 +21,7 @@ import urllib.request
 sys.stdout.reconfigure(encoding="utf-8")
 HERE = os.path.dirname(os.path.abspath(__file__))
 DBDIR = os.path.dirname(HERE)
-URL = "https://zcqzfwswjdczovumpkop.supabase.co/rest/v1"
+URL = "https://<프로젝트ID>.supabase.co/rest/v1"
 BATCH = 300
 
 
