@@ -1,0 +1,16 @@
+{
+  "status": "PASS",
+  "original_rows_preserved": 3482,
+  "original_columns_preserved": 36,
+  "counts": {
+    "추가 확인": 3460,
+    "조건부 가능": 1,
+    "참고 제외": 21
+  },
+  "matched_rows": 119,
+  "formula_count": 10,
+  "error_cells": 0,
+  "source_files_unchanged": 12,
+  "output": "C:\\Users\\Green\\Desktop\\팀프로젝트 - 혼밥\\자동화\\outputs\\대구혼밥_대조_20261123\\대구_혼밥가능여부_기존자료대조_20261123.xlsx",
+  "bytes": 1338254
+}
