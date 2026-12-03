@@ -1,0 +1,552 @@
+커밋 0690308 · 2026-12-02 16:03 · 이재훈
+
+앱·웹 함께 쓸 때 정리: 탈퇴·계정 지우기·표 연결 끊김·레벨·관리자 목록
+
+- 앱 탈퇴 때 웹 사진(<Supabase 계정>/ 폴더)도 지운다 (남으면 delete_my_account가 막아 탈퇴가 끝나지 않았다)
+- 웹에서 탈퇴해 Supabase 계정이 없어진 사람: 앱 계정 문서·kv 흔적을 10분마다 정리하고 로그인·저장을 막는다
+  (계정 목록이 비었거나 너무 많이 없어 보이면 아무것도 지우지 않음). 계정 문서에 sb(Supabase 번호) 표시
+- 표로 옮긴 뒤 일기 표를 못 읽으면 읽기·쓰기·탈퇴를 멈추고 "잠시 후 다시" (kv만 보고 쓰지 않음). 실패는 30초만 기억
+- 레벨: 화면도 웹 일기를 센다 (서버 meal_count와 같게)
+- 관리자: 회원 목록·사용자 수에 웹만 쓰는 사람도, 계정 지우기는 Supabase 계정까지 (016 server_delete_account)
+- 시험: 끝나면 _one 기억을 되돌려 전체 실행(421개)도 통과
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+---
+ honbap-live/index.html                 |   3 +-
+ honbap-vercel/agents/diaries.py        | 199 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++---------
+ honbap-vercel/agents/orphan_photos.py  |   3 +-
+ honbap-vercel/agents/phone_app.py      |   4 +-
+ honbap-vercel/agents/store.py          |   9 ++--
+ honbap-vercel/agents/test_one_table.py |  99 +++++++++++++++++++++++++++++++++++-
+ 6 files changed, 283 insertions(+), 34 deletions(-)
+
+diff --git a/honbap-live/index.html b/honbap-live/index.html
+index 88e3b6d..b84ad40 100644
+--- a/honbap-live/index.html
++++ b/honbap-live/index.html
+@@ -739,7 +739,8 @@ const lvFood=l=>LVE[Math.min(l,LVE.length)-1][1];
+ const dayKey=ts=>Math.floor((ts+9*3600000)/86400000);   // 한국 날짜
+ const myDiaries=()=>SH.on?[...(SH.mine&&SH.mine.posts||[]),...SH.priv]:S.posts;
+ // 레벨에 세는 끼니: 같은 가게는 하루 한 번
+-const meals=()=>[...new Map(myDiaries().map(p=>[p.rid+'@'+dayKey(p.ts),{rid:p.rid,ts:p.ts}])).values()].sort((a,b)=>a.ts-b.ts);
++// 웹(혼밥의 발견)에서 쓴 내 일기도 센다 (서버 meal_count와 같게, 남이 보는 내 레벨과 같아진다)
++const meals=()=>[...new Map([...myDiaries(),...((SH.on&&SH.mine&&SH.mine.web)||[])].map(p=>[p.rid+'@'+dayKey(p.ts),{rid:p.rid,ts:p.ts}])).values()].sort((a,b)=>a.ts-b.ts);
+ const myLevel=()=>lvOf(meals().length);
+ function visitedToday(rid){const d=dayKey(Date.now());return myDiaries().some(p=>p.rid===rid&&dayKey(p.ts)===d)}
+ // 일기를 저장하거나 지운 뒤: 레벨 그림을 남에게도 맞추고, 올랐으면 축하한다
+diff --git a/honbap-vercel/agents/diaries.py b/honbap-vercel/agents/diaries.py
+index b99af62..db1fe0b 100644
+--- a/honbap-vercel/agents/diaries.py
++++ b/honbap-vercel/agents/diaries.py
+@@ -277,8 +277,12 @@ def _post_key(uid, pid):
+ def _read_cloud():
+     """계정 정보와 한 편씩 저장한 일기를 합쳐 예전과 같은 계정 문서 모양으로 돌려준다.
+     팀 Supabase에 이어져 있으면 app.diary의 앱 일기가 kv의 같은 일기보다 이기고, 웹 일기는 "web"에 붙는다"""
+-    data = _read_kv()
+-    if _table_on():
++    if not _table_on():
++        if _moved():
++            raise TableDown("일기 표를 읽지 못했어요")
++        data = _read_kv()
++    else:
++        data = _read_kv()
+         _read_table(data)
+     for doc in data.values():
+         for name in POST_KEYS:
+@@ -336,7 +340,19 @@ def _put_kv(uid, doc):
+ # 이사 전(다른 Supabase에 이어져 있음)에는 표가 없어 _table_on()이 False라 예전처럼 kv만 쓴다.
+ KST = datetime.timezone(datetime.timedelta(hours=9))
+ DIARY_COLS = "client_id,user_id,source,rid,restaurant_id,ate_on,written_at,rate,points,body,photos,vis,use_stats,app_mod,store_ok"
+-_one = {"ok": None, "at": 0.0, "users": {}, "users_at": 0.0, "rids": {}, "sids": {}}
++_one = {"ok": None, "at": 0.0, "users": {}, "users_at": 0.0, "rids": {}, "sids": {}, "emails": {}, "moved": False, "swept": 0.0}
++
++
++class TableDown(OSError):
++    """앱 일기를 표(app.diary)로 옮긴 뒤인데 지금 그 표를 읽지 못한다. 이때는 읽기·쓰기·탈퇴를 멈춘다
++    (kv만 보고 쓰면 일기가 안 보이거나, 탈퇴가 반쯤 끝나거나, 표 일기 사진을 안 쓰는 사진으로 볼 수 있다)"""
++
++
++def _moved():
++    """앱 일기를 표로 옮겼는가 (한 번 옮기면 돌아가지 않으므로 그 뒤로는 다시 묻지 않는다)"""
++    if not _one["moved"]:
++        _one["moved"] = bool(store.get(MOVED))
++    return _one["moved"]
+ MOVED = "diarymove:v1"   # kv에만 있던 앱 일기·예전 탈퇴 합계를 표로 옮겼다는 표시 (한 번)
+ 
+ 
+@@ -345,7 +361,7 @@ def _table_on():
+     if not store.cloud():
+         return False
+     now = time.time()
+-    if _one["ok"] is None or now - _one["at"] > 300:
++    if _one["ok"] is None or now - _one["at"] > (300 if _one["ok"] else 30):   # 실패는 30초만 기억
+         try:
+             rows = store.table_rows("store_ids", "select=rid,restaurant_id")
+             _one["rids"] = {int(r["rid"]): r["restaurant_id"] for r in rows}
+@@ -361,8 +377,9 @@ def _accounts(fresh=False):
+     """{앱 계정 번호: Supabase 계정 번호} (1분 동안 기억)"""
+     now = time.time()
+     if fresh or now - _one["users_at"] > 60:
+-        rows = store.rpc("server_users") or []
+-        _one["users"] = {uid_of(r["email"]): r["user_id"] for r in rows if isinstance(r, dict) and r.get("email")}
++        rows = [r for r in store.rpc("server_users") or [] if isinstance(r, dict) and r.get("email")]
++        _one["users"] = {uid_of(r["email"]): r["user_id"] for r in rows}
++        _one["emails"] = {uid_of(r["email"]): r["email"] for r in rows}
+         _one["users_at"] = now
+     return _one["users"]
+ 
+@@ -455,7 +472,7 @@ def _put_table(uid, uuid, doc):
+         store.table_upsert("diary", changed[start:start + 100], "user_id,client_id")
+     if odd:
+         store.put_many(odd)
+-    store.put("diary:" + uid, {k: v for k, v in doc.items() if k not in POST_KEYS and k != "web"})
++    store.put("diary:" + uid, {**{k: v for k, v in doc.items() if k not in POST_KEYS and k != "web"}, "sb": uuid})   # sb: 이 계정의 Supabase 번호 (웹에서 탈퇴하면 정리하려고)
+     gone = set(doc.get("gone", []))
+     oldest = {name: min((p.get("ts", 0) for p in doc.get(name, [])), default=0) for name in POST_KEYS}
+     drop = []
+@@ -682,7 +699,7 @@ def view(data, me):
+     for uid, doc in data.items():
+         public = doc
+         if uid == me:
+-            out[uid] = {k: v for k, v in public.items() if k != "private"}
++            out[uid] = {k: v for k, v in public.items() if k not in ("private", "sb")}
+             continue
+         out[uid] = {"nick": doc.get("nick"), "av": doc.get("av"), "photo": doc.get("photo"),
+                     "visits": [{}] * meal_count(doc),   # 레벨 계산용 횟수만, 언제 어디 갔는지는 안 보냄
+@@ -743,20 +760,112 @@ def _signed_posts(posts):
+     return out
+ 
+ 
++def _web_only(path=auth.USERS):
++    """{앱 계정 번호: 이메일} 웹(혼밥의 발견)에만 가입하고 앱에는 들어온 적 없는 사람. 관리자는 뺀다. 못 읽으면 빈 값"""
++    if not store.cloud():
++        return {}
++    try:
++        if not _table_on():
++            return {}
++        _accounts()
++    except (urllib.error.URLError, OSError, ValueError):
++        return {}
++    seen = {"u" + key[:20] for key in auth.profiles(path)}
++    staff = set(auth.admins())
++    return {uid: email for uid, email in _one["emails"].items() if uid not in seen and email not in staff}
++
++
+ def total_users(path=auth.USERS):
+-    """앱에 로그인한 사람 수 (숫자만. 관리자 '사용자 수'와 같이 관리자 계정은 뺀다)"""
++    """앱·웹에 가입한 사람 수 (숫자만. 관리자 '사용자 수'와 같이 관리자 계정은 뺀다)"""
+     staff = {auth._hash(e) for e in auth.admins()} | {auth._hash(e + auth.PW) for e in auth.admins()}
+-    return sum(key not in staff for key in auth.profiles(path))
++    return sum(key not in staff for key in auth.profiles(path)) + len(_web_only(path))
++
++
++def _gone_account(folder, doc):
++    """이 계정 문서는 Supabase 계정과 이어져 있었는데(sb) 그 계정이 이제 없다 = 웹에서 탈퇴했다.
++    목록을 못 읽거나 비었으면 없어졌다고 보지 않는다"""
++    if not isinstance(doc, dict) or not doc.get("sb") or not _cloud(folder):
++        return False
++    try:
++        if not _table_on() or doc["sb"] in set(_accounts().values()):
++            return False
++        alive = set(_accounts(fresh=True).values())
++    except (urllib.error.URLError, OSError, ValueError):
++        return False
++    return bool(alive) and doc["sb"] not in alive
++
++
++def _no_account(folder, me):
++    """표로 옮긴 뒤인데 이 사람의 Supabase 계정이 없다 (웹에서 탈퇴했거나 지워짐). 앱 로그인은 Supabase 계정으로만
++    하므로 이런 사람의 저장은 받지 않는다 (받으면 kv에 다시 쌓여 남에게 보이고 별점이 두 번 세진다)"""
++    if not _cloud(folder) or not _moved():
++        return False
++    try:
++        return _table_on() and not _account_of(me) and bool(_accounts())
++    except (urllib.error.URLError, OSError, ValueError):
++        return False
++
++
++def user_stats(body, path=auth.USERS):
++    """관리자만: 가입한 사람 수 (앱 + 웹만 쓰는 사람, 관리자 계정은 빼고)"""
++    if not auth.is_admin(body):
++        return {"ok": False, "text": "관리자만 볼 수 있어요."}
++    return {"ok": True, "users": total_users(path)}
++
++
++def _retire_gone(folder=DATA, path=auth.USERS, every=600):
++    """웹에서 탈퇴해 Supabase 계정이 없어진 사람의 앱 쪽 흔적(kv 계정 문서·닉네임·kv 일기·사진·로그인)을 지운다.
++    10분에 한 번. 계정 목록을 못 읽거나 비었거나, 너무 많이(3명 넘게, 절반 넘게) 없어졌으면 아무것도 지우지 않는다.
++    아직 표시(sb)가 없는 계정 문서에는 표시를 단다. 돌려주는 값: 지운 앱 계정 번호들"""
++    if not _cloud(folder) or time.time() - _one["swept"] < every:
++        return set()
++    _one["swept"] = time.time()
++    try:
++        if not _table_on():
++            return set()
++        with _lock:
++            data = _read(folder)
++        alive_map = dict(_accounts(fresh=True))
++    except (urllib.error.URLError, OSError, ValueError):
++        return set()
++    alive = set(alive_map.values())
++    if not alive:
++        return set()
++    marked = {uid: doc["sb"] for uid, doc in data.items() if isinstance(doc, dict) and doc.get("sb")}
++    gone = {uid for uid, sb in marked.items() if sb not in alive}
++    if len(gone) > max(3, len(marked) // 2):
++        print(f"계정 정리 멈춤: Supabase에 없는 계정이 {len(gone)}/{len(marked)}개라 이상해요")
++        return set()
++    emails = {"u" + key[:20]: p.get("email") for key, p in auth.profiles(path).items() if isinstance(p, dict)}
++    for uid in gone:
++        try:
++            if emails.get(uid):
++                _erase(emails[uid], folder, path)
++            else:
++                with _lock:
++                    _drop_cloud(uid)
++        except (urllib.error.URLError, OSError, ValueError):
++            pass
++    with _lock:
++        for uid, uuid in alive_map.items():
++            row = store.get("diary:" + uid) if uid in data and uid not in marked else None
++            if isinstance(row, dict) and not row.get("sb") and not _is_ghost(row):
++                store.put("diary:" + uid, {**row, "sb": uuid})
++    return gone
+ 
+ 
+ def load(body, folder=DATA, path=auth.USERS):
+     me, write = _who(body)
+     if not me:
+         return {"ok": False, "text": "다시 로그인해 주세요."}
++    if me in _retire_gone(folder, path):
++        return {"ok": False, "text": "다시 로그인해 주세요."}
+     with _lock:
+         data = _read(folder)
+         if _cloud(folder):
+             _move_once(data)
++        if _gone_account(folder, data.get(me)):
++            return {"ok": False, "text": "다시 로그인해 주세요."}
+     ids = {uid: public_id(uid) for uid in {me, *data}}
+     users = {ids[uid]: _rename({k: v for k, v in doc.items() if k != "gone"}, ids)
+              for uid, doc in view(data, me).items()}
+@@ -774,6 +883,8 @@ def save(body, folder=DATA):
+     with _lock:
+         data = _read(folder)
+         old = data.get(me) or {}
++        if _gone_account(folder, old) or _no_account(folder, me):
++            return {"ok": False, "text": "다시 로그인해 주세요."}
+         before = _photo_names(old)
+         sent = body.get("doc") if isinstance(body.get("doc"), dict) else {}
+         doc = clean_doc(_rename(sent, {public_id(uid): uid for uid in {me, *data}}))
+@@ -797,6 +908,8 @@ def save_private(body, folder=DATA):
+     with _lock:
+         data = _read(folder)
+         doc = data.get(me) or clean_doc({})
++        if _gone_account(folder, doc) or _no_account(folder, me):
++            return {"ok": False, "text": "다시 로그인해 주세요."}
+         before = _photo_names(doc)
+         sent = [x for x in map(clean_post, _list(body.get("posts"), LIMITS["posts"])) if x]
+         doc["gone"] = _gone(doc, body)
+@@ -856,11 +969,12 @@ def remove_account(body, folder=DATA, path=auth.USERS):
+     with _lock:
+         data = _read(folder)
+     found = [who for who in (email + auth.PW, email)
+-             if auth._hash(who) in known or uid_of(who) in data or auth._pw_get(auth._hash(who), path)]
++             if auth._hash(who) in known or uid_of(who) in data or auth._pw_get(auth._hash(who), path)
++             or (who == email and _cloud(folder) and _account_of(uid_of(who)))]   # 웹만 쓰는 사람도
+     if not found:
+         return {"ok": False, "text": "그런 계정이 없어요."}
+     for who in found:
+-        done = _erase(who, folder, path)
++        done = _erase(who, folder, path, drop=True)
+         if not done.get("ok"):
+             return done
+     return {"ok": True, "removed": len(found)}
+@@ -875,17 +989,46 @@ def _forget_feedback(me, folder):
+         pass
+ 
+ 
+-def _erase(email, folder, path):
++def _drop_web_photos(uuid):
++    """웹에서 올린 사진(저장함의 <Supabase 계정>/ 폴더)을 지운다. 이게 남아 있으면 Supabase가 탈퇴를 막는다"""
++    for row in store.list_photos(uuid + "/"):
++        store.delete_photo(row["name"])
++
++
++def _finish(email, me, folder, path, uuid, drop):
++    """kv 쪽 정리가 끝난 뒤: drop(관리자가 지움)이면 Supabase 계정까지 지우고, 로그인·프로필·AI 기록을 지운다"""
++    if drop and uuid:
++        try:
++            store.rpc("server_delete_account", {"p_user": uuid})
++        except (urllib.error.URLError, OSError, ValueError):
++            return {"ok": False, "text": "계정을 지우지 못했어요. 잠시 후 다시 시도해 주세요."}
++    _forget_feedback(me, folder)
++    auth.revoke_all(email)
++    auth.forget(email, path)
++    quota.forget(email)
++    return {"ok": True}
++
++
++def _erase(email, folder, path, drop=False):
++    """탈퇴처럼 지운다. 팀 Supabase에 계정이 있으면 웹 사진·표의 앱·웹 일기도 지운다(합계에는 더함).
++    drop=True(관리자의 계정 지우기)면 Supabase 계정까지 지운다. 본인 탈퇴는 화면이 delete_my_account로 마무리한다"""
+     me = uid_of(email)
++    uuid = _account_of(me) if _cloud(folder) else None
++    if uuid:
++        try:
++            _drop_web_photos(uuid)
++        except (urllib.error.URLError, OSError, ValueError):
++            return {"ok": False, "text": "사진을 지우지 못했어요. 잠시 후 다시 시도해 주세요."}
+     with _lock:
+         data = _read(folder)
+         mine = data.get(me)
+         if mine is None:
+-            _forget_feedback(me, folder)
+-            auth.revoke_all(email)
+-            auth.forget(email, path)
+-            quota.forget(email)
+-            return {"ok": True}
++            if uuid:   # 앱 문서가 없는 사람(웹만 썼거나 앱 일기가 없음): 표의 일기를 합계에 더하고 지운다
++                try:
++                    store.rpc("retire_diaries", {"p_user": uuid})
++                except (urllib.error.URLError, OSError, ValueError):
++                    return {"ok": False, "text": "일기를 지우지 못했어요. 잠시 후 다시 시도해 주세요."}
++            return _finish(email, me, folder, path, uuid, drop)
+         before = _photo_names(mine)
+         counted = _counted(mine)   # 모두·이웃 공개 + 모아 쓰기를 켠 나만 보기
+         try:
+@@ -895,7 +1038,6 @@ def _erase(email, folder, path):
+                     _drop_private_strict(folder, name)
+         except OSError:
+             return {"ok": False, "text": "사진을 지우지 못했어요. 잠시 후 다시 시도해 주세요."}
+-        uuid = _account_of(me) if _cloud(folder) else None
+         if uuid:   # 표에 있는 일기(앱·웹)는 Supabase가 합계에 더하고 지운다. 여기서는 kv에 남아 있던 것만 센다
+             try:
+                 in_table = {r["client_id"] for r in store.table_rows(
+@@ -948,11 +1090,7 @@ def _erase(email, folder, path):
+             data[TOTALS_UID] = {"totals": totals}
+             touched.add(TOTALS_UID)
+         _save_all(folder, data, touched)
+-    _forget_feedback(me, folder)
+-    auth.revoke_all(email)
+-    auth.forget(email, path)
+-    quota.forget(email)
+-    return {"ok": True}
++    return _finish(email, me, folder, path, uuid, drop)
+ 
+ 
+ def members(body, folder=DATA, path=auth.USERS):
+@@ -977,6 +1115,19 @@ def members(body, folder=DATA, path=auth.USERS):
+                     "nick": doc.get("nick") or "", "posts": len(doc.get("posts", [])),
+                     "ai_limit": ai.get("limit"), "ai_left": ai.get("left"),
+                     "agent_limit": agent_limit, "agent_left": max(0, agent_limit - usage["used"].get("agents-" + key, 0))})
++    web = _web_only(path)
++    if web:
++        try:
++            rows = store.table_rows("diary", "select=user_id&source=eq.web")
++        except (urllib.error.URLError, OSError, ValueError):
++            rows = []
++        count = {}
++        for r in rows:
++            count[r.get("user_id")] = count.get(r.get("user_id"), 0) + 1
++        for uid, email in web.items():
++            out.append({"email": auth.shown(email), "name": "웹만 씀", "seen": 0, "first": 0, "count": 0, "nick": "",
++                        "posts": count.get(_one["users"].get(uid), 0), "ai_limit": None, "ai_left": None,
++                        "agent_limit": agent_limit, "agent_left": agent_limit, "web": True})
+     out.sort(key=lambda m: -m["seen"])
+     return {"ok": True, "members": out}
+ 
+diff --git a/honbap-vercel/agents/orphan_photos.py b/honbap-vercel/agents/orphan_photos.py
+index 5f90a02..bd01f85 100644
+--- a/honbap-vercel/agents/orphan_photos.py
++++ b/honbap-vercel/agents/orphan_photos.py
+@@ -34,8 +34,7 @@ def _when(text):
+         return None
+ 
+ 
+-class TableDown(Exception):
+-    """앱 일기가 표(app.diary)로 옮겨졌는데 지금 그 표를 읽지 못한다"""
++TableDown = diaries.TableDown   # 앱 일기가 표(app.diary)로 옮겨졌는데 지금 그 표를 읽지 못한다
+ 
+ 
+ def _check_table():
+diff --git a/honbap-vercel/agents/phone_app.py b/honbap-vercel/agents/phone_app.py
+index cd1dffe..83bff48 100644
+--- a/honbap-vercel/agents/phone_app.py
++++ b/honbap-vercel/agents/phone_app.py
+@@ -294,7 +294,7 @@ class Handler(BaseHTTPRequestHandler):
+                   "/api/diary/load": diaries.load, "/api/diary/save": diaries.save,
+                   "/api/diary/private": diaries.save_private, "/api/diary/photo": diaries.upload,
+                   "/api/diary/remove": diaries.remove,
+-                  "/api/me": auth.me, "/api/logout": auth.logout, "/api/stats": auth.stats, "/api/members": diaries.members, "/api/admin/remove-account": diaries.remove_account, "/api/admin/orphan-photos": orphan_photos.handle, "/api/feedback": feedback.handle, "/api/banner-design": banner_design.handle,
++                  "/api/me": auth.me, "/api/logout": auth.logout, "/api/stats": diaries.user_stats, "/api/members": diaries.members, "/api/admin/remove-account": diaries.remove_account, "/api/admin/orphan-photos": orphan_photos.handle, "/api/feedback": feedback.handle, "/api/banner-design": banner_design.handle,
+                   "/api/login": lambda body: auth.login(body, local=self.is_local())}
+         if self.path not in routes or not self.host_ok() or not (same or origin in DEV_ORIGINS):
+             self.send_error(403)
+@@ -312,6 +312,8 @@ class Handler(BaseHTTPRequestHandler):
+             return
+         try:
+             answer = routes[self.path](body)
++        except diaries.TableDown:   # 팀 Supabase 일기 표에 잠깐 닿지 못함: 아무것도 바꾸지 않았다
++            answer = {"ok": False, "text": "일기 저장소에 잠깐 연결되지 않아요. 잠시 후 다시 해 주세요."}
+         except Exception as error:  # 에이전트 오류도 화면에 알린다
+             reason = store.problem() or type(error).__name__
+             answer = {"ok": False, "text": f"에이전트 실행 중 오류가 났어요: {reason}"}
+diff --git a/honbap-vercel/agents/store.py b/honbap-vercel/agents/store.py
+index a891e10..39ec960 100644
+--- a/honbap-vercel/agents/store.py
++++ b/honbap-vercel/agents/store.py
+@@ -105,14 +105,15 @@ def keys(prefix, send=None):
+         start += 1000
+ 
+ 
+-def list_photos(send=None):
+-    """사진 저장함의 [{"name", "created_at"}] (1000개씩 나눠 읽음)"""
++def list_photos(prefix="", send=None):
++    """사진 저장함의 [{"name", "created_at"}] (1000개씩 나눠 읽음). prefix("<폴더>/")를 주면 그 폴더 안만,
++    이름은 폴더까지 붙여 돌려준다 (웹 사진은 <Supabase 계정>/ 폴더에 있다)"""
+     out, start = [], 0
+     while True:
+-        body = json.dumps({"prefix": "", "limit": 1000, "offset": start}).encode("utf-8")
++        body = json.dumps({"prefix": prefix, "limit": 1000, "offset": start}).encode("utf-8")
+         rows = json.loads(_call("POST", f"/storage/v1/object/list/{BUCKET}", body,
+                                 {"Content-Type": "application/json"}, send=send))
+-        out += [{"name": r["name"], "created_at": r.get("created_at") or ""} for r in rows if r.get("id")]
++        out += [{"name": prefix + r["name"], "created_at": r.get("created_at") or ""} for r in rows if r.get("id")]
+         if len(rows) < 1000:
+             return out
+         start += 1000
+diff --git a/honbap-vercel/agents/test_one_table.py b/honbap-vercel/agents/test_one_table.py
+index 753ae6e..b13dcc8 100644
+--- a/honbap-vercel/agents/test_one_table.py
++++ b/honbap-vercel/agents/test_one_table.py
+@@ -56,6 +56,10 @@ class FakeSupabase:
+     def read_photo(self, name):
+         return self.photos[name]
+ 
++    def list_photos(self, prefix=""):
++        return [{"name": n, "created_at": "2026-01-01T00:00:00Z"} for n in self.photos
++                if n.startswith(prefix) and "/" not in n[len(prefix):]]
++
+     # app 표
+     def _need(self):
+         if not self.table:
+@@ -98,6 +102,11 @@ class FakeSupabase:
+         self.calls.append(("rpc", name))
+         if name == "server_users":
+             return [{"user_id": u, "email": e} for u, e in self.users.items()]
++        if name == "server_delete_account":       # 016: 사진이 남아 있으면 거절, 일기는 합계로, 계정 지움
++            uid = args["p_user"]
++            assert not [n for n in self.photos if n.startswith(uid + "/")], "photos_left"
++            self.rpc("retire_diaries", {"p_user": uid})
++            return self.users.pop(uid, None) is not None
+         if name == "retire_diaries":
+             mine = [r for r in self.diary if r["user_id"] == args["p_user"] and (r["vis"] != "private" or r["use_stats"])]
+             for sid in {r["restaurant_id"] for r in mine}:
+@@ -142,11 +151,13 @@ class OneTableTest(unittest.TestCase):
+         self.addCleanup(env.stop)
+         self.sb = FakeSupabase()
+         for name in ("items", "keys", "get", "put", "put_many", "delete", "save_photo", "delete_photo", "read_photo",
+-                     "table_rows", "table_upsert", "table_delete", "rpc"):
++                     "list_photos", "table_rows", "table_upsert", "table_delete", "rpc"):
+             p = mock.patch.object(store, name, getattr(self.sb, name))
+             p.start()
+             self.addCleanup(p.stop)
+-        d._one.update(ok=None, at=0.0, users={}, users_at=0.0, rids={}, sids={})
++        fresh = dict(ok=None, at=0.0, users={}, users_at=0.0, rids={}, sids={}, emails={}, moved=False, swept=0.0)
++        d._one.update(fresh)
++        self.addCleanup(d._one.update, fresh)    # 다음 시험 파일(가짜 Supabase가 다름)에 기억이 넘어가지 않게
+         auth._sessions.clear()
+         auth._sessions.update(a="a@example.com", b="b@example.com", old="old@example.com", boss="boss@example.com")
+         self.uid = {t: d.uid_of(e) for t, e in auth._sessions.items()}
+@@ -280,6 +291,90 @@ class OneTableTest(unittest.TestCase):
+         self.save("a", posts=[self.post("p1")])
+         self.assertEqual(self.load("a")["anon"], {})
+ 
++    # ---- 12-02 저녁: 앱·웹 함께 쓸 때 정리 ----
++    def test_after_move_a_table_failure_stops_reads_writes_and_withdraw(self):
++        """표로 옮긴 뒤 표를 못 읽으면 kv만 보고 쓰지 않는다 (일기가 안 보이거나 탈퇴가 반쯤 끝나지 않게)"""
++        self.save("a", posts=[self.post("p1")])
++        self.load("a")                                  # 옮기기 표시(diarymove) 생김
++        self.assertIn(d.MOVED, self.sb.kv)
++        self.sb.table = False
++        d._one.update(ok=None, at=0.0)
++        kv, rows = dict(self.sb.kv), list(self.sb.diary)
++        with self.assertRaises(d.TableDown):
++            self.load("a")
++        with self.assertRaises(d.TableDown):
++            self.save("a", posts=[self.post("p2")])
++        with self.assertRaises(d.TableDown):
++            d.withdraw({"token": "a", "confirm": True}, path=self.users)
++        self.assertEqual((self.sb.kv, self.sb.diary), (kv, rows))
++        self.assertEqual(d.seat_stores(), set())        # 추천은 계속 (1인석만 빈 값)
++
++    def test_withdraw_in_app_also_removes_web_photos(self):
++        """웹 사진(<계정>/ 폴더)이 남으면 Supabase delete_my_account가 탈퇴를 막아 끝없이 되풀이됐다"""
++        self.save("a", posts=[self.post("p1")])
++        web_photo = "uuid-a/" + "e" * 32 + ".jpg"
++        self.sb.photos[web_photo] = b"x"
++        self.sb.photos["uuid-b/" + "f" * 32 + ".jpg"] = b"y"
++        self.web_row("uuid-a", "w1")
++        self.assertTrue(d.withdraw({"token": "a", "confirm": True}, path=self.users)["ok"])
++        self.assertNotIn(web_photo, self.sb.photos)
++        self.assertIn("uuid-b/" + "f" * 32 + ".jpg", self.sb.photos)     # 남의 사진은 그대로
++        self.assertEqual([r for r in self.sb.diary if r["user_id"] == "uuid-a"], [])
++        self.assertIn("uuid-a", self.sb.users)          # 본인 탈퇴는 화면이 delete_my_account로 마무리
++
++    def test_account_withdrawn_on_web_is_cleaned_from_app(self):
++        """웹에서 탈퇴하면(Supabase 계정 없어짐) 앱의 계정 문서·kv 흔적을 지우고 로그인을 끊는다"""
++        self.save("a", posts=[self.post("p1")], friends=[self.uid["b"]])
++        self.save("b", posts=[self.post("p9", rid=1122)])
++        self.assertEqual(self.sb.kv["diary:" + self.uid["a"]]["sb"], "uuid-a")
++        self.sb.users.pop("uuid-a")                    # 웹 탈퇴: delete_my_account가 표 일기와 계정을 지움
++        self.sb.diary = [r for r in self.sb.diary if r["user_id"] != "uuid-a"]
++        got = self.load("b")
++        self.assertTrue(got["ok"])
++        self.assertNotIn("diary:" + self.uid["a"], self.sb.kv)
++        self.assertNotIn(d.public_id(self.uid["a"]), got["users"])
++        self.assertFalse(self.save("a", posts=[self.post("p2")])["ok"])
++        self.assertNotIn("diary:" + self.uid["a"], self.sb.kv)          # 다시 생기지 않음
++        self.assertEqual([r for r in self.sb.diary if r["user_id"] == "uuid-a"], [])
++
++    def test_cleanup_does_nothing_when_account_list_looks_wrong(self):
++        """계정 목록이 비었거나 너무 많이 없어 보이면 아무것도 지우지 않는다"""
++        for t in ("a", "b", "boss"):
++            self.save(t, posts=[self.post("p-" + t)])
++        users = dict(self.sb.users)
++        self.sb.users = {}
++        d._one["swept"] = 0.0
++        self.assertEqual(d._retire_gone(every=0), set())
++        self.assertIn("diary:" + self.uid["a"], self.sb.kv)
++        self.sb.users = users
++        self.assertEqual(d._retire_gone(every=0), set())
++
++    def test_admin_can_remove_web_only_account_completely(self):
++        """웹만 쓰는 사람도 앱 관리자 '계정 지우기'로 끝까지 지운다 (사진 → 일기는 합계로 → 계정)"""
++        self.sb.users["uuid-w"] = "w@example.com"
++        self.web_row("uuid-w", "w1", rate=4)
++        self.sb.photos["uuid-w/" + "c" * 32 + ".jpg"] = b"x"
++        got = d.remove_account({"token": "boss", "email": "w@example.com", "confirm": True}, path=self.users)
++        self.assertTrue(got["ok"], got)
++        self.assertNotIn("uuid-w", self.sb.users)
++        self.assertEqual([n for n in self.sb.photos if n.startswith("uuid-w/")], [])
++        self.assertEqual([r for r in self.sb.diary if r["user_id"] == "uuid-w"], [])
++        self.assertEqual(self.sb.totals[SID[1122]]["sum"], 4)            # 별점은 합계로 남음
++        self.assertFalse(d.remove_account({"token": "boss", "email": "boss@example.com", "confirm": True},
++                                          path=self.users)["ok"])         # 관리자는 못 지움
++
++    def test_members_and_user_count_include_web_only_people(self):
++        self.sb.users["uuid-w"] = "w@example.com"
++        self.web_row("uuid-w", "w1")
++        auth._remember("a@example.com", self.users, "A")   # a는 앱에 들어온 사람, b와 w는 웹만
++        self.save("a", posts=[self.post("p1")])
++        got = d.members({"token": "boss"}, path=self.users)
++        web = [m for m in got["members"] if m.get("web")]
++        self.assertEqual(len(web), 2)                   # b, w
++        self.assertIn(1, [m["posts"] for m in web])
++        self.assertEqual(d.user_stats({"token": "boss"}, path=self.users)["users"], 3)   # a, b, w (boss 빼고)
++        self.assertFalse(d.user_stats({"token": "a"}, path=self.users)["ok"])
++
+ 
+ if __name__ == "__main__":
+     unittest.main()

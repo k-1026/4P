@@ -1,0 +1,218 @@
+커밋 5f553dc · 2026-12-01 14:35 · 이재훈
+
+검토 반영: 구글이 확인한 이메일만 믿기, nonce, 탈퇴·로그아웃 정리
+
+- 서버: Supabase 계정의 맨 위 email·user_metadata는 사용자가 바꿀 수 있으므로 쓰지 않고,
+  identities 안의 구글 값(email_verified)만 쓴다. 구글로 처음 만든 계정(app_metadata.provider=google)만 받는다.
+  이상한 응답·끊긴 응답(IncompleteRead)에도 500 없이 거절.
+- 화면: 구글에는 nonce 해시, Supabase에는 원래 값을 준다(Supabase 권장 방식).
+  Supabase 라이브러리를 못 불러와도 이미 로그인한 사람은 그대로 들어온다.
+  로그아웃은 이 기기만(scope local). 탈퇴는 Supabase 계정을 먼저 지우고, 못 지우면 멈추고 알린다.
+- 시험 11개(새 2개), 전체 26개 파일 통과.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+---
+ honbap-live/index.html                      | 32 ++++++++++++++++++++++++--------
+ honbap-vercel/agents/auth.py                | 30 ++++++++++++++++++++++--------
+ honbap-vercel/agents/test_supabase_login.py | 33 ++++++++++++++++++++++++++-------
+ 3 files changed, 72 insertions(+), 23 deletions(-)
+
+diff --git a/honbap-live/index.html b/honbap-live/index.html
+index 1db6421..c4421b6 100644
+--- a/honbap-live/index.html
++++ b/honbap-live/index.html
+@@ -1430,9 +1430,17 @@ function signedIn(r){
+ // 가입·로그인을 Supabase(팀 공용)가 맡을 때: 구글 버튼 → Supabase 로그인 → 받은 Supabase 표를 서버에 보낸다.
+ // 웹 관리자 화면도 같은 Supabase 계정을 쓴다. 공개 키만 쓰고, 비밀 키는 화면에 오지 않는다
+ const SB_JS='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js';
+-let SB=null;
++let SB=null,SB_WANTED=false;   // SB_WANTED: 서버가 Supabase 로그인을 쓰라고 했는지
++// 구글 로그인 값이 이번 로그인에만 쓰이게: 구글에는 해시를, Supabase에는 원래 값을 준다 (Supabase 권장 방식)
++async function makeNonce(){
++  const raw=[...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,'0')).join('');
++  const h=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(raw));
++  return {raw,hashed:[...new Uint8Array(h)].map(b=>b.toString(16).padStart(2,'0')).join('')};
++}
++let SB_NONCE='';
+ function loadScript(src){return new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.async=true;s.onload=ok;s.onerror=no;document.head.appendChild(s)})}
+ async function startSupabase(cfg){
++  SB_WANTED=!!cfg.supabase;
+   if(!cfg.supabase||SB)return;
+   await loadScript(SB_JS);
+   SB=window.supabase.createClient(cfg.supabase.url,cfg.supabase.key);
+@@ -1440,7 +1448,7 @@ async function startSupabase(cfg){
+ async function googleSignedIn(credential){
+   if(!SB)return tryLogin({credential});
+   const m=$('#gateMsg');if(m)m.textContent='확인하는 중이에요…';
+-  let res;try{res=await SB.auth.signInWithIdToken({provider:'google',token:credential})}catch(e){res={error:e}}
++  let res;try{res=await SB.auth.signInWithIdToken({provider:'google',token:credential,nonce:SB_NONCE})}catch(e){res={error:e}}
+   if(res.error||!res.data||!res.data.session){if(m)m.textContent='구글 로그인을 확인하지 못했어요. 다시 시도해 주세요.';return}
+   return tryLogin({supabase_token:res.data.session.access_token});
+ }
+@@ -1531,15 +1539,17 @@ async function startAuth(){
+   let cfg;
+   try{
+     cfg=await(await fetch(apiUrl('/api/auth-config'))).json();
+-    try{await startSupabase(cfg)}catch(e){gate('<p>로그인을 불러오지 못했어요. 인터넷 연결을 확인하고 새로 고쳐 주세요.</p>');return}
++    try{await startSupabase(cfg)}catch(e){}   // 못 불러와도 이미 로그인한 사람은 아래에서 그대로 들어온다
+     if(AUTH){const me=await post('/api/me',{token:AUTH.token});
+       if(me.ok){keepAuth({...AUTH,admin:me.admin});$('#authGate')?.remove();renderMy();loadQuota();initShared();return}
+       keepAuth(null)}
+   }catch(e){$('#authGate')?.remove();return}   // 로그인 서버가 없는 주소(화면만 연 미리보기)는 그대로 둔다
++  if(SB_WANTED&&!SB){gate('<p>로그인을 불러오지 못했어요. 인터넷 연결을 확인하고 새로 고쳐 주세요.</p>');return}
+   if(cfg.google_client_id){
+     gate('<p>구글 계정으로 시작해요</p><div id="gbtn"></div>'+(cfg.password?pwForm(cfg):'')+'<p id="gateMsg" role="alert"></p><small>로그인하면 이메일·이름·닉네임·일기·사진을 저장하고, 관리자가 이메일·이름·닉네임을 확인할 수 있어요. 나만 보기 일기의 별점·태그는 이름 없이 모아 써요. 추천 설명과 채팅 답을 쓰려고 입력한 말, 고른 조건, 가게 정보를 AI(LLM) 회사에 보내요. 마이에서 탈퇴하면 지워져요(공개·이웃 공개 일기의 가게·날짜·별점·태그는 이름 없이 남아 순위에만 쓰여요).</small>');
+     const sc=document.createElement('script');sc.src='https://accounts.google.com/gsi/client';sc.async=true;
+-    sc.onload=()=>{google.accounts.id.initialize({client_id:cfg.google_client_id,callback:res=>googleSignedIn(res.credential)});
++    sc.onload=async()=>{let nonce;if(SB){const n=await makeNonce();SB_NONCE=n.raw;nonce=n.hashed}
++      google.accounts.id.initialize({client_id:cfg.google_client_id,...(nonce?{nonce}:{}),callback:res=>googleSignedIn(res.credential)});
+       google.accounts.id.renderButton($('#gbtn'),{theme:'outline',size:'large',text:'continue_with',locale:'ko',width:260})};
+     sc.onerror=()=>{$('#gateMsg').textContent='구글 로그인을 불러오지 못했어요.'};
+     document.head.appendChild(sc);
+@@ -1555,17 +1565,23 @@ async function startAuth(){
+ }
+ function withdraw(){
+   askConfirm('정말 탈퇴할까요?','계정, 프로필, 찜, 이웃, 댓글, 나만 보기 일기, 사진은 <b>모두 지워지고 되돌릴 수 없어요.</b><br>모두·이웃에게 공개한 일기의 가게·날짜·별점·태그는 누구 것인지 알 수 없게 남아 혼밥일기 순위와 1인석 정보에만 쓰여요.','탈퇴',async()=>{
++    if(SB_WANTED){   // Supabase 계정을 먼저 지운다. 못 지우면 탈퇴를 멈추고 알린다
++      if(!SB){snack('탈퇴하지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요');return}
++      let s=null;try{s=(await SB.auth.getSession()).data.session}catch(e){}
++      if(!s){snack('로그아웃한 뒤 구글로 다시 로그인하고 탈퇴해 주세요');return}
++      let d;try{d=await SB.schema('app').rpc('delete_my_account')}catch(e){d={error:e}}
++      if(d&&d.error){snack('탈퇴하지 못했어요. 잠시 뒤 다시 해 주세요');return}
++    }
+     let r;try{r=await post('/api/withdraw',{token:AUTH&&AUTH.token,confirm:true})}catch(e){r=null}
+-    if(!r||!r.ok){snack((r&&r.text)||'탈퇴하지 못했어요. 잠시 뒤 다시 해 주세요');return}
+-    try{SB&&await SB.schema('app').rpc('delete_my_account')}catch(e){}   // Supabase 계정도 지운다
+-    try{SB&&await SB.auth.signOut()}catch(e){}
++    if(!r||!r.ok){snack((r&&r.text)||'탈퇴하지 못했어요. 다시 로그인한 뒤 다시 해 주세요');return}
++    try{SB&&await SB.auth.signOut({scope:'local'})}catch(e){}
+     try{localStorage.removeItem('honbap3')}catch(e){}
+     keepAuth(null);location.reload();
+   });
+ }
+ async function logout(){
+   try{AUTH&&await post('/api/logout',{token:AUTH.token})}catch(e){}
+-  try{SB&&await SB.auth.signOut()}catch(e){}
++  try{SB&&await SB.auth.signOut({scope:'local'})}catch(e){}   // 이 기기만 로그아웃
+   keepAuth(null);location.reload();
+ }
+ // 내 계정에 남은 오늘의 AI 횟수 (앱이 사용자마다 나눠 준 몫. 관리자는 제한 없음)
+diff --git a/honbap-vercel/agents/auth.py b/honbap-vercel/agents/auth.py
+index 2a6c13e..08dee48 100644
+--- a/honbap-vercel/agents/auth.py
++++ b/honbap-vercel/agents/auth.py
+@@ -13,6 +13,7 @@
+ import base64
+ import hashlib
+ import hmac
++import http.client
+ import json
+ import os
+ import re
+@@ -176,11 +177,26 @@ def _supabase_user(access_token):
+         return json.loads(response.read().decode("utf-8"))
+ 
+ 
++def google_identity(user):
++    """Supabase 계정에서 '구글이 확인한' 정보. 구글로 처음 만든 계정이 아니면 None.
++    맨 위 email·user_metadata는 사용자가 바꿀 수 있어서 쓰지 않는다 (identities 안의 구글 값만 믿는다)"""
++    if not isinstance(user, dict):
++        return None
++    meta = user.get("app_metadata")
++    if not isinstance(meta, dict) or meta.get("provider") != "google":   # 비밀번호 등으로 먼저 만든 계정은 받지 않는다
++        return None
++    for identity in user.get("identities") or []:
++        data = identity.get("identity_data") if isinstance(identity, dict) and identity.get("provider") == "google" else None
++        if isinstance(data, dict) and data.get("email_verified") in (True, "true") and isinstance(data.get("email"), str):
++            return data
++    return None
++
++
+ def config(local):
+     sb = supabase_auth()
+     return {"ok": True, "password": password_on() and (bool(_secret()) or not store.cloud()),
+             "reset": password_on() and reset_ready(),
+-            "google_client_id": client_id(), "test_mode": not client_id() and not sb and bool(local),
++            "google_client_id": client_id(), "test_mode": not client_id() and bool(local),
+             "guest": guest_allowed() and not local,
+             "supabase": {"url": sb[0], "key": sb[1]} if sb and client_id() else None}
+ 
+@@ -448,15 +464,13 @@ def login(body, local=False, fetch=_google, path=USERS, sb_fetch=_supabase_user)
+         if not access:
+             return {"ok": False, "code": "supabase_only", "text": "앱을 새로 고친 뒤 구글로 다시 로그인해 주세요."}
+         try:
+-            info = sb_fetch(access)
+-        except (urllib.error.URLError, OSError, ValueError):
++            google = google_identity(sb_fetch(access))
++        except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException):
+             return {"ok": False, "text": "로그인을 확인하지 못했어요. 다시 시도해 주세요."}
+-        meta = info.get("app_metadata") or {}
+-        if "google" not in (meta.get("providers") or [meta.get("provider")]) or not info.get("email_confirmed_at"):
++        if not google:
+             return {"ok": False, "text": "구글 계정으로 로그인해 주세요."}
+-        email = str(info.get("email") or "").lower()
+-        about = info.get("user_metadata") or {}
+-        name = str(about.get("full_name") or about.get("name") or "")
++        email = google["email"].strip().lower()
++        name = str(google.get("full_name") or google.get("name") or "")
+     elif client_id():
+         try:
+             info = fetch(str(body.get("credential") or ""))
+diff --git a/honbap-vercel/agents/test_supabase_login.py b/honbap-vercel/agents/test_supabase_login.py
+index 5f670d2..cfe0c46 100644
+--- a/honbap-vercel/agents/test_supabase_login.py
++++ b/honbap-vercel/agents/test_supabase_login.py
+@@ -1,5 +1,6 @@
+ """Supabase 구글 로그인으로 가입·로그인 시험 (인터넷 없이): python test_supabase_login.py"""
+ import os
++import http.client
+ import tempfile
+ import unittest
+ import urllib.error
+@@ -11,11 +12,13 @@ URL = "https://example-project.supabase.co"
+ PUBLIC_KEY = "<키>"          # 시험용 값
+ 
+ 
+-def google_user(email="<이메일>", provider="google", confirmed=True, name="김혼밥"):
+-    return {"id": "11111111-2222-3333-4444-555555555555", "email": email,
+-            "email_confirmed_at": "2026-12-01T00:00:00Z" if confirmed else None,
+-            "app_metadata": {"provider": provider, "providers": [provider]},
+-            "user_metadata": {"full_name": name}}
++def google_user(email="<이메일>", provider="google", verified=True, name="김혼밥", top_email=None):
++    """Supabase /auth/v1/user 응답 모양. 구글이 확인한 값은 identities 안에 있다"""
++    return {"id": "11111111-2222-3333-4444-555555555555", "email": top_email or email,
++            "email_confirmed_at": "2026-12-01T00:00:00Z",
++            "app_metadata": {"provider": provider, "providers": sorted({provider, "google"})},
++            "user_metadata": {"full_name": "사용자가 바꾼 이름"},
++            "identities": [{"provider": "google", "identity_data": {"email": email, "email_verified": verified, "full_name": name}}]}
+ 
+ 
+ class SupabaseLoginTest(unittest.TestCase):
+@@ -85,8 +88,24 @@ class SupabaseLoginTest(unittest.TestCase):
+         self.assertEqual(self.asked, [])
+ 
+     def test_non_google_or_unconfirmed_accounts_are_refused(self):
+-        self.assertFalse(self.login(google_user(provider="email"))["ok"])
+-        self.assertFalse(self.login(google_user(confirmed=False))["ok"])
++        self.assertFalse(self.login(google_user(provider="email"))["ok"])      # 비밀번호로 먼저 만든 뒤 구글을 붙인 계정
++        self.assertFalse(self.login(google_user(verified=False))["ok"])
++        self.assertFalse(self.login(google_user(verified="false"))["ok"])
++        no_google = google_user(); no_google["identities"] = [{"provider": "email", "identity_data": {"email": "<이메일>", "email_verified": True}}]
++        self.assertFalse(self.login(no_google)["ok"])
++
++    def test_changed_top_email_cannot_become_admin(self):
++        """맨 위 email은 사용자가 바꿀 수 있다. 구글이 확인한 이메일만 쓴다"""
++        got = self.login(google_user("<이메일>", top_email="<이메일>"))
++        self.assertEqual((got["ok"], got["email"], got["admin"]), (True, "<이메일>", False))
++
++    def test_odd_answers_do_not_crash(self):
++        for odd in (None, [], "x", {"app_metadata": "x"}, {"app_metadata": {"provider": "google"}, "identities": "x"},
++                    {"app_metadata": {"provider": "google"}, "identities": [None, 1, {"provider": "google", "identity_data": "x"}]}):
++            got = auth.login({"supabase_token": "t"}, path=self.users, sb_fetch=lambda a, odd=odd: odd)
++            self.assertFalse(got["ok"], odd)
++        got = self.login(error=http.client.IncompleteRead(b"x"))
++        self.assertFalse(got["ok"])
+ 
+     def test_fake_or_expired_supabase_token_is_refused(self):
+         bad = urllib.error.HTTPError(URL, 401, "Unauthorized", None, None)

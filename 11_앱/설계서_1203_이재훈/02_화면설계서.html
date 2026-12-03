@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>혼밥친구 화면 설계서</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400..800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="설계서.css">
+</head>
+<body>
+
+<div class="page cover">
+  <div class="bar"></div>
+  <p class="kicker">혼밥 · 팀 4P · 설계서 2/4</p>
+  <h1>혼밥친구<br>화면 설계서</h1>
+  <p class="lead">메뉴 구조(IA) · 화면 흐름(플로우차트) · 화면별 UI와 동작</p>
+  <table class="meta">
+    <tr><th>대상</th><td>모바일 앱 혼밥친구 (PWA, 화면 파일 <code>honbap-live/index.html</code> 하나)</td></tr>
+    <tr><th>기준 코드</th><td>앱 저장소 main <code>e663d5f</code> (2026-12-03 11:41)</td></tr>
+    <tr><th>작성</th><td>이재훈 (코드를 읽고 정리, 2026-12-03)</td></tr>
+    <tr><th>함께 볼 문서</th><td>1 시스템 아키텍처 · 3 DB 설계서 · 4 API 설계서</td></tr>
+  </table>
+</div>
+
+<div class="page">
+<h2>1. 화면 구성 개요</h2>
+<p>혼밥친구는 한 페이지 앱입니다. 로그인 문(게이트) 뒤에 <b>아래 탭 4개</b>가 있고, 가게 상세·일기 쓰기 같은 화면은 <b>아래에서 올라오는 시트</b>로 엽니다. 휴대폰에서는 화면 가득, PC에서는 390×844 휴대폰 틀 안에 보입니다.</p>
+
+<table class="t">
+  <tr><th style="width:22%">영역</th><th>구성</th></tr>
+  <tr><td class="k">머리줄 (AI 추천 탭에서만)</td><td>내 레벨 캐릭터 얼굴과 이름 · <code>BETA</code> · <code>📍 동성로 ▾</code>(지역 선택, 지금은 동성로 하나) · AI 남은 횟수 <code>✨ n/한도</code>(다 쓰면 <code>⏳ 남은 시간</code>) · 👤(마이로 이동)</td></tr>
+  <tr><td class="k">아래 탭</td><td><b>AI 추천 · 지도 · 혼밥일기 · 마이</b></td></tr>
+  <tr><td class="k">빠른 입력줄 (AI 추천 탭)</td><td>칩 4개 <code>🍽 음식 종류</code> <code>💰 예산</code> <code>🏅 순위</code> <code>📍 위치</code> + 글 입력칸(예: 8천원 이하로 / 중식으로) + 전송</td></tr>
+  <tr><td class="k">겹쳐 뜨는 것</td><td>로그인 문(화면 전체) · 아래 시트(한 번에 하나, ✕·바깥 누르기·Esc로 닫음) · 짧은 알림(1.6초) · 레벨업 창 · 일기 쓰기 버튼 ✏️(혼밥일기 탭에서만)</td></tr>
+</table>
+
+<h2>2. 메뉴 구조 (IA)</h2>
+<div class="fig">
+<pre class="mermaid">
+flowchart LR
+  G["로그인 문"] --> T1["AI 추천"]
+  G --> T2["지도"]
+  G --> T3["혼밥일기"]
+  G --> T4["마이"]
+  G --- G1["시작<br/>회원가입 · 로그인"]
+  G --- G2["가입 안 한 계정 동의"]
+  G --- G3["처리방침 다시 동의"]
+  T1 --- A1["밥톨이 대화<br/>취향 · 순위 · 종류 · 예산"]
+  T1 --- A2["위치 묻기 시트"]
+  T1 --- A3["반론 카드 · 동점 카드"]
+  T1 --- A4["앙성재의 최종 답"]
+  T1 --- A5["자유 질문 → AI 답"]
+  T2 --- M1["검색 · 업종/가격 거르기"]
+  T2 --- M2["카카오 지도 핀 10개"]
+  T2 --- M3["주변 가게 · 내가 찜한"]
+  T3 --- D1["최신순 · 인기순 · 내 동네<br/>이웃 · 내 일기"]
+  T3 --- D2["일기 쓰기/고치기 시트"]
+  T3 --- D3["공유 시트 · 댓글"]
+  T4 --- Y1["프로필 · 레벨 · 캐릭터 도감"]
+  T4 --- Y2["찜한 혼밥 맛집"]
+  T4 --- Y3["소개 영상 53초"]
+  T4 --- Y4["계정: 관리자에게 말하기<br/>로그아웃 · 회원 탈퇴"]
+  T4 --- Y5["관리자 메뉴 (관리자만)"]
+</pre>
+<p class="cap">그림 1. 메뉴 구조. 가게 상세 시트는 추천 카드·지도·일기 어디서나 열립니다.</p>
+</div>
+
+<h3>여러 곳에서 여는 시트</h3>
+<table class="t">
+  <tr><th style="width:26%">시트</th><th>여는 곳</th></tr>
+  <tr><td class="k">가게 상세</td><td>최종 답 카드 · 지도 목록 · 일기의 📍가게 · 찜 목록</td></tr>
+  <tr><td class="k">사용자 카드 · 내 이웃 목록</td><td>일기 작성자 누르기 · 마이의 이웃 수</td></tr>
+  <tr><td class="k">첫 이름 정하기 · 이름 바꾸기</td><td>처음 들어왔을 때 · 마이 ✏️</td></tr>
+  <tr><td class="k">내 일기 관리</td><td>마이의 <code>혼밥일기</code> 수</td></tr>
+  <tr><td class="k">관리자에게 말하기</td><td>마이 계정 카드 (관리자·손님 아닌 사람)</td></tr>
+  <tr><td class="k">확인 창</td><td>삭제·탈퇴처럼 되돌릴 수 없는 일 앞</td></tr>
+</table>
+
+<h3>들어가는 조건</h3>
+<table class="t">
+  <tr><th style="width:26%">구분</th><th>규칙</th></tr>
+  <tr><td class="k">로그인</td><td>앱 전체가 로그인 문 뒤에 있음. 로그인 표는 탭을 닫으면 사라짐(sessionStorage)</td></tr>
+  <tr><td class="k">관리자</td><td>서버가 준 <code>admin</code> 표시로만 보임. 화면 코드에는 관리자 메일이 없음</td></tr>
+  <tr><td class="k">보기 전용</td><td>서버가 쓰기를 막으면 <code>보기 전용이라 일기를 쓸 수 없어요</code></td></tr>
+  <tr><td class="k">뒤로 가기</td><td>탭은 화면 안에서 바뀜(주소 기록 없음). 브라우저 뒤로 가기는 앱을 나감</td></tr>
+  <tr><td class="k">오프라인</td><td>서비스 워커는 아이콘만 저장. 인터넷이 없으면 <code>서버에 연결하지 못했어요</code> 알림</td></tr>
+</table>
+</div>
+
+<div class="page">
+<h2>3. 화면 흐름 (플로우차트)</h2>
+
+<h3>3-1. 처음 들어오기 · 가입 · 로그인</h3>
+<div class="fig">
+<pre class="mermaid">
+flowchart TD
+  S(["앱 열기"]) --> C{"저장된 로그인 표?"}
+  C -- 있음 --> ME["/api/me 확인"] -- 맞음 --> IN(["앱 안으로"])
+  C -- 없음 --> ST["시작 화면<br/>회원가입 · 로그인"]
+  ME -- 틀림 --> ST
+  ST -- 회원가입 --> AG["필수 동의 3개 체크<br/>(개인정보 · AI 전송 · 만 14세)"]
+  AG --> GG["구글 버튼 켜짐 → 구글 로그인"]
+  GG --> CS["동의 저장 app.consents"] --> LG["/api/login"]
+  ST -- 로그인 --> GG2["구글 로그인"] --> LG
+  LG --> R{"서버 답"}
+  R -- ok --> NK{"이름이 자동 이름?"}
+  NK -- 예 --> NN["첫 이름 정하기"] --> IN
+  NK -- 아니요 --> IN
+  R -- need_consent --> NC["가입 안 한 계정<br/>동의하고 가입 · 취소"]
+  NC -- 동의 --> CS
+  NC -- 취소 --> CX["cancel_signup → 로그아웃"]
+  R -- need_reconsent --> RC["처리방침 다시 동의"]
+  RC -- 동의하고 계속 --> CS
+  RC -- 나중에 --> OUT["로그아웃"]
+</pre>
+<p class="cap">그림 2. 가입과 로그인. 동의를 먼저 받고, 처리방침 판이 바뀌면 다음 로그인 때 다시 묻습니다.</p>
+</div>
+
+<h3>3-2. 추천 받기</h3>
+<div class="fig">
+<pre class="mermaid">
+flowchart TD
+  A(["AI 추천 탭"]) --> P["취향 묻기<br/>좋아하는 것 · 싫은 것 (이번 한 번만 씀)"]
+  P --> RK{"중요 순위 정했나?"}
+  RK -- 아니요 --> R5["5개 순위 정하기<br/>날씨 · 자리 · 취향 · 가격 · 거리"]
+  RK -- 예 --> CT
+  R5 --> CT["음식 종류 (여러 개)"] --> BD["예산"] --> GO["🍽 추천 시작"]
+  GO --> LOC{"위치 쓸까요?"}
+  LOC -- 허용 --> GPS["내 위치로 /api/recommend"]
+  LOC -- "허용 안 함 · ✕ · 오류" --> AREA["동성로 가운데 기준으로 보기"]
+  AREA --> REQ["area_only 로 /api/recommend"]
+  GPS --> RES{"결과 모양"}
+  REQ --> RES
+  RES -- 반론 --> ARG["가게 하나를 두고 갈까요?<br/>네 / 아니요 → 다시 요청"]
+  RES -- 동점 --> TIE["동점 가게 중 고르기"]
+  RES -- 끝 --> FIN["앙성재의 최종 답<br/>가게 · 길찾기 · 이유 자세히"]
+  ARG --> RES
+  TIE --> RES
+  FIN --> NAV["카카오맵 길찾기"]
+  FIN --> RE["다시 상의하기 · 위치 다시 가져오기"]
+</pre>
+<p class="cap">그림 3. 추천. 위치를 거절해도 멈추지 않고 동성로 가운데를 기준으로 추천합니다.</p>
+</div>
+</div>
+
+<div class="page">
+<h3>3-3. 일기 쓰기와 지우기</h3>
+<div class="fig">
+<pre class="mermaid">
+flowchart LR
+  E1["✏️ 버튼"] --> W["일기 쓰기 시트"]
+  E2["가게 상세<br/>오늘 방문 기록하기"] --> W
+  W --> V{"가게 · 사진 1장 이상<br/>· 후기 15자 이상?"}
+  V -- 아니요 --> W
+  V -- 예 --> UP["사진 올리기<br/>/api/diary/photo"]
+  UP --> SV["저장<br/>공개·이웃: /api/diary/save<br/>나만 보기: /api/diary/private"]
+  SV --> LV["레벨 다시 계산 → 레벨업 창"]
+  M["마이 → 혼밥일기 수"] --> MG["내 일기 관리<br/>고르기 · 전체 삭제"]
+  MG --> CF["확인: 글과 사진은 지워지고<br/>별점·태그는 가게 숫자에만 남아요"]
+  CF --> DL["저장 → 가게 숫자 다시 받기"]
+</pre>
+<p class="cap">그림 4. 일기. 지운 일기의 별점·태그는 이름 없이 가게 합계에만 남습니다.</p>
+</div>
+
+<h3>3-4. 찜 · 탈퇴 · 관리자</h3>
+<div class="fig">
+<pre class="mermaid">
+flowchart TD
+  H["♡ 누르기<br/>가게 상세 · 지도 카드 · 일기 카드"] --> L["내 기기에 바로 반영"] --> P["1.2초 뒤 계정에 저장<br/>/api/diary/save saved"]
+  W1["마이 → 회원 탈퇴"] --> W2{"정말 탈퇴할까요?"}
+  W2 -- 탈퇴 --> W3["/api/withdraw<br/>일기 숫자 합계에 남기고 kv·사진 지움"]
+  W3 --> W4["delete_my_account<br/>Supabase 계정 지움"]
+  W4 --> W5["로그아웃 · 기기 저장 지움 → 시작 화면"]
+  AD["관리자 메뉴"] --> AD1["사용자 목록"]
+  AD --> AD2["광고 배너 설정"]
+  AD --> AD3["가게 사진 확인"]
+  AD --> AD4["안 쓰는 사진 정리"]
+  AD --> AD5["불편사항 답장"]
+</pre>
+<p class="cap">그림 5. 찜, 탈퇴, 관리자 메뉴.</p>
+</div>
+</div>
+
+<div class="page">
+<h2>4. 화면별 UI와 동작</h2>
+
+<h3>4-1. 로그인 문</h3>
+<table class="t">
+  <tr><th style="width:20%">화면</th><th style="width:42%">보이는 것</th><th>누르면</th></tr>
+  <tr><td class="k">시작</td><td>혼밥친구 · <i>혼밥 점심, 밥톨이들이 같이 골라 줄게요</i> · 캐릭터 10개 · 처리방침 링크</td><td><code>회원가입</code> / <code>로그인</code></td></tr>
+  <tr><td class="k">회원가입</td><td>모두 동의해요 · [필수] 개인정보 수집·이용 · [필수] AI 추천에 보내는 내용 · [필수] 만 14세 이상 (각각 보기 링크)</td><td>셋 다 체크해야 구글 버튼이 켜짐 → 구글 → 동의 저장 → <code>/api/login</code></td></tr>
+  <tr><td class="k">로그인</td><td>가입한 구글 계정으로 들어와요</td><td>구글 → <code>/api/login</code>. 가입 안 한 계정이면 동의 화면</td></tr>
+  <tr><td class="k">다시 동의</td><td>개인정보처리방침이 바뀌었어요 · 바뀐 점 보기 · 동의 상자</td><td><code>동의하고 계속</code> / <code>나중에 (로그아웃)</code></td></tr>
+</table>
+<p class="muted">오류 문구: 구글 로그인을 확인하지 못했어요 · 동의를 저장하지 못했어요 · 개인정보처리방침이 바뀌었어요. 앱을 새로 고친 뒤 다시 동의해 주세요.</p>
+
+<h3>4-2. AI 추천 (밥톨이 대화)</h3>
+<p>캐릭터들이 말풍선으로 한 단계씩 묻습니다. 조율은 <b>앙성재</b>, 날씨 <b>국빱이</b>, 거리 <b>라멩이</b>, 메뉴 <b>오물이</b>, 취향 <b>정돈이</b>, 가격 <b>스심이</b>, 혼밥 <b>삼김이</b>입니다.</p>
+<table class="t">
+  <tr><th style="width:20%">단계</th><th style="width:42%">보이는 것</th><th>동작</th></tr>
+  <tr><td class="k">취향</td><td>좋아하는 음식(최대 3개, 15종) · 별로인 음식</td><td>이번 추천에만 씀(저장 안 함)</td></tr>
+  <tr><td class="k">중요 순위</td><td>날씨 · 자리 · 취향 · 가격 · 거리 5개를 차례로 누름</td><td>1~5위 비중 33·27·20·13·7%. 기기에 저장, 다음부터 안 물음</td></tr>
+  <tr><td class="k">음식 종류</td><td>한식 · 양식 · 중식 · 일식 · 분식 · 기타 (여러 개)</td><td>안 고르면 상관없음</td></tr>
+  <tr><td class="k">예산</td><td>8천원 이하 · 1만원 · 1.5만원 · 2만원 이하 · 상관없음</td><td>예산 밖 가게는 먼저 뺌</td></tr>
+  <tr><td class="k">위치 묻기</td><td>📍 위치 정보를 쓸까요? <code>허용 안 함</code> / <code>허용</code></td><td>거절 → 동성로 가운데 기준 카드</td></tr>
+  <tr><td class="k">반론 카드</td><td>○○에 갈까요? · 점수 막대 · 어느 쪽이 나은지</td><td><code>네, 여기로 갈게요</code> / <code>아니요</code> → 다시 요청</td></tr>
+  <tr><td class="k">최종 답</td><td>🎉 앙성재의 최종 답 · 가게 번호 목록 · 🧭 길찾기 · 왜 골랐는지 자세히(밥톨이들의 한마디, 검증 결과) · 광고(점수와 순서에 안 들어감)</td><td>가게 이름 → 카카오맵 길(걸어서) · <code>🔁 다시 상의하기</code> · <code>📍 위치 다시 가져오기</code></td></tr>
+  <tr><td class="k">자유 질문</td><td>입력줄에 쓴 말</td><td>앱 사용법은 바로 답, 짧은 명령(예산·종류)은 바로 반영, 나머지는 <code>/api/chat</code> → ✨ AI 말풍선</td></tr>
+</table>
+<p class="muted">오류 문구: 서버에서 답을 받지 못했어요… 다시 상의하기를 눌러 주세요 · 지금 위치에서 1km 안에는 혼밥DB 가게가 없어요…</p>
+
+<h3>4-3. 가게 상세 시트</h3>
+<table class="t">
+  <tr><th style="width:20%">부분</th><th>내용 · 동작</th></tr>
+  <tr><td class="k">위 사진</td><td>승인된 일기 사진을 3초마다 넘김. 없으면 메뉴 그림 + <i>(실제 사진 아님)</i></td></tr>
+  <tr><td class="k">요약</td><td>업종 · 동 · 거리 · 메뉴와 가격(없으면 <i>가격 확인 필요</i>) · 태그</td></tr>
+  <tr><td class="k">둥근 버튼 3개</td><td><code>찜하기</code>/<code>찜함</code> · <code>길찾기</code>(카카오맵) · <code>가게 정보</code>(있을 때)</td></tr>
+  <tr><td class="k">정보 줄</td><td>거리(내 위치 기준 / 동성로 가운데 기준) · 식사 시간 · 메뉴 · 주소 · 편의(일기 태그, 없으면 <i>아직 일기에서 누른 태그가 없어요</i>)</td></tr>
+  <tr><td class="k">기록 버튼</td><td><code>🍚 오늘 방문 기록하기</code> → 일기 쓰기 (이미 했으면 <i>오늘 방문 기록 완료 · 일기 더 쓰기</i>)</td></tr>
+  <tr><td class="k">일기 묶음</td><td>이 가게 일기. 없으면 <i>아직 일기가 없어요. 다녀오셨다면 첫 일기를 남겨주세요!</i></td></tr>
+</table>
+</div>
+
+<div class="page">
+<h3>4-4. 지도</h3>
+<table class="t">
+  <tr><th style="width:20%">부분</th><th>내용 · 동작</th></tr>
+  <tr><td class="k">위쪽</td><td>가게 검색 · 업종/가격 거르기</td></tr>
+  <tr><td class="k">지도</td><td>카카오 지도 · <code>📍 내 위치</code>. 동성로에서 3km 안이면 내 위치, 아니면 동성로 가운데 기준. 핀은 10개까지</td></tr>
+  <tr><td class="k">목록</td><td><code>주변 가게</code> / <code>내가 찜한 n</code> · 20개씩, <code>더 보기 ▾</code>. 카드: 이름 · ♡ · 업종 · 동과 거리 · 평점(일기 평균 / 혼밥 좋아요 수) · 메뉴 · 가격</td></tr>
+  <tr><td class="k">광고</td><td>10곳마다 배너 한 칸 (<code>/api/ads</code>)</td></tr>
+  <tr><td class="k">빈 화면</td><td><i>'…'에 맞는 가게가 없어요</i> · <i>아직 찜한 가게가 없어요. 가게 카드의 ♡를 눌러 보세요</i></td></tr>
+</table>
+
+<h3>4-5. 혼밥일기</h3>
+<table class="t">
+  <tr><th style="width:20%">부분</th><th>내용 · 동작</th></tr>
+  <tr><td class="k">탭</td><td>🕒 최신순 · 🔥 인기순 · 📍 내 동네(100m 안) · 👥 이웃 · ✍️ 내 일기(타임라인 / 카드)</td></tr>
+  <tr><td class="k">불러오기</td><td>탭을 열 때와 15초마다 <code>/api/diary/load</code></td></tr>
+  <tr><td class="k">일기 카드</td><td>작성자 · 레벨 · 공개 범위 · 사진 · 📍가게 · 태그 · ♡ 공감 · 💬 댓글(200자) · ↗ 공유(카카오톡/다른 곳/복사, 이웃 공개는 밖으로 공유 못 함) · ♡ 식당 찜 · 내 글이면 ✏ 수정</td></tr>
+  <tr><td class="k">쓰기 시트</td><td>어디서 먹었나요(가게 검색) · 별점 1~5 · 혼밥 포인트 태그 8개(1인석 포함) · 후기 15~500자 · 사진 1~5장(필수, 900px로 줄임) · 누가 볼까요(모두 / 이웃 / 나만) · 가게 사진 동의(모두 공유일 때)</td></tr>
+  <tr><td class="k">막는 문구</td><td><i>어디서 먹었는지 가게를 검색해서 골라주세요</i> · <i>직접 찍은 사진을 1장 이상 넣어주세요</i> · <i>후기를 15자 이상 써주세요</i></td></tr>
+</table>
+
+<h3>4-6. 마이</h3>
+<table class="t">
+  <tr><th style="width:20%">부분</th><th>내용 · 동작</th></tr>
+  <tr><td class="k">프로필</td><td>사진(240px) · 이름 ✏️(2~12자) · 레벨과 진행 막대 · 다녀온 곳 / 혼밥일기 / 이웃 수</td></tr>
+  <tr><td class="k">레벨</td><td>캐릭터 도감 10칸(삼김이 → 앙성재) · 최근 다녀온 곳. 레벨 기준 0·1·3·6·10·15·25·45·70·100끼, 같은 가게는 하루 한 번</td></tr>
+  <tr><td class="k">찜</td><td>♥ 찜한 혼밥 맛집 (♥ 누르면 해제)</td></tr>
+  <tr><td class="k">소개 영상</td><td>🎬 혼밥친구 소개 영상 53초 · <code>영상 보기 ▾</code></td></tr>
+  <tr><td class="k">계정</td><td>오늘 남은 AI · 💬 관리자에게 말하기(5자 이상, 사진 3장) · 로그아웃 · 회원 탈퇴</td></tr>
+  <tr><td class="k">관리자만</td><td>사용자 수 · 사용자 목록 · 광고 배너 설정(5개까지, AI로 배너 만들기) · 가게 사진 확인(게시/거절/내리기) · 안 쓰는 사진 정리 · 불편사항 답장. 관리자는 AI 횟수 제한 없음</td></tr>
+</table>
+
+<h2>5. 모양 기준</h2>
+<table class="t">
+  <tr><th style="width:20%">항목</th><th>값</th></tr>
+  <tr><td class="k">색</td><td>주색 <span style="color:#f4601a">■</span> #f4601a · 진한 주색 #d94a0c · 옅은 주색 #fff1e6 · 바탕 #fffdf9 · 글자 #211912 · 보조 글자 #8b8076 · 초록 #2f9e5b · 빨강 #c8402a · AI 횟수 #6741d9</td></tr>
+  <tr><td class="k">글꼴</td><td>Pretendard (없으면 Apple SD 산돌고딕 Neo, 맑은 고딕). 제목 20px 굵게, 대화 13.5px(휴대폰 14.5px), 휴대폰 입력칸 16px</td></tr>
+  <tr><td class="k">아이콘</td><td>그림 문자를 선 아이콘으로 바꿔 보여 줌</td></tr>
+  <tr><td class="k">앱 설치</td><td>PWA. 이름 혼밥친구, 세로 화면, 홈 화면에 추가하면 앱처럼 열림</td></tr>
+</table>
+
+<p class="foot">근거: 앱 저장소 <code>honbap-live/index.html</code>, <code>privacy.html</code>, <code>sw.js</code>, <code>manifest.json</code> (main e663d5f). 쓰지 않는 옛 코드(옛 취향 3단계 질문, 옛 지도 Leaflet 등)는 넣지 않았습니다.</p>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
+<script>
+mermaid.initialize({ startOnLoad: true, theme: 'base', securityLevel: 'loose',
+  flowchart: { htmlLabels: true, curve: 'basis', useMaxWidth: true },
+  themeVariables: { fontFamily: 'Noto Sans KR, Malgun Gothic, sans-serif', fontSize: '13px',
+    primaryColor: '#EDF2F7', primaryBorderColor: '#123C69', primaryTextColor: '#1C2733',
+    lineColor: '#123C69', secondaryColor: '#FAEDE7', tertiaryColor: '#FFFFFF' } });
+</script>
+</body>
+</html>

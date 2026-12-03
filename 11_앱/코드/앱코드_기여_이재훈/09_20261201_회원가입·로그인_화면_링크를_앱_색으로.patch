@@ -1,0 +1,23 @@
+커밋 8fd79fe · 2026-12-01 15:49 · 이재훈
+
+회원가입·로그인 화면 링크를 앱 색으로
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+---
+ honbap-live/index.html | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/honbap-live/index.html b/honbap-live/index.html
+index bf693bc..5bbf019 100644
+--- a/honbap-live/index.html
++++ b/honbap-live/index.html
+@@ -262,7 +262,7 @@ nav button .i{font-size:19px}nav button .i img{display:block;width:28px;height:2
+   .pwbox{width:100%;display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line);margin-top:6px;padding-top:6px}.pwbox [hidden]{display:none}.pwbox p{margin:4px 0}
+   .gate-in .cta{width:100%;flex:none}.gate-in .cta.ghost{background:#fff}.gate-in .cta:disabled{opacity:.45}
+   .cbox{width:100%;display:flex;flex-direction:column;gap:6px;text-align:left}.cbox .consent{background:#fff;border:1px solid var(--line);border-radius:12px;padding:9px 10px;margin:0;font-size:12.5px;align-items:flex-start}.cbox .consent span{flex:1;min-width:0}.cbox .consent small{display:block;font-size:11px;color:var(--sub);line-height:1.5;margin-top:2px}.cbox .consent a{font-size:11px;color:var(--brand);flex:none}.cbox .call{border-color:var(--brand)}
+-  .gwrap{width:100%;display:flex;justify-content:center;min-height:44px;transition:opacity .2s}.gwrap.off{opacity:.35;pointer-events:none}#gateMsg{color:#d6202a;font-size:12.5px;min-height:1em}
++  .gate-in a{color:var(--brand);font-weight:700}.gwrap{width:100%;display:flex;justify-content:center;min-height:44px;transition:opacity .2s}.gwrap.off{opacity:.35;pointer-events:none}#gateMsg{color:#d6202a;font-size:12.5px;min-height:1em}
+   .tagn{display:inline-block;margin:0 6px 6px 0;padding:3px 9px;border:1px solid var(--line);border-radius:999px;background:#faf5f0;font-size:12px;white-space:nowrap}
+   .tagn b{margin-left:3px;color:var(--brand)}
+   #wHits{max-height:200px;overflow-y:auto}

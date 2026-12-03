@@ -1,0 +1,57 @@
+커밋 56415cb · 2026-12-01 17:23 · 이재훈
+
+관리자는 탈퇴하지 못하게 (실수 방지)
+
+- /api/withdraw: 관리자 이메일(ADMIN_EMAILS, 구글 계정)이면 아무것도 지우지 않고
+  {"ok": false, "code": "admin", "text": "관리자 계정은 탈퇴할 수 없어요. 팀에 알려 관리자 명단에서 먼저 빼 주세요."}
+- Supabase app.delete_my_account도 같은 규칙(관리자 명단에 있으면 거절, hint=admin)으로 바꿈
+- 앱 탈퇴는 이 서버를 먼저 부르므로, 관리자는 앱 서버 기록도 Supabase 계정도 그대로 남음
+- 시험: 새 2개, test_privacy 64개, 전체 27개 파일 통과
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+---
+ honbap-vercel/agents/diaries.py      |  2 ++
+ honbap-vercel/agents/test_privacy.py | 16 ++++++++++++++++
+ 2 files changed, 18 insertions(+)
+
+diff --git a/honbap-vercel/agents/diaries.py b/honbap-vercel/agents/diaries.py
+index 059775e..9eb65a4 100644
+--- a/honbap-vercel/agents/diaries.py
++++ b/honbap-vercel/agents/diaries.py
+@@ -631,6 +631,8 @@ def withdraw(body, folder=DATA, path=auth.USERS):
+         return {"ok": False, "text": "다시 로그인해 주세요."}
+     if body.get("confirm") is not True:
+         return {"ok": False, "text": "탈퇴 확인이 필요해요."}
++    if auth.is_admin_email(email):   # 관리자는 탈퇴하지 못한다 (실수 방지, Supabase app.delete_my_account와 같은 규칙)
++        return {"ok": False, "code": "admin", "text": "관리자 계정은 탈퇴할 수 없어요. 팀에 알려 관리자 명단에서 먼저 빼 주세요."}
+     return _erase(email, folder, path)
+ 
+ 
+diff --git a/honbap-vercel/agents/test_privacy.py b/honbap-vercel/agents/test_privacy.py
+index 428cc3b..428fc88 100644
+--- a/honbap-vercel/agents/test_privacy.py
++++ b/honbap-vercel/agents/test_privacy.py
+@@ -351,6 +351,22 @@ class OrphanPhotoTest(Cloud):
+         self.assertEqual((old in self.photos, used in self.photos, new in self.photos), (False, True, True))
+ 
+ 
++class AdminWithdrawTest(Local):
++    """관리자는 탈퇴하지 못한다 (12-01 팀 결정). 아무것도 지우지 않고 알려 준다"""
++    def test_admin_cannot_withdraw_and_nothing_is_erased(self):
++        boss = d.uid_of("boss@example.com")
++        d.save({"token": "boss", "doc": {"nick": "boss", "posts": [self.post("b1", self.upload("boss"), 1)]}}, self.dir)
++        got = d.withdraw({"token": "boss", "confirm": True}, self.dir, self.users)
++        self.assertEqual((got["ok"], got["code"]), (False, "admin"))
++        self.assertEqual([p["id"] for p in d._read(self.dir)[boss]["posts"]], ["b1"])
++        self.assertTrue(d.load({"token": "boss"}, self.dir, self.users)["ok"])   # 로그인도 그대로
++
++    def test_ordinary_user_still_withdraws(self):
++        self.save([self.post("pub", self.upload(), 1)])
++        self.assertTrue(d.withdraw({"token": "a", "confirm": True}, self.dir, self.users)["ok"])
++        self.assertNotIn(self.a, d._read(self.dir))
++
++
+ class WithdrawRetentionTest(Local):
+     """탈퇴 (2026-12-01 팀 결정 B′+): 일기는 모두 지우고, 별점·태그는 날짜 없이 가게별 합계에만 더한다"""
+     def ghost_doc(self):

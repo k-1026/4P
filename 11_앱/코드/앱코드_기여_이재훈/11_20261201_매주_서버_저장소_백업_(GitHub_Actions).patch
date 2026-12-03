@@ -1,0 +1,123 @@
+커밋 51e5c03 · 2026-12-01 17:13 · 이재훈
+
+매주 서버 저장소 백업 (GitHub Actions)
+
+- 매주 월 9:40(한국)에 앱 서버의 kv 표(일기·광고·사용자·AI 횟수)를 내려받아 AES256 암호를 걸고 14일 보관
+- 사진 파일은 넣지 않음 (처리방침 5절과 같음)
+- 비밀값 SUPABASE_DB_URL(Session pooler 주소)·BACKUP_PASSPHRASE 필요 → honbap-vercel/백업_안내.md
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+---
+ .github/workflows/supabase-backup.yml | 63 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ honbap-vercel/백업_안내.md            | 33 +++++++++++++++++++++++++++++++++
+ 2 files changed, 96 insertions(+)
+
+diff --git a/.github/workflows/supabase-backup.yml b/.github/workflows/supabase-backup.yml
+new file mode 100644
+index 0000000..ae65410
+--- /dev/null
++++ b/.github/workflows/supabase-backup.yml
+@@ -0,0 +1,63 @@
++# 매주 혼밥친구 서버 저장소(Supabase) 백업 (2026-12-01)
++# 처리방침 5절: "매주 만드는 백업에는 탈퇴한 뒤에도 최대 14일 동안 남았다가 지워집니다. 백업은 암호를 걸어 보관합니다. 사진 파일은 넣지 않습니다."
++# - 월요일 9시 40분(한국 시각)에 돈다.
++# - 앱 서버가 쓰는 kv 표(일기·광고·사용자·횟수)를 내려받는다. 사진 파일(photos 저장함)은 넣지 않는다.
++# - 암호(AES256)를 걸어 GitHub Actions 보관함에 14일만 둔다. 14일이 지나면 GitHub이 지운다.
++# - 필요한 비밀값 2개 (GitHub > Settings > Secrets and variables > Actions, 손효민이 직접 넣음):
++#     SUPABASE_DB_URL     손효민 Supabase > Connect > Session pooler 연결 주소 (비밀번호 포함)
++#     BACKUP_PASSPHRASE   백업 파일 암호 (아무 긴 글자. 잃어버리면 백업을 못 엶)
++name: 매주 서버 저장소 백업
++
++on:
++  schedule:
++    - cron: "40 0 * * 1"     # UTC 월 0:40 = 한국 월 9:40
++  workflow_dispatch:          # Actions 화면에서 [Run workflow]로 바로 돌려 볼 수 있음
++
++permissions:
++  contents: read
++
++jobs:
++  backup:
++    runs-on: ubuntu-latest
++    timeout-minutes: 20
++    steps:
++      - name: 비밀값 확인
++        env:
++          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
++          PASS: ${{ secrets.BACKUP_PASSPHRASE }}
++        run: |
++          if [ -z "$DB_URL" ] || [ -z "$PASS" ]; then
++            echo "::error::비밀값(SUPABASE_DB_URL, BACKUP_PASSPHRASE)이 아직 없어요. honbap-vercel/백업_안내.md 를 보세요."
++            exit 1
++          fi
++
++      - name: PostgreSQL 17 도구 설치
++        run: |
++          sudo install -d /usr/share/postgresql-common/pgdg
++          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
++          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list > /dev/null
++          sudo apt-get update -qq
++          sudo apt-get install -y -qq postgresql-client-17
++
++      - name: 내려받고 암호 걸기
++        env:
++          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
++          PASS: ${{ secrets.BACKUP_PASSPHRASE }}
++        run: |
++          set -euo pipefail
++          day=$(TZ=Asia/Seoul date +%Y%m%d)
++          echo "DAY=$day" >> "$GITHUB_ENV"
++          umask 077
++          /usr/lib/postgresql/17/bin/pg_dump "$DB_URL" --no-owner --no-privileges -t public.kv -Fc -f kv.dump
++          gpg --batch --yes --pinentry-mode loopback --passphrase "$PASS" --symmetric --cipher-algo AES256 \
++            -o "honbab-server-backup-$day.dump.gpg" kv.dump
++          rm -f kv.dump
++          ls -l "honbab-server-backup-$day.dump.gpg"
++
++      - name: 14일 동안 보관
++        uses: actions/upload-artifact@v4
++        with:
++          name: honbab-server-backup-${{ env.DAY }}
++          path: honbab-server-backup-*.dump.gpg
++          retention-days: 14
++          if-no-files-found: error
+diff --git a/honbap-vercel/백업_안내.md b/honbap-vercel/백업_안내.md
+new file mode 100644
+index 0000000..7791bc3
+--- /dev/null
++++ b/honbap-vercel/백업_안내.md
+@@ -0,0 +1,33 @@
++# 매주 서버 저장소 백업 (2026-12-01)
++
++> 비밀번호와 암호는 이 문서에 적지 않습니다.
++
++Supabase 무료 플랜은 자동 백업이 없어서, GitHub이 매주 대신 백업합니다.
++설정 파일: `.github/workflows/supabase-backup.yml`
++
++| 무엇 | 내용 |
++|---|---|
++| 언제 | 매주 월요일 9시 40분. Actions 화면에서 바로 돌릴 수도 있음 |
++| 무엇을 | 앱 서버가 쓰는 `kv` 표 (일기·광고·사용자·AI 횟수) |
++| 넣지 않는 것 | 사진 파일 (처리방침 그대로) |
++| 보관 | 암호(AES256)를 걸어 GitHub Actions 보관함에 **14일**. 지나면 GitHub이 지움 |
++
++## 처음 한 번만 (손효민)
++
++1. **Supabase 연결 주소 복사**
++   손효민 Supabase → 위쪽 **Connect** → **Session pooler** 칸의 주소(`<DB주소>`)를 복사하고 `[YOUR-PASSWORD]` 자리에 데이터베이스 비밀번호를 넣음.
++   비밀번호를 모르면 Settings → Database → **Reset database password** (앱은 서비스 키를 쓰므로 영향 없음)
++2. **GitHub에 비밀값 2개 넣기**
++   https://github.com/(비공개 앱 저장소) → Settings → Secrets and variables → Actions → **New repository secret**
++   - `SUPABASE_DB_URL` = 1번 주소 (비밀번호 포함)
++   - `BACKUP_PASSPHRASE` = 백업 암호 (따로 안전한 곳에 적어 둠. **잃어버리면 백업을 열 수 없음**)
++3. **한 번 돌려 보기**
++   GitHub → Actions → "매주 서버 저장소 백업" → **Run workflow** → 초록색으로 끝나면 **Artifacts**에 `honbab-server-backup-날짜`가 생김
++
++두 값은 채팅·문서·단톡에 적지 않습니다. Vercel의 `SUPABASE_SERVICE_KEY`와는 다른 값입니다.
++
++## 되살릴 때 (사고가 났을 때만)
++
++1. Actions → 원하는 날짜 실행 → Artifacts에서 내려받기 (zip을 풀면 `.gpg` 파일)
++2. 암호 풀기: `gpg -d honbab-server-backup-날짜.dump.gpg > kv.dump`
++3. 이재훈(Claude)과 함께 `pg_restore`로 필요한 줄만 되살림 (전체를 덮어쓰지 않도록 먼저 확인)
