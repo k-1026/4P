@@ -267,6 +267,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send(200, file.read(), PROMO_FILES[path])
         elif path.startswith("/api/pphoto/") and diaries.private_photo(path):
             self.send(200, *diaries.private_photo(path))
+        elif path.startswith("/api/fbphoto/") and (fb_photo := feedback.photo(path)):   # 관리자에게 말하기 첨부 사진 (서명한 주소만)
+            self.send(200, *fb_photo)
         elif path.startswith("/photos/") and diaries.photo(path):
             self.send(200, *diaries.photo(path))
         elif path == "/api/features":   # 화면이 이 서버가 무엇을 받는지 확인한다 (취향: 음식 종류 이름, 업종: 여러 개를 "한식·일식"처럼 보낼 수 있음)
@@ -304,7 +306,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(403)
             return
         length = int(self.headers.get("Content-Length") or 0)
-        if length > (diaries.MAX_BODY if self.path.startswith("/api/diary/") else MAX_BODY):
+        limit = diaries.MAX_BODY if self.path.startswith("/api/diary/") else feedback.MAX_BODY if self.path == "/api/feedback" else MAX_BODY
+        if length > limit:
             self.send_error(413)
             return
         try:
