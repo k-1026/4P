@@ -27,7 +27,8 @@ def load_env(path):
 
 
 load_env(os.path.join(ROOT, ".env"))
-os.environ.setdefault("PASSWORD_LOGIN", "1")   # 키 없이 들어가는 길
+if not os.environ.get("GOOGLE_CLIENT_ID"):
+    os.environ.setdefault("PASSWORD_LOGIN", "1")   # 구글 키가 없을 때 들어가는 길 (구글 키를 넣으면 배포처럼 구글 로그인)
 
 import phone_app  # noqa: E402
 
