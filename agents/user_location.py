@@ -72,6 +72,10 @@ def nearest_station(lat, lng):
 
 
 def label(place):
+    """12-04: 동성로 가운데 기준(위치를 쓰지 않았거나 동성로에서 멀 때, phone_app이 source "area"로 넘김)이면
+    '내 위치'라고 쓰지 않는다. 전에는 위치를 '허용 안 함'으로 해도 날씨 기록에 '내 위치(위도 …)'라고 적혔다."""
+    if place.get("source") == "area":
+        return f"{place.get('area') or '동성로'} 가운데"
     text = f"내 위치(위도 {place['lat']:.4f}, 경도 {place['lng']:.4f})"
     if place.get("accuracy_m") is not None:
         text += f" 오차 약 {round(place['accuracy_m'])}m"
