@@ -134,6 +134,13 @@ class WeatherTest(unittest.TestCase):
             self.assertIsNone(report["yesterday"])
             self.assertIsNone(report["yesterday_source"])
 
+    def test_where_says_area_center_not_my_location(self):
+        # 12-04: 위치를 쓰지 않으면(동성로 가운데 기준) 날씨 기록에 '내 위치'라고 쓰지 않는다
+        area = {"lat": 35.87, "lng": 128.6, "accuracy_m": None, "source": "area", "area": "동성로"}
+        self.assertEqual(weather.where(area)["label"], "동성로 가운데 · 어제 값은 대구 관측소(5km)")
+        gps = {"lat": 35.8690, "lng": 128.5955, "accuracy_m": 20, "source": "gps"}
+        self.assertTrue(weather.where(gps)["label"].startswith("내 위치(위도 35.8690, 경도 128.5955) 오차 약 20m · "))
+
     def test_missing_key(self):
         with tempfile.TemporaryDirectory() as folder:
             with open(os.path.join(folder, "api_key.txt"), "w", encoding="utf-8") as file:
