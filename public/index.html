@@ -2522,6 +2522,7 @@ function askLocation(note){
   sheet('📍 위치 정보를 쓸까요?',`<div class="locask">${note?`<p class="warn">${note}</p>`:''}
     <p>허용하면 밥톨이들이 <b>바로</b> 오늘 점심 상의를 시작해요.</p>
     <ul><li>🚶 내 위치에서 1km 안 가게, 걸어서 걸리는 시간</li><li>🌡️ 내 위치의 지금 날씨</li></ul>
+    <p style="font-size:12.5px">🏙 지금은 <b>대구 동성로</b>(성내1~3동) 식당만 추천해요. 동성로에서 1km 넘게 떨어져 있으면 동성로 가운데를 기준으로 골라 드려요.</p>
     <p style="font-size:12px;color:var(--sub)">허용하지 않으면 동성로 가운데 기준으로 볼 수 있어요.</p>
     <div class="row2"><button class="cta ghost" id="locNo">허용 안 함</button><button class="cta" id="locYes">허용</button></div></div>`);
   $('#locYes').onclick=()=>{asking=false;closeSheet();getLocation()};
@@ -2542,6 +2543,11 @@ function declined(note){   // 위치가 없으면 동성로 가운데 기준으�
 // 내 위치로 재지 않은 추천인가 (위치를 거부했거나, 내 위치 1km 안에 가게가 없어 가운데로 옮겼거나)
 const fromArea=res=>!!(res.location_denied||res.moved_to_area);
 const areaNote='📍 <b>내 위치가 아니라 동성로 가운데 기준</b>이에요. 도보 시간도 동성로 가운데에서 잰 시간이에요.';
+// 위치는 켰지만 동성로에서 멀어 가운데로 옮긴 경우: 위치를 다시 켜도 결과가 같으니 '위치 켜기' 대신 이유를 알린다 (12-03 불편사항)
+const movedNote='📍 지금 계신 곳 1km 안에는 혼밥친구 식당이 없어서 <b>동성로 가운데 기준</b>으로 골랐어요. 지금은 대구 동성로 식당만 있어요. 도보 시간도 동성로 가운데에서 잰 시간이에요.';
+const areaBox=res=>!fromArea(res)?'':res.location_denied
+  ?`<p class="areanote">${areaNote} <button type="button" class="crewbtn" data-a="loc">📍 위치 켜기</button></p>`
+  :`<p class="areanote">${movedNote}</p>`;
 const areaHead=(res,head)=>fromArea(res)?head.replace('(도보 ','(동성로 가운데에서 도보 '):head;
 function getLocation(){
   if(!window.isSecureContext||!navigator.geolocation){
@@ -2603,7 +2609,7 @@ async function runCrew(){
   untype();
   if(!res.ok&&!res.log?.length){hideLoading();busy=false;crewSay('조율자',esc(res.text||'추천하지 못했어요.'));return}
   if(res.location_denied)crewSay('조율자',areaNote);
-  else if(res.moved_to_area)crewSay('조율자',`지금 위치에서 1km 안에는 혼밥DB 가게가 없어요. <b>${esc(res.area||'동성로')} 가운데</b>를 기준으로 거리를 잴게요.`);
+  else if(res.moved_to_area)crewSay('조율자',`지금 계신 곳 1km 안에는 혼밥친구 식당이 없어요. 지금은 <b>대구 ${esc(res.area||'동성로')}</b> 식당만 있어서, <b>${esc(res.area||'동성로')} 가운데</b>를 기준으로 거리를 잴게요.`);
   try{await play(res)}finally{hideLoading();busy=false}
 }
 // 밥톨이들의 대화는 화면에 그리지 않고, 로딩 화면을 보여 준 뒤 결과만 낸다
@@ -2720,11 +2726,18 @@ function final(res){
   // 12-02 짧게: 가게마다 첫 줄만 보이고, 설명·밥톨이 한마디·검증은 '자세히 보기' 안으로
   // 제목 "1순위: 가게 (어디에서 도보 약 2분, 10,900원) - 8.2점" → 가게 이름 + 작은 줄 "도보 약 2분 · 10,900원 · 8.2점"
   const split=h=>{const t=String(h).replace(/^\s*\d+순위\s*[:：]\s*/,''),m=t.match(/^(.*?)\s*\((.*)\)\s*[-–]\s*([\d.]+점)\s*$/);if(!m)return {name:t,sub:''};const bits=m[2].split(/,\s+/).map(x=>x.replace(/^.*?에서\s*/,''));return {name:m[1],sub:[...bits,m[3]].join(' · ')}};
-  const picks=(res.final||[]).map((f,i)=>{const hd=split(areaHead(res,f.head));return `<div class="fpick"><i>${i+1}</i><div><h4>${routeLink(f)?`<a class="routelink" data-route="${+f.id}" data-ctx="reco" href="${routeLink(f)}" target="_blank" rel="noopener">${esc(hd.name)}${branch(f.id)}<em>🧭 길찾기 ›</em></a>`:esc(hd.name)}</h4>${hd.sub?`<small class="fsub">${esc(hd.sub)}</small>`:''}${f.notes&&f.notes[0]?`<p>${esc(f.notes[0])}</p>`:''}</div></div>`}).join('');
+  // 12-04 가게마다 사진 칸: 동의·게시된 가게 사진이 있으면 첫 장, 없으면 지도 탭과 같은 대표메뉴 그림. 누르면 가게 상세
+  const thumb=f=>{const r=byId(+f.id);if(!r)return '';const ph=((SH.storePhotos||{})[r.id]||[]).filter(okImg),[c1,c2]=String(r.bg||'#fff1e6,#ffd9bd').split(',');
+    return ph.length?`<button type="button" class="fth" onclick="detail(${+r.id})" aria-label="${esc(r.name)} 자세히 보기"><img src="${esc(ph[0])}" alt="${esc(r.name)} 사진" loading="lazy"></button>`
+      :`<button type="button" class="fth art" style="background:linear-gradient(135deg,${c1},${c2||c1})" onclick="detail(${+r.id})" aria-label="${esc(r.name)} 자세히 보기" title="대표메뉴 그림 (실제 사진 아님)">${menuArt(r)}<em>그림</em></button>`};
+  // 12-04 가격 앞에 그 값의 1인분 메뉴 이름 (12-03 불편사항 "추천 가게의 메뉴도 같이"). 화면 DB의 대표 메뉴 값이 추천 가격과 같을 때만 붙인다
+  const withMenu=(f,sub)=>{const r=byId(+f.id);if(!r||!r.menu||!r.price)return sub;const won=Number(r.price).toLocaleString('ko-KR')+'원';
+    if(!sub.split(' · ').includes(won))return sub;const name=r.menu.length>14?r.menu.slice(0,13)+'…':r.menu;return sub.replace(won,`${name} ${won}`)};
+  const picks=(res.final||[]).map((f,i)=>{const hd=split(areaHead(res,f.head));hd.sub=withMenu(f,hd.sub);return `<div class="fpick"><i>${i+1}</i><div><h4>${routeLink(f)?`<a class="routelink" data-route="${+f.id}" data-ctx="reco" href="${routeLink(f)}" target="_blank" rel="noopener">${esc(hd.name)}${branch(f.id)}<em>🧭 길찾기 ›</em></a>`:esc(hd.name)}</h4>${hd.sub?`<small class="fsub">${esc(hd.sub)}</small>`:''}${f.notes&&f.notes[0]?`<p>${esc(f.notes[0])}</p>`:''}</div>${thumb(f)}</div>`}).join('');
   const more=(res.final||[]).filter(f=>f.notes&&f.notes.length>1).map(f=>`<p class="fmore-h"><b>${esc(areaHead(res,f.head))}</b></p>${f.notes.slice(1).map(n=>`<p>${esc(n)}</p>`).join('')}`).join('')
     +`<div class="crewnote">${(res.notes||[]).map(n=>'· '+esc(n)).join('<br>')}<br>· 가게는 <b>혼밥DB 동성로 최종본</b>의 실제 가게예요 (1인분 가능 · 혼밥 좋아요 5명 이상).</div>`
     +(last?`<p style="margin-top:8px;color:var(--text)"><b>${esc(last.text)}</b></p>`:'')+crewBox(res.crew)+crewNote(res)+verifyBox(res.verify);
-  const m=crewSay('조율자',`<div class="crewfinal short"><div class="fdone">🎉 <b>앙성재의 최종 답</b><span class="ai-badge">AI 추천</span></div>${fromArea(res)?`<p class="areanote">${areaNote} <button type="button" class="crewbtn" data-a="loc">📍 위치 켜기</button></p>`:''}${picks}`+
+  const m=crewSay('조율자',`<div class="crewfinal short"><div class="fdone">🎉 <b>앙성재의 최종 답</b><span class="ai-badge">AI 추천</span></div>${areaBox(res)}${picks}`+
     `<details class="fmore"><summary>왜 골랐는지 자세히 보기${res.crew&&(res.crew.opinions||[]).length?' · 밥톨이 한마디':''}</summary>${more}</details>`+resAd(res)+
     `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><button class="crewbtn" data-a="again">🔁 다시 상의하기</button><button class="crewbtn" data-a="loc">📍 위치 다시 가져오기</button></div></div>`);
   m.classList.add('wide');
@@ -3457,7 +3470,11 @@ body{background:#f4f1ed}
 .fpick:first-of-type{border-top:0}
 .fpick>i{flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:var(--brand);color:#fff;font-style:normal;font-size:12.5px;font-weight:800;margin-top:1px}
 .fpick:nth-of-type(n+2)>i{background:var(--brand-soft);color:var(--brand-dark)}
-.fpick>div{flex:1;min-width:0}.fpick h4{margin:0!important;font-size:14.5px}.fpick p{margin:3px 0 0!important;font-size:12.5px;color:var(--sub);line-height:1.5}
+.fpick>div{flex:1;min-width:0}
+.fpick .fth{flex:none;position:relative;width:64px;height:64px;border-radius:12px;overflow:hidden;background:#f6f1ec;border:0;padding:0;margin-top:2px;cursor:pointer}
+.fpick .fth img{width:100%;height:100%;object-fit:cover;display:block}
+.fpick .fth.art{display:grid;place-items:center}
+.fpick .fth em{position:absolute;left:4px;bottom:4px;font-style:normal;font-size:9.5px;line-height:1;padding:2px 5px;border-radius:999px;background:rgba(255,255,255,.88);color:var(--sub)}.fpick h4{margin:0!important;font-size:14.5px}.fpick p{margin:3px 0 0!important;font-size:12.5px;color:var(--sub);line-height:1.5}
 .fmore{margin-top:6px;border-radius:12px;background:#faf6f2;padding:0 12px}
 .fmore summary{cursor:pointer;list-style:none;padding:10px 0;font-size:12.5px;font-weight:700;color:var(--brand)}
 .fmore summary::-webkit-details-marker{display:none}.fmore summary::after{content:' ▾'}.fmore[open] summary::after{content:' ▴'}
